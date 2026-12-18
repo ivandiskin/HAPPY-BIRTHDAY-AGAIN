@@ -1,0 +1,23 @@
+ASSET Pinata_CakeMonster tris=38998 size=(1.704, 1.655, 1.382) lo=(-0.857, -0.808, -1.386) hi=(0.847, 0.848, -0.005)
+   Pinata_CakeMonster empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (0.000, 0.000, -0.950)
+   Dmg1           mesh  tris=78
+   Dmg2           mesh  tris=1564
+   Dmg3           mesh  tris=324
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=1260
+   Piece_02       mesh  tris=1132
+   Piece_03       mesh  tris=892
+   Piece_04       mesh  tris=2242
+   Piece_05       mesh  tris=808
+   Piece_06       mesh  tris=1708
+   Piece_07       mesh  tris=1018
+   Piece_08       mesh  tris=1168
+   Piece_09       mesh  tris=1928
+   Piece_10       mesh  tris=2174
+   Piece_11       mesh  tris=1428
+   Piece_12       mesh  tris=1608
+   Piece_13       mesh  tris=1112
+   Piece_14       mesh  tris=1338
+   Piece_15       mesh  tris=596
+   Whole          mesh  tris=16620

@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e09f240b2b6abb0479789c740c347215, type: 3}
+  m_Name: StyleKit
+  m_EditorClassIdentifier: Assembly-CSharp::HBA.StyleKit
+  main: {r: 0.9098039, g: 0.27450982, b: 0.35686275, a: 1}
+  yellow: {r: 0.9490196, g: 0.7019608, b: 0.23921569, a: 1}
+  teal: {r: 0.24313726, g: 0.5568628, b: 0.5254902, a: 1}
+  cream: {r: 0.94509804, g: 0.89411765, b: 0.78431374, a: 1}
+  kraft: {r: 0.78431374, g: 0.627451, b: 0.41568628, a: 1}
+  ink: {r: 0.16862746, g: 0.14117648, b: 0.1254902, a: 1}
+  cardboard: {r: 0.6117647, g: 0.45490196, b: 0.28235295, a: 1}
+  matMain: {fileID: 2100000, guid: 8aab8ca58d20f644a8c85646a1177239, type: 2}
+  matYellow: {fileID: 2100000, guid: 036078f880942eb48aaaaa583868cc7a, type: 2}
+  matTeal: {fileID: 2100000, guid: 2ed6b322b1044d24ea2dea622d36c60c, type: 2}
+  matCream: {fileID: 2100000, guid: dbc38d296d8eba84690f7392b8656099, type: 2}
+  matKraft: {fileID: 2100000, guid: 6c0fbf67b2400cd4f9882f23fe033f85, type: 2}
+  matCardboard: {fileID: 2100000, guid: 643861a2859ccdc47af46710d9f004fa, type: 2}
+  matInk: {fileID: 2100000, guid: b848e78ddac32594398cd8ebe69509b0, type: 2}
+  matWall: {fileID: 2100000, guid: f0b27b672df21904d961c437434e67ea, type: 2}
+  matFloor: {fileID: 2100000, guid: a15aea972171c764e8e5090fd05c91f3, type: 2}
+  wall: {r: 0.9019608, g: 0.8392157, b: 0.72156864, a: 1}
+  floor: {r: 0.5568628, g: 0.41568628, b: 0.27450982, a: 1}
+  font: {fileID: 12800000, guid: b8b159fcc50aacb4abd160c4fe12d23b, type: 3}
+  uiText: {r: 0.16862746, g: 0.14117648, b: 0.1254902, a: 1}
+  uiPaper: {r: 0.94509804, g: 0.89411765, b: 0.78431374, a: 1}
+  uiAccent: {r: 0.9098039, g: 0.27450982, b: 0.35686275, a: 1}
+  hintText: {r: 1, g: 0.9647059, b: 0.9019608, a: 1}
+  hit:
+  - {fileID: 8300000, guid: dbe861cbb6d7ec24faa2b141d5a45fa8, type: 3}
+  - {fileID: 8300000, guid: 1d2666ed4e4716e4fab0a0815705778d, type: 3}
+  - {fileID: 8300000, guid: 2983cab07d33c5e4088a093e1bc683b6, type: 3}
+  - {fileID: 8300000, guid: e03f064abdac4034e8c709ce9af861dc, type: 3}
+  hitHeavy:
+  - {fileID: 8300000, guid: 2570cf1012f769347aeec818c9e5c5aa, type: 3}
+  - {fileID: 8300000, guid: 03a8e866d9dae704a8ab0ef7e0f62f34, type: 3}
+  miss:
+  - {fileID: 8300000, guid: d25ebab2ac95e614ab74d810090ef44f, type: 3}
+  - {fileID: 8300000, guid: a13b73ea438804d4995d7412c0bba260, type: 3}
+  - {fileID: 8300000, guid: a4afdc47ea4e26944ba875f6a90fcac9, type: 3}
+  thud:
+  - {fileID: 8300000, guid: a47b8101db99ba149a7a8ddbad9a37df, type: 3}
+  - {fileID: 8300000, guid: e09cf0f7023e505409edd336df61aa7b, type: 3}
+  crunch:
+  - {fileID: 8300000, guid: 3a872acd160bef943bd1bfcff01b6841, type: 3}
+  - {fileID: 8300000, guid: a624b9af1c7adf44dbbce39462aa79fe, type: 3}
+  - {fileID: 8300000, guid: 8580be1aaaf37154c97df9aaf95a1d00, type: 3}
+  breakBurst: {fileID: 8300000, guid: 83cbc2bbec329d94f9e0d22c3709bb3e, type: 3}
+  candyPickup:
+  - {fileID: 8300000, guid: 20aebf3b2cd23dd4c8f52f492fd707a2, type: 3}
+  - {fileID: 8300000, guid: aa6e36a59448d2f4a959bbf2a3c73067, type: 3}
+  - {fileID: 8300000, guid: 26fd316adace6cf418ea99ca34f18d6a, type: 3}
+  buy: {fileID: 8300000, guid: 9c02e397a1ca20e4d950ad456745858a, type: 3}
+  tableReady: {fileID: 8300000, guid: 5f388c124810a8f4198daacb7c2b7b39, type: 3}
+  creak: {fileID: 8300000, guid: a12842182b014134388e48bb37731a47, type: 3}
+  horn: {fileID: 8300000, guid: e96d1db14bbee1040965121abdcaed65, type: 3}
+  balloonPop: {fileID: 8300000, guid: 4fac893505bbabe45b7ca2d817b199e3, type: 3}
+  candleLight: {fileID: 8300000, guid: 2113231aabb528549b548c68fa72c3f8, type: 3}
+  blow: {fileID: 8300000, guid: de72ffda5aee44a46b0bc4e736aba453, type: 3}
+  squeak: {fileID: 8300000, guid: eb8bc61e2de0513459a7cd1269e81212, type: 3}
+  pickup: {fileID: 8300000, guid: 8e92becebbced1e40ab0465ebc958e3e, type: 3}
+  nudge: {fileID: 8300000, guid: 07be8fe8d8b927b4d8235f418a7e5934, type: 3}
+  lampClank: {fileID: 8300000, guid: ed8c5d8e0e88e6747973c0a58e6e4bbe, type: 3}
+  roomTone: {fileID: 8300000, guid: b317a68840d80984abc1eb658d9c2f87, type: 3}
+  hitStopTime: 0.045
+  breakHitStopTime: 0.12
+  hitTrauma: 0.32
+  breakTrauma: 0.8
+  missTrauma: 0.06
+  shakeDecay: 1.6
+  shakeMaxAngle: 2.5
+  shakeMaxOffset: 0.05
+  knockback: 70
+  scrapsPerHit: 12
+  scrapsOnBreak: 60
+  breakSilence: 0.09

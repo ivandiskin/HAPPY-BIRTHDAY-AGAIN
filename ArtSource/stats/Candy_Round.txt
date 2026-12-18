@@ -1,0 +1,2 @@
+ASSET Candy_Round tris=284 size=(0.050, 0.050, 0.050) lo=(-0.025, -0.025, -0.026) hi=(0.025, 0.025, 0.025)
+   Candy_Round    mesh  tris=284

@@ -1,0 +1,12 @@
+ASSET Cake tris=3820 size=(0.380, 0.374, 0.267) lo=(-0.191, -0.188, 0.000) hi=(0.189, 0.186, 0.267)
+   Cake           mesh  tris=3200
+   Candle_1       mesh  tris=124
+   Flame_1        empty at (-0.041, -0.016, 0.261)
+   Candle_2       mesh  tris=124
+   Flame_2        empty at (0.024, -0.046, 0.264)
+   Candle_3       mesh  tris=124
+   Flame_3        empty at (0.065, 0.027, 0.269)
+   Candle_4       mesh  tris=124
+   Flame_4        empty at (-0.013, 0.050, 0.255)
+   Candle_5       mesh  tris=124
+   Flame_5        empty at (-0.034, 0.047, 0.270)

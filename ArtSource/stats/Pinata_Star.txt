@@ -1,0 +1,18 @@
+ASSET Pinata_Star tris=7986 size=(0.494, 0.314, 0.647) lo=(-0.252, -0.171, -0.660) hi=(0.242, 0.142, -0.013)
+   Pinata_Star    empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (0.000, 0.000, -0.266)
+   Dmg1           mesh  tris=52
+   Dmg2           mesh  tris=642
+   Dmg3           mesh  tris=172
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=916
+   Piece_02       mesh  tris=156
+   Piece_03       mesh  tris=262
+   Piece_04       mesh  tris=364
+   Piece_05       mesh  tris=192
+   Piece_06       mesh  tris=360
+   Piece_07       mesh  tris=826
+   Piece_08       mesh  tris=368
+   Piece_09       mesh  tris=564
+   Piece_10       mesh  tris=464
+   Whole          mesh  tris=2648

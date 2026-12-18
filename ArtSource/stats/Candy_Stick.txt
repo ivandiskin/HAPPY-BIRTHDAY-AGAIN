@@ -1,0 +1,2 @@
+ASSET Candy_Stick tris=668 size=(0.020, 0.017, 0.064) lo=(-0.010, -0.009, -0.032) hi=(0.010, 0.009, 0.032)
+   Candy_Stick    mesh  tris=668

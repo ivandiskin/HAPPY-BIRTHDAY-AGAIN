@@ -1,0 +1,20 @@
+ASSET Pinata_Cactus tris=24081 size=(0.857, 0.653, 0.931) lo=(-0.493, -0.330, -0.937) hi=(0.364, 0.323, -0.006)
+   Pinata_Cactus  empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (0.000, 0.000, -0.480)
+   Dmg1           mesh  tris=52
+   Dmg2           mesh  tris=802
+   Dmg3           mesh  tris=315
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=1712
+   Piece_02       mesh  tris=368
+   Piece_03       mesh  tris=564
+   Piece_04       mesh  tris=1788
+   Piece_05       mesh  tris=1456
+   Piece_06       mesh  tris=1332
+   Piece_07       mesh  tris=516
+   Piece_08       mesh  tris=1440
+   Piece_09       mesh  tris=1368
+   Piece_10       mesh  tris=380
+   Piece_11       mesh  tris=388
+   Piece_12       mesh  tris=1842
+   Whole          mesh  tris=9758

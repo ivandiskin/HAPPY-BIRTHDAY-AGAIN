@@ -1,0 +1,7 @@
+ASSET Guest tris=2086 size=(0.545, 0.427, 1.337) lo=(-0.268, -0.271, -0.006) hi=(0.277, 0.156, 1.332)
+   Guest          empty at (0.000, 0.000, 0.000)
+   ArmR           mesh  tris=204
+   Wand           mesh  tris=74
+   Body           mesh  tris=788
+   Head           mesh  tris=788
+   Hat            mesh  tris=232

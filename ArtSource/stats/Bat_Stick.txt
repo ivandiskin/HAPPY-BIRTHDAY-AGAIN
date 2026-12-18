@@ -1,0 +1,2 @@
+ASSET Bat_Stick tris=710 size=(0.124, 0.065, 0.756) lo=(-0.045, -0.029, -0.102) hi=(0.079, 0.036, 0.654)
+   Bat_Stick      mesh  tris=710

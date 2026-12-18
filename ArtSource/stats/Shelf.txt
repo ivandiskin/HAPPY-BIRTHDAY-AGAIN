@@ -1,0 +1,7 @@
+ASSET Shelf tris=522 size=(1.042, 0.300, 1.130) lo=(-0.511, -0.151, -0.001) hi=(0.531, 0.149, 1.129)
+   Shelf          mesh  tris=522
+   Slot_1         empty at (-0.214, -0.025, 0.419)
+   Slot_2         empty at (0.242, -0.017, 0.419)
+   Slot_3         empty at (-0.212, -0.010, 0.769)
+   Slot_4         empty at (0.253, -0.023, 0.769)
+   Slot_5         empty at (0.006, 0.001, 1.129)

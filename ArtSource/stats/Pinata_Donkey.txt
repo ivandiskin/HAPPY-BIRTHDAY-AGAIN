@@ -1,0 +1,20 @@
+ASSET Pinata_Donkey tris=16422 size=(0.934, 0.440, 0.814) lo=(-0.363, -0.223, -0.817) hi=(0.571, 0.217, -0.003)
+   Pinata_Donkey  empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (0.000, 0.000, -0.520)
+   Dmg1           mesh  tris=52
+   Dmg2           mesh  tris=742
+   Dmg3           mesh  tris=192
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=1316
+   Piece_02       mesh  tris=324
+   Piece_03       mesh  tris=1380
+   Piece_04       mesh  tris=646
+   Piece_05       mesh  tris=444
+   Piece_06       mesh  tris=1220
+   Piece_07       mesh  tris=920
+   Piece_08       mesh  tris=764
+   Piece_09       mesh  tris=324
+   Piece_10       mesh  tris=284
+   Piece_11       mesh  tris=740
+   Piece_12       mesh  tris=716
+   Whole          mesh  tris=6358

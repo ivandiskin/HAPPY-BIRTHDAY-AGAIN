@@ -38,3 +38,6 @@ crashlytics-build.properties
 *.blend2
 # Local scratch
 /ArtSource/_renders_tmp/
+
+# шрифт Segoe Print (Microsoft) — нельзя распространять, лежит только локально
+Assets/_Game/Fonts/HandFont_placeholder.ttf

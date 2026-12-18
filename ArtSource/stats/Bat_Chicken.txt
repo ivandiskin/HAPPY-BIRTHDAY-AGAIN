@@ -1,0 +1,2 @@
+ASSET Bat_Chicken tris=1036 size=(0.156, 0.160, 0.668) lo=(-0.078, -0.074, -0.066) hi=(0.078, 0.086, 0.602)
+   Bat_Chicken    mesh  tris=1036

@@ -1,0 +1,22 @@
+ASSET Pinata_Fish tris=24098 size=(0.981, 0.797, 0.842) lo=(-0.597, -0.401, -0.844) hi=(0.384, 0.396, -0.002)
+   Pinata_Fish    empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (0.000, 0.000, -0.470)
+   Dmg1           mesh  tris=65
+   Dmg2           mesh  tris=1013
+   Dmg3           mesh  tris=360
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=1808
+   Piece_02       mesh  tris=788
+   Piece_03       mesh  tris=904
+   Piece_04       mesh  tris=984
+   Piece_05       mesh  tris=1028
+   Piece_06       mesh  tris=764
+   Piece_07       mesh  tris=740
+   Piece_08       mesh  tris=760
+   Piece_09       mesh  tris=464
+   Piece_10       mesh  tris=876
+   Piece_11       mesh  tris=1852
+   Piece_12       mesh  tris=720
+   Piece_13       mesh  tris=1030
+   Piece_14       mesh  tris=560
+   Whole          mesh  tris=9382

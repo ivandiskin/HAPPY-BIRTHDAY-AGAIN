@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c2151c96124acb4187909498a139203, type: 3}
+  m_Name: GameBalance
+  m_EditorClassIdentifier: Assembly-CSharp::HBA.GameBalance
+  pinatas:
+  - {fileID: 11400000, guid: c242d7cb505ccc8438ced652cb12510c, type: 2}
+  - {fileID: 11400000, guid: e880f372298253f4fb1a0af48cfdc2c6, type: 2}
+  - {fileID: 11400000, guid: fb7d78864e8f5474b882e32ee669fba0, type: 2}
+  - {fileID: 11400000, guid: 8a58ac9c81843ea4386e6ef3a32c3fe7, type: 2}
+  - {fileID: 11400000, guid: dce262661788ab24d9e44c2766ee3add, type: 2}
+  bat: {fileID: 11400000, guid: 9b5241c28ead19947a21b52f76e6bf97, type: 2}
+  filling: {fileID: 11400000, guid: b4421ae9065343b4396fb9f19816493c, type: 2}
+  guest: {fileID: 11400000, guid: 88aaee2bc177ff841889d2c348669276, type: 2}
+  baseDamage: 1
+  swingInterval: 0.45
+  spillShare: 0.25
+  maxCandyObjectsPerBurst: 40
