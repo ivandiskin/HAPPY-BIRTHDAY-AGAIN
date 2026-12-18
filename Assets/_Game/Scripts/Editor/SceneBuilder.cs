@@ -489,7 +489,7 @@ namespace HBA.EditorTools
             Transform[] slots = new Transform[5];
             if (model)
             {
-                var m = PlaceModel(model, shelf);
+                var m = PlaceModel(model, shelf, default, new Vector3(0, 180, 0));
                 for (int i = 0; i < 5; i++) slots[i] = FindDeep(m.transform, "Slot_" + (i + 1));
             }
             else
@@ -504,14 +504,15 @@ namespace HBA.EditorTools
             var shelfCol = shelf.gameObject.AddComponent<BoxCollider>();
             shelfCol.center = new Vector3(0, 0.55f, 0.06f); shelfCol.size = new Vector3(1.1f, 1.1f, 0.14f);
             Vector3[] fallbackSlots = { new(-0.33f, 0.97f, 0), new(0.0f, 0.97f, 0), new(0.33f, 0.97f, 0), new(-0.2f, 0.47f, 0), new(0.25f, 0.47f, 0) };
-            WorldText(shelf, "Кого вешаем?", new Vector3(0, 1.38f, 0.1f), new Vector3(0, 0, -3), F, Ink, 0.8f, 0.2f, 70);
-            Prim(PrimitiveType.Cube, shelf, new Vector3(0, 1.38f, 0.115f), new Vector3(0.62f, 0.16f, 0.005f), M["M_Cream"], new Vector3(0, 0, -3));
+            WorldText(shelf, "Кого вешаем?", new Vector3(0, 1.62f, 0.1f), new Vector3(0, 0, -3), F, Ink, 0.8f, 0.2f, 70);
+            Prim(PrimitiveType.Cube, shelf, new Vector3(0, 1.62f, 0.115f), new Vector3(0.62f, 0.16f, 0.005f), M["M_Cream"], new Vector3(0, 0, -3));
 
             var data = AssetsBuilder.Balance.pinatas;
             for (int i = 0; i < 5; i++)
             {
-                var slotT = slots[i] ? slots[i] : Empty("Slot_" + (i + 1), shelf, fallbackSlots[i]).transform;
-                var slotGo = Empty("PinataSlot_" + (i + 1), slotT);
+                // ячейку ставим прямо в полку (без поворота модели), чтобы её перёд был локальный -Z, как у полки
+                Vector3 slotPos = slots[i] ? shelf.InverseTransformPoint(slots[i].position) : fallbackSlots[i];
+                var slotGo = Empty("PinataSlot_" + (i + 1), shelf, slotPos);
                 var slot = slotGo.AddComponent<PinataSlot>();
                 slot.index = i;
                 slot.hanger = hanger;
@@ -526,8 +527,8 @@ namespace HBA.EditorTools
                 var b = LocalBounds(fig, cvis);
                 float s = 0.26f / Mathf.Max(b.size.x, b.size.y, b.size.z, 0.01f);
                 cvis.localScale = Vector3.one * s;
-                cvis.localPosition = new Vector3(-b.center.x * s, -b.min.y * s, -b.center.z * s);
-                cvis.localRotation = Quaternion.identity;
+                cvis.localPosition = new Vector3(b.center.x * s, -b.min.y * s, b.center.z * s);
+                cvis.localRotation = Quaternion.Euler(0, 180, 0); // перёд пиньяты (+Z) к игроку
                 slot.figurine = fig.gameObject;
                 // закрытая: бумажный пакет со знаком вопроса
                 var cover = Empty("LockedBag", slotGo.transform).transform;
@@ -611,7 +612,16 @@ namespace HBA.EditorTools
             var frameT = Empty("PictureFrame", props, new Vector3(-1.75f, 1.7f, 3.97f), new Vector3(0, 180, 1.5f)).transform;
             var frame = Model("PictureFrame");
             Transform portraitSmile = null;
-            if (frame) { var f = PlaceModel(frame, frameT); portraitSmile = FindDeep(f.transform, "Portrait"); }
+            GameObject mouthPatch = null;
+            if (frame)
+            {
+                var f = PlaceModel(frame, frameT);
+                var fb = LocalBounds(frameT, f.transform);
+                mouthPatch = Empty("MouthPatch", frameT, new Vector3(fb.center.x, fb.center.y - 0.02f, fb.max.z + 0.001f)).gameObject;
+                Prim(PrimitiveType.Cube, mouthPatch.transform, Vector3.zero, new Vector3(0.075f, 0.035f, 0.002f), M["M_Cream"], new Vector3(0, 0, 4));
+                Prim(PrimitiveType.Cube, mouthPatch.transform, new Vector3(0, 0, 0.0015f), new Vector3(0.05f, 0.005f, 0.001f), M["M_Ink"]);
+                mouthPatch.SetActive(false);
+            }
             else
             {
                 Prim(PrimitiveType.Cube, frameT, Vector3.zero, new Vector3(0.42f, 0.52f, 0.03f), M["M_Kraft"]);
@@ -623,8 +633,8 @@ namespace HBA.EditorTools
                 portraitSmile = Prim(PrimitiveType.Cube, face, new Vector3(0, -0.045f, -0.004f), new Vector3(0.08f, 0.012f, 0.004f), M["M_Main"], new Vector3(0, 0, 0)).transform;
             }
             // "улыбка" после 4-й свечи становится прямой линией: отдельный объект-подмена
-            GameObject straightMouth = null;
-            if (portraitSmile)
+            GameObject straightMouth = mouthPatch;
+            if (!mouthPatch && portraitSmile)
             {
                 straightMouth = Prim(PrimitiveType.Cube, portraitSmile.parent, portraitSmile.localPosition + new Vector3(0, -0.005f, -0.001f), new Vector3(0.07f, 0.006f, 0.004f), M["M_Ink"], default, false, "MouthFlat");
                 straightMouth.SetActive(false);

@@ -1,0 +1,2 @@
+ASSET CandyBag tris=2724 size=(0.172, 0.120, 0.306) lo=(-0.087, -0.064, -0.002) hi=(0.086, 0.056, 0.304)
+   CandyBag       mesh  tris=2724

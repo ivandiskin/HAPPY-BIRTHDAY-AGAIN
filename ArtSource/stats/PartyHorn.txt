@@ -1,0 +1,2 @@
+ASSET PartyHorn tris=404 size=(0.149, 0.282, 0.153) lo=(-0.073, -0.270, -0.075) hi=(0.077, 0.012, 0.078)
+   PartyHorn      mesh  tris=404

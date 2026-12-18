@@ -41,3 +41,8 @@ crashlytics-build.properties
 
 # шрифт Segoe Print (Microsoft) — нельзя распространять, лежит только локально
 Assets/_Game/Fonts/HandFont_placeholder.ttf
+# скриншоты MCP
+/Captures/
+# Python cache
+__pycache__/
+*.pyc

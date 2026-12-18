@@ -1,0 +1,2 @@
+ASSET Garland tris=394 size=(3.001, 0.029, 0.341) lo=(-0.001, -0.015, -0.309) hi=(3.001, 0.014, 0.033)
+   Garland        mesh  tris=394

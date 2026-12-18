@@ -1,0 +1,2 @@
+ASSET BalloonDeflated tris=434 size=(0.447, 0.263, 0.088) lo=(-0.284, -0.131, -0.001) hi=(0.163, 0.132, 0.087)
+   BalloonDeflated mesh  tris=434

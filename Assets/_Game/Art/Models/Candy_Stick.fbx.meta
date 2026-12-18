@@ -3,7 +3,127 @@ guid: 9b1bda212806ac1488318684690d9269
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Cardboard
+    second: {fileID: 2100000, guid: 643861a2859ccdc47af46710d9f004fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Cardboard.001
+    second: {fileID: 2100000, guid: 643861a2859ccdc47af46710d9f004fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Cream
+    second: {fileID: 2100000, guid: dbc38d296d8eba84690f7392b8656099, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Cream.001
+    second: {fileID: 2100000, guid: dbc38d296d8eba84690f7392b8656099, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Flame
+    second: {fileID: 2100000, guid: b7cdc7c82ae13fc4798aa6c5d0ab1ed6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Flame.001
+    second: {fileID: 2100000, guid: b7cdc7c82ae13fc4798aa6c5d0ab1ed6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Floor
+    second: {fileID: 2100000, guid: a15aea972171c764e8e5090fd05c91f3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Floor.001
+    second: {fileID: 2100000, guid: a15aea972171c764e8e5090fd05c91f3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Ink
+    second: {fileID: 2100000, guid: b848e78ddac32594398cd8ebe69509b0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Ink.001
+    second: {fileID: 2100000, guid: b848e78ddac32594398cd8ebe69509b0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Kraft
+    second: {fileID: 2100000, guid: 6c0fbf67b2400cd4f9882f23fe033f85, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Kraft.001
+    second: {fileID: 2100000, guid: 6c0fbf67b2400cd4f9882f23fe033f85, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Main
+    second: {fileID: 2100000, guid: 8aab8ca58d20f644a8c85646a1177239, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Main.001
+    second: {fileID: 2100000, guid: 8aab8ca58d20f644a8c85646a1177239, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Particle
+    second: {fileID: 2100000, guid: 68fdbecd22009e545834d57c5e1d0d76, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Particle.001
+    second: {fileID: 2100000, guid: 68fdbecd22009e545834d57c5e1d0d76, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Rope
+    second: {fileID: 2100000, guid: 4f1e707dfc52e5244a94bac6c02a8819, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Rope.001
+    second: {fileID: 2100000, guid: 4f1e707dfc52e5244a94bac6c02a8819, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Teal
+    second: {fileID: 2100000, guid: 2ed6b322b1044d24ea2dea622d36c60c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Teal.001
+    second: {fileID: 2100000, guid: 2ed6b322b1044d24ea2dea622d36c60c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wall
+    second: {fileID: 2100000, guid: f0b27b672df21904d961c437434e67ea, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wall.001
+    second: {fileID: 2100000, guid: f0b27b672df21904d961c437434e67ea, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Yellow
+    second: {fileID: 2100000, guid: 036078f880942eb48aaaaa583868cc7a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Yellow.001
+    second: {fileID: 2100000, guid: 036078f880942eb48aaaaa583868cc7a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
@@ -42,8 +162,8 @@ ModelImporter:
     importPhysicalCameras: 1
     importVisibility: 1
     importBlendShapes: 1
-    importCameras: 1
-    importLights: 1
+    importCameras: 0
+    importLights: 0
     nodeNameCollisionStrategy: 1
     fileIdsGeneration: 2
     swapUVChannels: 0
@@ -80,7 +200,7 @@ ModelImporter:
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
   referencedClips: []
-  importAnimation: 1
+  importAnimation: 0
   humanDescription:
     serializedVersion: 3
     human: []
@@ -99,7 +219,7 @@ ModelImporter:
     skeletonHasParents: 1
   lastHumanDescriptionAvatarSource: {instanceID: 0}
   autoGenerateAvatarMappingIfUnspecified: 1
-  animationType: 2
+  animationType: 0
   humanoidOversampling: 1
   avatarSetup: 0
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1

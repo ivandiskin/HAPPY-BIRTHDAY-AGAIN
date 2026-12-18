@@ -946,6 +946,7 @@ def export_fbx(root, asset_name=None):
 
 
 def save_blend(asset_name):
+    bpy.context.preferences.filepaths.save_version = 0  # no .blend1 backups
     os.makedirs(BLEND_DIR, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_DIR + "/" + asset_name + ".blend")
 

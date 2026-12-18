@@ -17,6 +17,9 @@ for name in names:
                 w = o.matrix_world @ v.co
                 lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
             tris += sum(len(p.vertices) - 2 for p in o.data.polygons)
+            nontri = sum(1 for p in o.data.polygons if len(p.vertices) != 3)
+            if nontri:
+                print("   NON-TRI polys in", o.name, nontri)
 
     def walk(o, d=0):
         r = o.rotation_euler

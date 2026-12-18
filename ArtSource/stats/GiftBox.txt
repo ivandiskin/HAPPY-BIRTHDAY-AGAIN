@@ -1,0 +1,2 @@
+ASSET GiftBox tris=856 size=(0.260, 0.252, 0.264) lo=(-0.125, -0.125, -0.001) hi=(0.135, 0.127, 0.263)
+   GiftBox        mesh  tris=856

@@ -1,0 +1,4 @@
+ASSET Balloon tris=994 size=(0.270, 0.269, 0.907) lo=(-0.124, -0.135, -0.000) hi=(0.145, 0.134, 0.906)
+   Balloon        empty at (0.000, 0.000, 0.000)
+   BalloonBody    mesh  tris=288
+   String         mesh  tris=706

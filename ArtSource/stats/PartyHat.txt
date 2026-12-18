@@ -1,0 +1,2 @@
+ASSET PartyHat tris=376 size=(0.188, 0.186, 0.324) lo=(-0.095, -0.095, -0.101) hi=(0.092, 0.092, 0.223)
+   PartyHat       mesh  tris=376

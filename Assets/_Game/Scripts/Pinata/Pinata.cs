@@ -67,12 +67,14 @@ namespace HBA
             _stage = 0;
             _tilt = new Vector2(0.25f, 0.1f);
             _tiltVel = Vector2.zero;
-            _yaw = UnityEngine.Random.Range(-30f, 30f);
+            _yaw = 180f + UnityEngine.Random.Range(-30f, 30f); // перёд модели (+Z) к игроку
             _yawVel = 40f;
             float mult = Game.I ? Game.I.CandyMultiplier : 1f;
             int total = Mathf.RoundToInt(data.candyReward * mult);
             _spillLeft = total;
             _total = total;
+            _trickle = 0f;
+            if (data.isFinale) _spillLeft = 0; // финальная всё отдаёт по ходу боя
             ResetVisual();
             gameObject.SetActive(true);
             foreach (var c in GetComponentsInChildren<Collider>(true))
@@ -81,6 +83,7 @@ namespace HBA
         }
 
         int _total;
+        float _trickle; // финальная: накопленные, но ещё не высыпанные конфеты
 
         void ResetVisual()
         {
@@ -139,6 +142,8 @@ namespace HBA
                 _tiltVel += (-(9.81f / L) * _tilt - swingDamping * _tiltVel) * dt;
                 _tilt += _tiltVel * dt;
                 _tilt = Vector2.ClampMagnitude(_tilt, 1.1f);
+                // верёвка слабо закручивает пиньяту обратно лицом к игроку
+                _yawVel += Mathf.DeltaAngle(_yaw, 180f) * 1.2f * dt;
                 _yawVel -= _yawVel * 1.6f * dt;
                 _yaw += _yawVel * dt;
             }
@@ -161,7 +166,20 @@ namespace HBA
         {
             if (Broken || Data == null) return;
             var st = Game.I ? Game.I.style : null;
+            float dealt = Mathf.Min(hit.damage, Mathf.Max(0f, Health));
             Health -= hit.damage;
+            // финальная сыплет конфеты понемногу с каждым ударом, по текущей «набивке»:
+            // так покупки идут весь бой, а не раз в стадию
+            if (Data.isFinale && _candy && Game.I && Health > 0f)
+            {
+                _trickle += Data.candyReward * Game.I.CandyMultiplier * dealt / Data.maxHealth;
+                if (_trickle >= 3f)
+                {
+                    int n = Mathf.FloorToInt(_trickle);
+                    _trickle -= n;
+                    _candy.Burst(Center, n, 3, 2.2f, -hit.direction * 0.5f);
+                }
+            }
             if (!hit.fromGuest) Game.I?.RegisterHit();
 
             // отлёт от точки удара
@@ -210,10 +228,9 @@ namespace HBA
                 var st = Game.I ? Game.I.style : null;
                 if (st) Sfx.Play(st.crunch, hit.point, 0.7f);
                 // часть конфет высыпается из дыр по ходу дела
-                if (_candy && Game.I)
+                if (_candy && Game.I && !Data.isFinale)
                 {
-                    // финальная отдаёт все конфеты по ходу боя, чтобы было на что купить последние улучшения
-                    float share = Data.isFinale ? 1f : Game.I.balance.spillShare;
+                    float share = Game.I.balance.spillShare;
                     int spill = Mathf.RoundToInt(_total * share / stages);
                     spill = Mathf.Min(spill, _spillLeft);
                     _spillLeft -= spill;

@@ -81,7 +81,7 @@ namespace HBA.EditorTools
 
         void Log(string s)
         {
-            string line = $"[{T / 60f:0}:{T % 60f:00}] {s}";
+            string line = $"[{Mathf.FloorToInt(T / 60f)}:{Mathf.FloorToInt(T % 60f):00}] {s}";
             _log.AppendLine(line);
             Debug.Log("[HBA] " + line);
         }

@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HBA.PinataData
   displayName: "\u0422\u043E\u0440\u0442. \u0421 \u043B\u0438\u0446\u043E\u043C"
   maxHealth: 4000
-  candyReward: 0
+  candyReward: 240
   isFinale: 1
   prefab: {fileID: 6277897800845840881, guid: 7197786cbeb3ba444aa449ff0c902018, type: 3}
