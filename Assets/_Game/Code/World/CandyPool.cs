@@ -1,0 +1,70 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HBA
+{
+    /// <summary>Пул конфет. Награда делится на ограниченное число объектов: крупная награда — крупные конфеты.</summary>
+    public class CandyPool : MonoBehaviour
+    {
+        public Candy[] prefabs;
+        public int prewarm = 60;
+
+        readonly Stack<Candy> _free = new();
+        readonly List<Candy> _live = new();
+        float _lastCollect;
+        public int Combo { get; private set; }
+        public int LiveCount => _live.Count;
+        public IReadOnlyList<Candy> Live => _live;
+
+        void Awake()
+        {
+            for (int i = 0; i < prewarm; i++) _free.Push(Make(i));
+        }
+
+        Candy Make(int i)
+        {
+            var c = Instantiate(prefabs[i % prefabs.Length], transform);
+            c.gameObject.SetActive(false);
+            return c;
+        }
+
+        Candy Get()
+        {
+            var c = _free.Count > 0 ? _free.Pop() : Make(Random.Range(0, prefabs.Length));
+            _live.Add(c);
+            return c;
+        }
+
+        public void Return(Candy c)
+        {
+            if (!c.gameObject.activeSelf) return;
+            c.gameObject.SetActive(false);
+            _live.Remove(c);
+            _free.Push(c);
+        }
+
+        /// <summary>Высыпать total конфет (в штуках счёта) не больше чем maxObjects объектами.</summary>
+        public void Burst(Vector3 pos, int total, int maxObjects, float speed, Vector3 bias)
+        {
+            if (total <= 0) return;
+            int n = Mathf.Clamp(total, 1, Mathf.Max(1, maxObjects));
+            int per = total / n, extra = total % n;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 v = (Random.insideUnitSphere + Vector3.up * 1.1f + bias).normalized * speed * Random.Range(0.6f, 1.15f);
+                Get().Launch(this, pos + Random.insideUnitSphere * 0.1f, v, per + (i < extra ? 1 : 0));
+            }
+        }
+
+        public void NoteCollected()
+        {
+            Combo = Time.time - _lastCollect < 0.35f ? Combo + 1 : 0;
+            _lastCollect = Time.time;
+        }
+
+        public void SinkAll()
+        {
+            for (int i = _live.Count - 1; i >= 0; i--) _live[i].Sink();
+        }
+    }
+}

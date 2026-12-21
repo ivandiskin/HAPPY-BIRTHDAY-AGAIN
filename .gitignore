@@ -46,3 +46,6 @@ Assets/_Game/Fonts/HandFont_placeholder.ttf
 # Python cache
 __pycache__/
 *.pyc
+
+# Bot playtest output
+/Screenshots/
