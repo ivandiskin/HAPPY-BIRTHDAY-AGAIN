@@ -1,0 +1,20 @@
+ASSET Pinata_Llama tris=17007 size=(0.814, 0.434, 0.869) lo=(-0.375, -0.216, -0.872) hi=(0.439, 0.218, -0.003)
+   Pinata_Llama   empty at (0.000, 0.000, 0.000)
+   CandyPoint     empty at (-0.030, 0.000, -0.440)
+   Dmg1           mesh  tris=65
+   Dmg2           mesh  tris=602
+   Dmg3           mesh  tris=192
+   Pieces         empty at (0.000, 0.000, 0.000)
+   Piece_01       mesh  tris=1388
+   Piece_02       mesh  tris=1208
+   Piece_03       mesh  tris=352
+   Piece_04       mesh  tris=400
+   Piece_05       mesh  tris=644
+   Piece_06       mesh  tris=404
+   Piece_07       mesh  tris=598
+   Piece_08       mesh  tris=976
+   Piece_09       mesh  tris=532
+   Piece_10       mesh  tris=1156
+   Piece_11       mesh  tris=852
+   Piece_12       mesh  tris=936
+   Whole          mesh  tris=6702

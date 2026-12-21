@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace HBA
 {
-    /// <summary>Игрок от первого лица: взгляд, ходьба, E — действие, ЛКМ — удар, Q — маска для сна.</summary>
+    /// <summary>Игрок от первого лица: взгляд, ходьба, E — действие, ЛКМ — удар кулаком, Q — маска сна.</summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMotor : MonoBehaviour
     {
@@ -137,8 +137,8 @@ namespace HBA
                 if (Focused != null && Focused.CanInteract && kb.eKey.wasPressedThisFrame) Focused.Interact();
                 if (kb.qKey.wasPressedThisFrame && game) game.ToggleMask();
             }
-            if (!BotDriven && mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.isPressed && game && game.bat)
-                game.bat.RequestSwing();
+            if (!BotDriven && mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.isPressed && game && game.fists)
+                game.fists.RequestPunch();
         }
 
         Interactable FindInteractable()

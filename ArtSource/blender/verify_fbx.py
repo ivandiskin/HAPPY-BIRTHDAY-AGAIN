@@ -1,9 +1,9 @@
 """Re-import exported FBX files and print hierarchy, materials, bounds (sanity check).
 Usage: blender --background --factory-startup --python verify_fbx.py -- Name1 Name2 ..."""
-import bpy, sys
+import bpy, sys, os
 from mathutils import Vector
 
-ROOT = "G:/Projects/HAPPY BIRTHDAY AGAIN/Assets/_Game/Art/Models/"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/") + "/Assets/_Game/Art/Models/"
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for name in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)

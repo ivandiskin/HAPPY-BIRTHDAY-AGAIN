@@ -1,0 +1,4 @@
+ASSET Mirror tris=6166 size=(1.070, 0.284, 2.181) lo=(-0.535, -0.222, 0.000) hi=(0.535, 0.062, 2.182)
+   Mirror         empty at (0.000, 0.000, 0.000)
+   Frame          mesh  tris=6164
+   Glass          mesh  tris=2

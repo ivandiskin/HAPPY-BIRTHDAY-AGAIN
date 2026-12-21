@@ -62,6 +62,11 @@ namespace HBA
             _lastCollect = Time.time;
         }
 
+        public void CollectAll()
+        {
+            for (int i = _live.Count - 1; i >= 0; i--) _live[i].FlyHome();
+        }
+
         public void SinkAll()
         {
             for (int i = _live.Count - 1; i >= 0; i--) _live[i].Sink();

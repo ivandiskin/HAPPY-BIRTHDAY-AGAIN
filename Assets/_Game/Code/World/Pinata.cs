@@ -41,8 +41,12 @@ namespace HBA
         Vector3[] _pieceScale;
         Coroutine _routine;
 
-        void Awake()
+        void Awake() => Init();
+
+        /// <summary>Может вызываться до Awake: пиньяту выключают раньше, чем она успевает проснуться.</summary>
+        void Init()
         {
+            if (_pieceRest != null) return;
             _visualScale = visual.localScale;
             int n = pieces.Length;
             _pieceRest = new Pose[n];
@@ -58,6 +62,7 @@ namespace HBA
         /// <summary>Повесить: полная прочность, целая модель, спуск сверху.</summary>
         public void Hang(Transform hook, float ropeLength, float hp, int candy, string guest, float faceYaw)
         {
+            Init();
             if (_routine != null) StopCoroutine(_routine);
             _hook = hook;
             _ropeTarget = ropeLength;

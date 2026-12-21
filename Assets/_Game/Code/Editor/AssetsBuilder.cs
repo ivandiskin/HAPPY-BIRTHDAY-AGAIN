@@ -15,50 +15,36 @@ namespace HBA.EditorTools
 
         public static void BuildAll()
         {
-            var pinatas = new[]
-            {
-                BuildPinata("Pinata_Star", 0.8f),
-                BuildPinata("Pinata_Donkey", 1f),
-                BuildPinata("Pinata_Fish", 1.1f),
-                BuildPinata("Pinata_Cactus", 1.2f),
-            };
-            var big = BuildPinata("Pinata_CakeMonster", 4f);
+            var llama = BuildPinata("Pinata_Llama", 1f, "Pinata_Llama", 1f);
+            var big = BuildPinata("Pinata_Llama", 4f, "Pinata_Llama_Big", 1.9f);
             var candies = new[] { "Candy_Wrapped", "Candy_Lollipop", "Candy_Round", "Candy_Stick" }.Select(BuildCandy).ToArray();
 
             var kit = LoadOrCreate<WorldKit>($"{Data}/WorldKit.asset");
-            kit.wood = Mat("Wood", new Color(0.62f, 0.43f, 0.27f));
             kit.rope = Mat("Rope", new Color(0.85f, 0.75f, 0.55f));
-            kit.hedge = Mat("Hedge", new Color(0.24f, 0.56f, 0.26f));
-            kit.hedgeDark = Mat("HedgeDark", new Color(0.19f, 0.46f, 0.22f));
-            kit.wax = Mat("Wax", Color.white, 0.3f);
             kit.flame = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Art/Materials/M_Flame.mat");
             kit.smoke = Glow("Smoke", new Color(0.8f, 0.8f, 0.85f, 0.4f), false);
-            kit.skin = Mat("Skin", new Color(0.98f, 0.8f, 0.68f), 0.3f);
-            kit.sleeve = Mat("Sleeve", new Color(0.97f, 0.55f, 0.62f));
             kit.ink = Mat("Ink", new Color(0.09f, 0.07f, 0.09f));
-            kit.white = Mat("White", new Color(0.97f, 0.97f, 0.95f), 0.4f);
-            kit.grass = Mat("Grass", new Color(0.42f, 0.72f, 0.33f));
-            kit.pinatas = pinatas;
+            kit.llama = llama;
             kit.bigPinata = big;
             kit.candies = candies;
-            kit.oddItems = new[] { "Card", "PartyHat", "BalloonDeflated", "PartyHorn", "PictureFrame", "CandyBag" }.Select(Model).Where(m => m).ToArray();
             EditorUtility.SetDirty(kit);
 
-            LoadOrCreate<Balance>($"{Data}/Balance.asset");
+            var bal = LoadOrCreate<Balance>($"{Data}/Balance.asset");
+            EditorUtility.SetDirty(bal);
             BuildAudio();
             BuildWishes();
             AssetDatabase.SaveAssets();
         }
 
-        static Pinata BuildPinata(string model, float weight)
+        static Pinata BuildPinata(string model, float weight, string prefabName, float scale)
         {
             EnsureFolder(Prefabs);
-            var root = new GameObject(model);
+            var root = new GameObject(prefabName);
             var p = root.AddComponent<Pinata>();
             var rb = root.AddComponent<Rigidbody>();
             rb.isKinematic = true;
             rb.useGravity = false;
-            var vis = PlaceModel(model, root.transform);
+            var vis = PlaceModel(model, root.transform, Vector3.zero, Vector3.zero, scale);
             vis.name = "Visual";
             StripColliders(vis);
             p.visual = vis.transform;
@@ -102,7 +88,7 @@ namespace HBA.EditorTools
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             p.rope = lr;
 
-            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{Prefabs}/{model}.prefab");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{Prefabs}/{prefabName}.prefab");
             Object.DestroyImmediate(root);
             return prefab.GetComponent<Pinata>();
         }
@@ -177,20 +163,23 @@ namespace HBA.EditorTools
                 }
                 return w;
             }
-            var dmg = W("01_Damage", WishKind.Damage, "Бита потяжелее",
-                "Каждый удар сильнее. Иногда бита за ночь становится другой.", 8, 1.7f, 8, new Vector2(0, 0));
-            W("02_SwingSpeed", WishKind.SwingSpeed, "Быстрее замах",
-                "Руки сами знают, что делать. Пауза между ударами короче.", 15, 1.8f, 5, new Vector2(0, 1), dmg);
-            var more = W("03_CandyMore", WishKind.CandyMore, "Карманы побольше",
-                "Из каждой пиньяты сыплется на треть больше конфет.", 10, 1.65f, 6, new Vector2(1, 0));
-            var magnet = W("04_Magnet", WishKind.Magnet, "Липкие руки",
-                "Конфеты сами летят к тебе издалека.", 12, 1.7f, 5, new Vector2(1, 1), more);
-            W("05_SleepMask", WishKind.SleepMask, "Маска для сна",
-                "Надень и не смотри [Q]. Всё станет чёрным — только шаги и удары на миг рисуют мир. Конфет вдвое больше.", 60, 1f, 1, new Vector2(1, 2), magnet);
-            var guests = W("06_MorePinatas", WishKind.MorePinatas, "Больше гостей",
-                "Во дворе на одну пиньяту больше. Кто-то же должен был прийти.", 14, 1.75f, 6, new Vector2(2, 0));
-            W("07_LongerCandles", WishKind.LongerCandles, "Свечи подольше",
-                "Каждая свеча горит дольше. День длиннее.", 20, 1.8f, 5, new Vector2(2, 1), guests);
+            // нижний ярус торта: базовые направления (цены — гипотеза v0.1 из дока)
+            W("01_Candle", WishKind.Candle, "Ещё одна свеча",
+                "С завтрашнего утра на большом торте на одну свечу больше. День длиннее на 20 секунд.", 35, 1.55f, 8, new Vector2(-1.5f, 0));
+            W("02_Strength", WishKind.Strength, "Кулаки покрепче",
+                "Ламе хватает на один удар меньше.", 25, 1.9f, 3, new Vector2(-0.5f, 0));
+            W("03_Reach", WishKind.Reach, "Конфеты сами идут",
+                "Конфеты притягиваются издалека. На последнем уровне — со всего двора.", 30, 1.6f, 4, new Vector2(0.5f, 0));
+            var reward = W("04_Reward", WishKind.Reward, "Конфет побольше",
+                "Из каждой пиньяты сыплется на пятую часть больше конфет.", 40, 1.6f, 6, new Vector2(1.5f, 0));
+            // средний ярус: двор и способ игры
+            var wide = W("05_YardRight", WishKind.YardRight, "Двор пошире",
+                "Правая стена отодвинется. Там, где была нарисована крона, вырастет настоящее дерево со второй ламой.", 90, 1f, 1, new Vector2(-0.75f, 1));
+            W("06_SleepMask", WishKind.SleepMask, "Маска сна",
+                "Надень и не смотри [Q]. Всё станет чёрным — только шаги и удары на миг рисуют мир. Конфет вдвое больше.", 160, 1f, 1, new Vector2(0.75f, 1), reward);
+            // верхний ярус
+            W("07_Arch", WishKind.Arch, "Радужная арка",
+                "В дальней стене откроется арка. За ней поляна с одной большой пиньятой. Хватит ли свечей?", 220, 1f, 1, new Vector2(0, 2), wide);
         }
     }
 }

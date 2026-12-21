@@ -1,0 +1,4 @@
+ASSET Hero_Mirror tris=12328 size=(0.710, 0.331, 1.769) lo=(-0.356, -0.175, -0.001) hi=(0.354, 0.157, 1.768)
+   Hero_Mirror    empty at (0.000, 0.000, 0.000)
+   Body           mesh  tris=3996
+   Fringe         mesh  tris=8332

@@ -3,27 +3,44 @@ using UnityEngine;
 
 namespace HBA
 {
-    public enum WishKind { Damage, SwingSpeed, CandyMore, Magnet, SleepMask, MorePinatas, LongerCandles }
+    /// <summary>Направления желаний (концепт-док, вкладка «Прогрессия и экономика»).</summary>
+    public enum WishKind
+    {
+        Candle,     // Время: +1 свеча на большом торте (+20 с)
+        Strength,   // Сила: меньше ударов на пиньяту
+        Reward,     // Награда: больше конфет
+        Reach,      // Сбор: радиус подбора
+        YardRight,  // Масштаб: правая стена отъезжает, второе дерево со второй ламой
+        Arch,       // Масштаб: радужная арка и поляна с большой пиньятой
+        SleepMask,  // Способ игры: маска сна
+    }
 
     [Serializable]
     public class ProgressData
     {
         public int day = 1;
         public int candy;
-        public int[] wish = new int[8];
+        public int[] wish = new int[Progress.WishSlots];
+        /// <summary>Ночи, в которые было куплено хоть одно желание (стадии превращения героя).</summary>
+        public int wishNights;
         public int broken;
-        public int oddFound;
+        public bool balloonGiven;
     }
 
     /// <summary>Сохранение между запусками (PlayerPrefs).</summary>
     public static class Progress
     {
-        const string Key = "hba_cycle_save_v1";
+        public const int WishSlots = 10;
+        const string Key = "hba_yard_save_v2";
         public static ProgressData D = new();
         public static event Action Changed;
 
         public static int Level(WishKind k) => D.wish[(int)k];
         public static bool HasSave => PlayerPrefs.HasKey(Key);
+
+        /// <summary>Стадия превращения рук: 0 — обычные, 1 — два обрывка, 2 — ряд бахромы, 3 — бахрома по предплечьям.
+        /// Считаем ночи с покупками, чтобы несколько покупок за вечер не пропускали стадии.</summary>
+        public static int FringeStage => D.wishNights >= 5 ? 3 : D.wishNights >= 3 ? 2 : D.wishNights >= 1 ? 1 : 0;
 
         public static void AddCandy(int n)
         {
@@ -54,7 +71,7 @@ namespace HBA
                 var d = JsonUtility.FromJson<ProgressData>(PlayerPrefs.GetString(Key));
                 if (d != null)
                 {
-                    if (d.wish == null || d.wish.Length < 8) Array.Resize(ref d.wish, 8);
+                    if (d.wish == null || d.wish.Length < WishSlots) Array.Resize(ref d.wish, WishSlots);
                     d.day = Mathf.Max(1, d.day);
                     D = d;
                 }
@@ -76,20 +93,14 @@ namespace HBA
         }
     }
 
-    /// <summary>Фразы мамы. Каждый день одни и те же, слово в слово.</summary>
+    /// <summary>Фразы мамы. Каждый день одни и те же, слово в слово. Коротко: длинных диалогов нет.</summary>
     public static class Lines
     {
-        public const string Morning = "С днём рождения, солнышко! Все уже ждут тебя во дворе.";
-        public const string Tutorial = "Бей пиньяту, это же так весело!";
-        public const string FirstBreak = "Умница! Конфетки — твои. Собери их все.";
-        public const string HalfCandles = "Свечи не ждут, солнышко.";
-        public const string LastCandle = "Последняя свечка. Скоро торт!";
-        public const string Night = "Задуй свечи и загадай желание.";
-        public const string AfterWish = "Вот и умница. А теперь — в кроватку.";
-        public const string NotYet = "Сначала свечи, солнышко.";
-        public const string Sleep = "Спокойной ночи. Завтра снова праздник.";
-        public static readonly string[] TutorialSteps = { "Бей пиньяту.", "Собирай конфеты.", "Повторяй, пока не догорят свечи." };
-        public static readonly string[] Guests = { "Гоша", "Маша", "Дима", "Лиза", "Соня", "Артём", "Бабушка", "Тётя Оля", "Кира", "Папа" };
+        public const string Tutorial = "Бей пиньяту! Собирай конфеты, пока горят свечи!";
+        public const string Morning = "С днём рождения!";
+        public const string GoodMorning = "Доброе утро";
+        public const string Wish = "Загадай желание!";
+        public const string BedPrompt = "Лечь спать";
     }
 
     public static class Ease
@@ -98,14 +109,5 @@ namespace HBA
         public static float OutCubic(float t) { t = Mathf.Clamp01(t); return 1 - Mathf.Pow(1 - t, 3); }
         public static float InCubic(float t) { t = Mathf.Clamp01(t); return t * t * t; }
         public static float OutBack(float t) { t = Mathf.Clamp01(t); const float c1 = 1.70158f, c3 = c1 + 1; return 1 + c3 * Mathf.Pow(t - 1, 3) + c1 * Mathf.Pow(t - 1, 2); }
-        public static float OutBounce(float t)
-        {
-            t = Mathf.Clamp01(t);
-            const float n1 = 7.5625f, d1 = 2.75f;
-            if (t < 1 / d1) return n1 * t * t;
-            if (t < 2 / d1) return n1 * (t -= 1.5f / d1) * t + 0.75f;
-            if (t < 2.5 / d1) return n1 * (t -= 2.25f / d1) * t + 0.9375f;
-            return n1 * (t -= 2.625f / d1) * t + 0.984375f;
-        }
     }
 }

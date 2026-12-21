@@ -35,7 +35,15 @@ namespace HBA
             _rb.angularVelocity = Random.insideUnitSphere * 12f;
         }
 
-        /// <summary>Вечер: несобранные конфеты уходят в землю.</summary>
+        /// <summary>Конец дня: несобранные конфеты сами летят к игроку — собранное не теряется.</summary>
+        public void FlyHome()
+        {
+            if (_sinking) return;
+            _flying = true;
+            _rb.isKinematic = true;
+        }
+
+        /// <summary>Убрать без награды (не используется в цикле, оставлено для отладки).</summary>
         public void Sink()
         {
             if (_flying) return;
@@ -57,11 +65,12 @@ namespace HBA
                 return;
             }
             var g = Game.I;
-            if (g == null || g.Phase != Phase.Day) return;
+            if (g == null) return;
+            bool collecting = g.Phase is Phase.Day or Phase.Morning;
             Vector3 target = g.player.transform.position + Vector3.up * 0.9f;
             Vector3 d = target - transform.position;
             float dist = d.magnitude;
-            if (!_flying && _age > 0.45f && dist < g.MagnetRadius)
+            if (!_flying && collecting && _age > 0.45f && dist < g.MagnetRadius)
             {
                 _flying = true;
                 _rb.isKinematic = true;

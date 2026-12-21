@@ -6,13 +6,18 @@ using UnityEngine.UI;
 
 namespace HBA
 {
-    /// <summary>Экран желаний: открывается, когда задул свечи. Улучшения — это желания на день рождения,
-    /// дерево из трёх веток. Платишь конфетами. «Спокойной ночи» закрывает экран — потом в кровать.</summary>
+    /// <summary>Дерево желаний в виде торта. Открывается после того, как герой задул свечу, на тёмном экране.
+    /// Нижний ярус — базовые желания (время, сила, сбор, награда), средний — двор и маска, верхний — арка.
+    /// Платишь конфетами. «Доброе утро» закрывает экран.</summary>
     public class WishScreen : MonoBehaviour
     {
-        static readonly Color Night = new(0.06f, 0.07f, 0.16f, 0.97f);
+        static readonly Color Bg = new(0.05f, 0.04f, 0.09f, 1f);
         static readonly Color Cream = new(1f, 0.97f, 0.9f);
-        static readonly Color Gold = new(1f, 0.82f, 0.35f);
+        static readonly Color Gold = new(1f, 0.84f, 0.4f);
+        static readonly Color[] TierColors = { new(1f, 0.61f, 0.76f), new(0.56f, 0.9f, 0.8f), new(1f, 0.95f, 0.9f) };
+        static readonly float[] TierY = { -250f, -20f, 170f };
+        static readonly float[] TierW = { 1380f, 980f, 560f };
+        static readonly float[] TierH = { 230f, 210f, 170f };
 
         Game _g;
         Canvas _canvas;
@@ -20,6 +25,7 @@ namespace HBA
         Text _candy, _infoTitle, _infoBody;
         readonly Dictionary<WishData, (Image bg, Text label)> _nodes = new();
         WishData _hover;
+        Image _candleFlame;
 
         public bool IsOpen { get; private set; }
 
@@ -43,27 +49,14 @@ namespace HBA
             _root = new GameObject("Root", typeof(RectTransform));
             _root.transform.SetParent(_canvas.transform, false);
             Ui.Stretch((RectTransform)_root.transform, 0);
-            var bg = Ui.Box(_root.transform, Night, "Bg");
+            var bg = Ui.Box(_root.transform, Bg, "Bg");
             Ui.Stretch(bg.rectTransform, 0);
             bg.raycastTarget = true;
-            var rng = new System.Random(5);
-            for (int i = 0; i < 90; i++)
-            {
-                var s = Ui.Box(_root.transform, new Color(1, 1, 0.9f, 0.2f + (float)rng.NextDouble() * 0.5f), "Star");
-                s.rectTransform.anchorMin = s.rectTransform.anchorMax = new Vector2((float)rng.NextDouble(), (float)rng.NextDouble());
-                float size = 2 + (float)rng.NextDouble() * 4;
-                s.rectTransform.sizeDelta = new Vector2(size, size);
-                s.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-            }
 
-            var title = Ui.Label(_root.transform, "Загадай желание", 84, TextAnchor.MiddleCenter, Gold);
+            var title = Ui.Label(_root.transform, "Загадай желание", 80, TextAnchor.MiddleCenter, Gold);
             title.rectTransform.anchorMin = title.rectTransform.anchorMax = new Vector2(0.5f, 1);
-            title.rectTransform.anchoredPosition = new Vector2(0, -90);
-            title.rectTransform.sizeDelta = new Vector2(1400, 120);
-            var sub = Ui.Label(_root.transform, "Свечи задуты. Каждое желание стоит конфет.", 34, TextAnchor.MiddleCenter, new Color(0.8f, 0.82f, 0.95f));
-            sub.rectTransform.anchorMin = sub.rectTransform.anchorMax = new Vector2(0.5f, 1);
-            sub.rectTransform.anchoredPosition = new Vector2(0, -165);
-            sub.rectTransform.sizeDelta = new Vector2(1400, 50);
+            title.rectTransform.anchoredPosition = new Vector2(0, -80);
+            title.rectTransform.sizeDelta = new Vector2(1400, 110);
 
             _candy = Ui.Label(_root.transform, "", 48, TextAnchor.UpperRight, Cream);
             _candy.rectTransform.anchorMin = _candy.rectTransform.anchorMax = new Vector2(1, 1);
@@ -71,47 +64,82 @@ namespace HBA
             _candy.rectTransform.anchoredPosition = new Vector2(-50, -40);
             _candy.rectTransform.sizeDelta = new Vector2(600, 70);
 
-            var tree = Ui.Rect("Tree", _root.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1500, 600));
-            // сначала линии, потом узлы
-            foreach (var w in _g.wishes)
-                if (w.requires) Line(tree, NodePos(w.requires), NodePos(w));
-            foreach (var w in _g.wishes) BuildNode(tree, w);
+            var cake = Ui.Rect("Cake", _root.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -10), new Vector2(1500, 760));
+            // тарелка
+            var plate = Ui.Box(cake, new Color(0.92f, 0.9f, 0.95f), "Plate");
+            plate.rectTransform.anchoredPosition = new Vector2(0, TierY[0] - TierH[0] / 2f - 10f);
+            plate.rectTransform.sizeDelta = new Vector2(TierW[0] + 140f, 26f);
+            for (int t = 0; t < 3; t++) BuildTier(cake, t);
+            // красная свеча наверху (уже задута — идёт дымок)
+            var candle = Ui.Box(cake, new Color(0.9f, 0.15f, 0.2f), "RedCandle");
+            candle.rectTransform.anchoredPosition = new Vector2(0, TierY[2] + TierH[2] / 2f + 55f);
+            candle.rectTransform.sizeDelta = new Vector2(26, 110);
+            _candleFlame = Ui.Box(cake, new Color(0.8f, 0.8f, 0.85f, 0.35f), "Smoke");
+            _candleFlame.rectTransform.anchoredPosition = new Vector2(0, TierY[2] + TierH[2] / 2f + 140f);
+            _candleFlame.rectTransform.sizeDelta = new Vector2(14, 40);
 
-            var info = Ui.Rect("Info", _root.transform, new Vector2(0.5f, 0), new Vector2(-150, 60), new Vector2(1200, 170), new Vector2(0.5f, 0));
-            _infoTitle = Ui.Label(info, "", 40, TextAnchor.UpperLeft, Gold);
+            foreach (var w in _g.wishes) BuildNode(cake, w);
+
+            var info = Ui.Rect("Info", _root.transform, new Vector2(0, 0), new Vector2(60, 40), new Vector2(1150, 120), new Vector2(0, 0));
+            _infoTitle = Ui.Label(info, "", 38, TextAnchor.UpperLeft, Gold);
             _infoTitle.rectTransform.anchorMin = new Vector2(0, 1);
             _infoTitle.rectTransform.anchorMax = new Vector2(1, 1);
             _infoTitle.rectTransform.pivot = new Vector2(0.5f, 1);
-            _infoTitle.rectTransform.sizeDelta = new Vector2(0, 56);
-            _infoBody = Ui.Label(info, "", 32, TextAnchor.UpperLeft, Cream);
+            _infoTitle.rectTransform.sizeDelta = new Vector2(0, 50);
+            _infoBody = Ui.Label(info, "", 30, TextAnchor.UpperLeft, Cream);
             _infoBody.rectTransform.anchorMin = Vector2.zero;
             _infoBody.rectTransform.anchorMax = new Vector2(1, 1);
             _infoBody.rectTransform.offsetMin = Vector2.zero;
-            _infoBody.rectTransform.offsetMax = new Vector2(0, -60);
+            _infoBody.rectTransform.offsetMax = new Vector2(0, -52);
 
-            var done = Button(_root.transform, "Спокойной ночи  >>", new Vector2(1, 0), new Vector2(-50, 60), new Vector2(460, 100), new Color(0.95f, 0.55f, 0.7f));
+            var done = Button(_root.transform, "Доброе утро  >>", new Vector2(1, 0), new Vector2(-50, 50), new Vector2(440, 100), new Color(1f, 0.6f, 0.75f));
             done.onClick.AddListener(Close);
 
             _root.SetActive(false);
         }
 
-        static Vector2 NodePos(WishData w) => new((w.treePos.x - 1) * 470f, 210f - w.treePos.y * 200f);
-
-        void Line(RectTransform parent, Vector2 a, Vector2 b)
+        void BuildTier(RectTransform cake, int t)
         {
-            var img = Ui.Box(parent, new Color(1f, 0.85f, 0.5f, 0.35f), "Line");
-            var rt = img.rectTransform;
-            Vector2 d = b - a;
-            rt.anchoredPosition = (a + b) / 2f;
-            rt.sizeDelta = new Vector2(d.magnitude, 6);
-            rt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            var body = Ui.Box(cake, TierColors[t], "Tier" + t);
+            body.rectTransform.anchoredPosition = new Vector2(0, TierY[t]);
+            body.rectTransform.sizeDelta = new Vector2(TierW[t], TierH[t]);
+            // глазурь сверху и потёки
+            var glaze = Ui.Box(cake, new Color(1f, 0.98f, 0.95f), "Glaze" + t);
+            glaze.rectTransform.anchoredPosition = new Vector2(0, TierY[t] + TierH[t] / 2f - 12f);
+            glaze.rectTransform.sizeDelta = new Vector2(TierW[t] + 16f, 26f);
+            var rng = new System.Random(11 + t);
+            int drips = Mathf.RoundToInt(TierW[t] / 90f);
+            for (int i = 0; i < drips; i++)
+            {
+                var d = Ui.Box(cake, new Color(1f, 0.98f, 0.95f), "Drip");
+                float x = -TierW[t] / 2f + 30f + i * (TierW[t] - 60f) / Mathf.Max(1, drips - 1);
+                float h = 20f + (float)rng.NextDouble() * 45f;
+                d.rectTransform.anchoredPosition = new Vector2(x, TierY[t] + TierH[t] / 2f - 24f - h / 2f);
+                d.rectTransform.sizeDelta = new Vector2(22f, h);
+            }
+            // посыпка
+            var kit = _g.kit;
+            for (int i = 0; i < 26; i++)
+            {
+                var c = kit && kit.fringe.Length > 0 ? kit.fringe[i % kit.fringe.Length] : Color.white;
+                var s = Ui.Box(cake, c, "Sprinkle");
+                s.rectTransform.anchoredPosition = new Vector2(((float)rng.NextDouble() - 0.5f) * (TierW[t] - 40f), TierY[t] + ((float)rng.NextDouble() - 0.5f) * (TierH[t] - 70f) - 15f);
+                s.rectTransform.sizeDelta = new Vector2(16, 6);
+                s.rectTransform.localRotation = Quaternion.Euler(0, 0, (float)rng.NextDouble() * 180f);
+            }
+        }
+
+        static Vector2 NodePos(WishData w)
+        {
+            int tier = Mathf.Clamp(Mathf.RoundToInt(w.treePos.y), 0, 2);
+            return new Vector2(w.treePos.x * 320f, TierY[tier] - 10f);
         }
 
         void BuildNode(RectTransform parent, WishData w)
         {
-            var b = Button(parent, "", new Vector2(0.5f, 0.5f), NodePos(w), new Vector2(380, 130), Color.white);
+            var b = Button(parent, "", new Vector2(0.5f, 0.5f), NodePos(w), new Vector2(290, 140), Color.white);
             var label = b.GetComponentInChildren<Text>();
-            label.fontSize = 30;
+            label.fontSize = 28;
             var hover = b.gameObject.AddComponent<WishHover>();
             hover.onEnter = () => { _hover = w; Refresh(); };
             b.onClick.AddListener(() => { TryBuy(w); _hover = w; Refresh(); });
@@ -147,7 +175,7 @@ namespace HBA
             if (!Progress.Spend(cost)) return false;
             Progress.LevelUp(w.kind);
             if (_g.sfx) Sfx.Play2D(_g.sfx.buy, 0.9f);
-            Fx.Sparks(_g.player.cam.transform.position + _g.player.cam.transform.forward, 10);
+            _g.OnWishBought(w);
             Refresh();
             return true;
         }
@@ -166,8 +194,15 @@ namespace HBA
             if (!IsOpen) return;
             IsOpen = false;
             _root.SetActive(false);
-            PlayerMotor.LockCursor(true);
             _g.OnWishesClosed();
+        }
+
+        void Update()
+        {
+            if (!IsOpen || !_candleFlame) return;
+            float t = Time.time;
+            _candleFlame.rectTransform.anchoredPosition = new Vector2(Mathf.Sin(t * 2.3f) * 10f, TierY[2] + TierH[2] / 2f + 140f + Mathf.Repeat(t * 20f, 30f));
+            _candleFlame.color = new Color(0.8f, 0.8f, 0.85f, 0.35f * (1f - Mathf.Repeat(t * 20f, 30f) / 30f));
         }
 
         void Refresh()
@@ -182,20 +217,20 @@ namespace HBA
                 switch (StateOf(w))
                 {
                     case NodeState.Locked:
-                        bg.color = new Color(0.25f, 0.25f, 0.33f);
-                        label.text = $"<color=#9999aa>???\n<size=22>после «{w.requires.title}»</size></color>";
+                        bg.color = new Color(0.45f, 0.42f, 0.5f);
+                        label.text = $"<color=#d8d4e0>???\n<size=20>после «{w.requires.title}»</size></color>";
                         break;
                     case NodeState.Maxed:
                         bg.color = Gold;
-                        label.text = $"{w.title}\n<size=24>исполнено</size>";
+                        label.text = $"{w.title}\n<size=22>сбылось</size>";
                         break;
                     case NodeState.Affordable:
-                        bg.color = new Color(1f, 0.95f, 0.85f);
-                        label.text = $"{w.title}{lv}\n<size=26>{w.CostAt(lvl)} конфет</size>";
+                        bg.color = new Color(1f, 0.97f, 0.88f);
+                        label.text = $"{w.title}{lv}\n<size=24>{w.CostAt(lvl)} конфет</size>";
                         break;
                     default:
-                        bg.color = new Color(0.62f, 0.6f, 0.66f);
-                        label.text = $"{w.title}{lv}\n<size=26><color=#7a1f2b>{w.CostAt(lvl)} конфет</color></size>";
+                        bg.color = new Color(0.75f, 0.72f, 0.78f);
+                        label.text = $"{w.title}{lv}\n<size=24><color=#7a1f2b>{w.CostAt(lvl)} конфет</color></size>";
                         break;
                 }
             }

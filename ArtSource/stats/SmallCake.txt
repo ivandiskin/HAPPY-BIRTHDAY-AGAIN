@@ -1,0 +1,4 @@
+ASSET SmallCake tris=5732 size=(0.370, 0.370, 0.262) lo=(-0.185, -0.185, 0.000) hi=(0.185, 0.185, 0.262)
+   SmallCake      mesh  tris=5588
+   Candle_Red     mesh  tris=144
+   Flame          empty at (0.000, 0.000, 0.268)

@@ -1,0 +1,2 @@
+ASSET Pinata_Llama_Scraps tris=5969 size=(1.688, 1.433, 0.190) lo=(-0.867, -0.688, 0.002) hi=(0.821, 0.745, 0.192)
+   Pinata_Llama_Scraps mesh  tris=5969

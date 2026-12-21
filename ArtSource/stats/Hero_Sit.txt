@@ -1,0 +1,6 @@
+ASSET Hero_Sit tris=10498 size=(0.587, 0.749, 1.409) lo=(-0.292, -0.612, -0.001) hi=(0.294, 0.137, 1.408)
+   Hero_Sit       empty at (0.000, 0.000, 0.000)
+   Body           mesh  tris=6862
+   FringeA        mesh  tris=256
+   FringeB        mesh  tris=1392
+   FringeC        mesh  tris=1988

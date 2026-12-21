@@ -1,136 +1,92 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace HBA
 {
-    /// <summary>Мама. Слишком высокая, вместо лица — яркая маска с улыбкой. Днём машет из двора,
-    /// ночью стоит у кровати с тортом. Голова поворачивается за игроком быстрее тела.</summary>
+    /// <summary>Мама. Днём стоит во дворе и машет, ночью ждёт у кровати с маленьким тортом.
+    /// Улыбка всегда одна и та же. Голова поворачивается за игроком чуть быстрее, чем стоило бы.</summary>
     public class Mom : MonoBehaviour
     {
-        public Transform body;
-        public Transform head;
-        public Transform armL, armR;
-        [Tooltip("Куда ставится торт, когда мама его держит.")]
-        public Transform cakeAnchor;
-        public Transform dayPoint;
+        public Transform head, armL, armR;
+        public GameObject smallCake;
+        public Transform smallCakeFlame;
+        [Tooltip("Насколько голова может повернуться за игроком, градусов.")]
+        public float headTurn = 70f;
 
         public bool Waving { get; set; }
-        public bool HoldingCake { get; private set; }
+        bool _holding;
+        Quaternion _headBase = Quaternion.identity, _armLBase = Quaternion.identity, _armRBase = Quaternion.identity;
+        float _wave, _cakeW;
 
-        Canvas _bubble;
-        Text _bubbleText;
-        Image _bubbleBg;
-        float _bubbleUntil;
-        bool _tutorial;
-        readonly bool[] _done = new bool[3];
-        float _headYaw;
-
-        void Start() => BuildBubble();
-
-        void BuildBubble()
+        void Awake()
         {
-            var go = new GameObject("Bubble", typeof(Canvas), typeof(CanvasScaler));
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0, 2.95f, 0);
-            _bubble = go.GetComponent<Canvas>();
-            _bubble.renderMode = RenderMode.WorldSpace;
-            var rt = (RectTransform)go.transform;
-            rt.sizeDelta = new Vector2(620, 240);
-            rt.localScale = Vector3.one * 0.0034f;
-            _bubbleBg = Ui.Box(go.transform, new Color(1f, 0.98f, 0.92f, 0.96f));
-            Ui.Stretch(_bubbleBg.rectTransform, 0);
-            _bubbleText = Ui.Label(go.transform, "", 38, TextAnchor.MiddleLeft, new Color(0.15f, 0.1f, 0.12f));
-            Ui.Stretch(_bubbleText.rectTransform, 22);
-            go.SetActive(false);
+            if (head) _headBase = head.localRotation;
+            if (armL) _armLBase = armL.localRotation;
+            if (armR) _armRBase = armR.localRotation;
         }
 
-        public void GoTo(Transform point)
+        public void DayMode(Transform spot)
         {
-            transform.SetPositionAndRotation(point.position, point.rotation);
+            Place(spot.position, spot.rotation);
+            _holding = false;
+            Waving = false;
+            if (smallCake) smallCake.SetActive(false);
         }
 
-        public void HoldCake(CandleCake cake, bool hold)
+        public void BedMode(Transform spot, Transform lookAt)
         {
-            HoldingCake = hold;
-            if (hold) cake.PlaceOn(cakeAnchor);
+            Vector3 fwd = lookAt ? Vector3.ProjectOnPlane(lookAt.position - spot.position, Vector3.up) : spot.forward;
+            Place(spot.position, fwd.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(fwd) : spot.rotation);
+            _holding = true;
+            Waving = false;
+            if (smallCake) smallCake.SetActive(true);
+            if (smallCakeFlame) smallCakeFlame.gameObject.SetActive(true);
         }
 
-        /// <summary>Сказать фразу: пузырь над головой и субтитр внизу экрана.</summary>
-        public void Say(string line, float seconds = 4.5f)
-        {
-            if (_tutorial) return;
-            _bubbleText.text = line;
-            _bubbleText.fontSize = 40;
-            _bubble.gameObject.SetActive(true);
-            _bubbleUntil = Time.time + seconds;
-            Game.I?.Hud?.Subtitle("Мама", line, seconds);
-            var g = Game.I;
-            if (g && g.sfx) Sfx.Play(g.sfx.squeak, head.position, 0.25f, 0.7f, 0.15f);
-        }
+        void Place(Vector3 p, Quaternion r) => transform.SetPositionAndRotation(p, r);
 
-        /// <summary>Тутор первого дня: три шага в пузыре.</summary>
-        public void ShowTutorial(bool on)
-        {
-            _tutorial = on;
-            for (int i = 0; i < _done.Length; i++) _done[i] = false;
-            _bubble.gameObject.SetActive(on);
-            if (on) RefreshTutorial();
-        }
-
-        public void TutorialStepDone(int i)
-        {
-            if (!_tutorial || i >= _done.Length || _done[i]) return;
-            _done[i] = true;
-            RefreshTutorial();
-        }
-
-        void RefreshTutorial()
-        {
-            var sb = new System.Text.StringBuilder();
-            for (int i = 0; i < Lines.TutorialSteps.Length; i++)
-            {
-                string s = $"{i + 1}: {Lines.TutorialSteps[i]}";
-                sb.AppendLine(_done[i] ? $"<color=#3a9a4a>{s}  — да!</color>" : s);
-            }
-            _bubbleText.text = sb.ToString().TrimEnd();
-            _bubbleText.fontSize = 36;
-        }
-
-        void Update()
+        public void Say(string line, float seconds)
         {
             var g = Game.I;
-            if (_bubble && _bubble.gameObject.activeSelf && !_tutorial && Time.time > _bubbleUntil) _bubble.gameObject.SetActive(false);
-            if (g == null) return;
-            Vector3 cam = g.player.cam.transform.position;
-            if (_bubble && _bubble.gameObject.activeSelf)
-                _bubble.transform.rotation = Quaternion.LookRotation(_bubble.transform.position - cam);
+            if (g && g.Hud) g.Hud.Subtitle("Мама", line, seconds);
+        }
 
-            // тело медленно разворачивается к игроку, голова — быстро и дальше, чем можно
-            Vector3 to = cam - transform.position;
-            to.y = 0;
-            if (to.sqrMagnitude > 0.01f)
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            var g = Game.I;
+            // голова — за игроком (или за камерой сцены у кровати)
+            if (head && g && g.player)
             {
-                var want = Quaternion.LookRotation(to);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 35f * Time.deltaTime);
-                float rel = Mathf.DeltaAngle(transform.eulerAngles.y, want.eulerAngles.y);
-                _headYaw = Mathf.MoveTowardsAngle(_headYaw, Mathf.Clamp(rel, -150f, 150f), 240f * Time.deltaTime);
-                if (head) head.localRotation = Quaternion.Euler(0, _headYaw, Mathf.Sin(Time.time * 0.7f) * 6f);
+                Transform target = g.bedtime && g.bedtime.Active ? g.bedtime.heroHead : g.player.cam.transform;
+                if (target)
+                {
+                    Vector3 to = transform.InverseTransformPoint(target.position) - transform.InverseTransformPoint(head.position);
+                    float yaw = Mathf.Clamp(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -headTurn, headTurn);
+                    float pitch = Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, -25f, 25f);
+                    var want = Quaternion.Euler(pitch, yaw, 0) * _headBase;
+                    head.localRotation = Quaternion.Slerp(head.localRotation, want, 1f - Mathf.Exp(-9f * dt));
+                }
             }
 
-            float t = Time.time;
-            if (HoldingCake)
+            _cakeW = Mathf.MoveTowards(_cakeW, _holding ? 1f : 0f, dt * 3f);
+            _wave += dt * 7f;
+            if (armR)
             {
-                if (armL) armL.localRotation = Quaternion.Euler(-75, 0, 10);
-                if (armR) armR.localRotation = Quaternion.Euler(-75, 0, -10);
+                float side = Mathf.Sign(armR.localPosition.x == 0 ? 1 : armR.localPosition.x);
+                // машет: рука поднята в сторону и качается
+                Quaternion wave = Quaternion.Euler(0, 0, side * (135f + Mathf.Sin(_wave) * 22f));
+                Quaternion hold = Quaternion.Euler(-62f, side * -30f, 0);
+                Quaternion r = Waving ? wave : Quaternion.identity;
+                r = Quaternion.Slerp(r, hold, _cakeW);
+                armR.localRotation = Quaternion.Slerp(armR.localRotation, r * _armRBase, 1f - Mathf.Exp(-10f * dt));
             }
-            else
+            if (armL)
             {
-                if (armL) armL.localRotation = Quaternion.Euler(0, 0, -8 - Mathf.Sin(t * 1.1f) * 2f);
-                if (armR) armR.localRotation = Waving
-                    ? Quaternion.Euler(0, 0, 150 + Mathf.Sin(t * 7f) * 25f)
-                    : Quaternion.Euler(0, 0, 8 + Mathf.Sin(t * 1.1f) * 2f);
+                float side = Mathf.Sign(armL.localPosition.x == 0 ? -1 : armL.localPosition.x);
+                Quaternion hold = Quaternion.Euler(-62f, side * -30f, 0);
+                Quaternion r = Quaternion.Slerp(Quaternion.identity, hold, _cakeW);
+                armL.localRotation = Quaternion.Slerp(armL.localRotation, r * _armLBase, 1f - Mathf.Exp(-10f * dt));
             }
-            if (body) body.localScale = new Vector3(1, 1 + Mathf.Sin(t * 1.4f) * 0.01f, 1);
         }
     }
 }

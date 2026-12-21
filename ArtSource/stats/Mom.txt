@@ -1,0 +1,7 @@
+ASSET Mom tris=17516 size=(0.690, 0.524, 1.892) lo=(-0.345, -0.265, -0.003) hi=(0.345, 0.259, 1.889)
+   Mom            empty at (0.000, 0.000, 0.000)
+   Arm_L          mesh  tris=1596
+   Arm_R          mesh  tris=1596
+   Body           mesh  tris=5988
+   CakeHold       empty at (0.000, -0.320, 1.150)
+   Head           mesh  tris=8336

@@ -1,0 +1,10 @@
+ASSET Hands tris=6720 size=(0.463, 0.490, 0.199) lo=(-0.231, -0.390, -0.064) hi=(0.231, 0.099, 0.135)
+   Hands          empty at (0.000, 0.000, 0.000)
+   Arm_L          mesh  tris=2086
+   Fringe1_L      mesh  tris=34
+   Fringe2_L      mesh  tris=144
+   Fringe3_L      mesh  tris=1096
+   Arm_R          mesh  tris=2086
+   Fringe1_R      mesh  tris=34
+   Fringe2_R      mesh  tris=144
+   Fringe3_R      mesh  tris=1096

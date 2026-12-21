@@ -1,28 +1,24 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace HBA
 {
-    /// <summary>Экранный интерфейс: конфеты, свечи-таймер, возраст, подсказка действия, субтитры мамы,
-    /// находки, маска, веки (пробуждение), затемнение, титульный экран. Собирается кодом.</summary>
+    /// <summary>Экран: только счётчик конфет, короткие фразы мамы и подсказка у кровати.
+    /// Таймера на экране нет — время читается по свечам во дворе. Собирается кодом.</summary>
     public class Hud : MonoBehaviour
     {
-        static readonly Color Ink = new(0.16f, 0.1f, 0.14f);
         static readonly Color Cream = new(1f, 0.97f, 0.9f);
+        static readonly Color Pink = new(1f, 0.55f, 0.75f);
 
         Game _g;
         Canvas _canvas;
-        Text _candy, _age, _prompt, _subtitle, _toast, _mask, _nightHint;
-        Image _subtitleBg, _toastBg, _fade, _lidTop, _lidBottom, _cross;
-        RectTransform _candleRow;
-        readonly List<(Image wax, Image flame)> _candleIcons = new();
-        float _subtitleUntil, _toastUntil, _candyPulse;
+        Text _candy, _prompt, _subtitle, _big, _mask;
+        Image _fade, _cross, _candyIcon;
+        float _subtitleUntil, _candyPulse;
         int _shownCandy = -1;
         GameObject _title;
-        Text _titleHint;
 
         public static Hud Create(Game g)
         {
@@ -37,64 +33,49 @@ namespace HBA
         void Build()
         {
             var root = _canvas.transform;
-            _cross = Ui.Box(root, new Color(1, 1, 1, 0.8f), "Cross");
-            var crt = _cross.rectTransform;
-            crt.sizeDelta = new Vector2(7, 7);
+            _cross = Ui.Box(root, new Color(1, 1, 1, 0.75f), "Cross");
+            _cross.rectTransform.sizeDelta = new Vector2(6, 6);
+            _cross.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
 
-            var cr = Ui.Rect("Candy", root, new Vector2(1, 1), new Vector2(-40, -30), new Vector2(520, 80), new Vector2(1, 1));
-            _candy = Ui.Label(cr, "", 54, TextAnchor.UpperRight, Cream);
+            var cr = Ui.Rect("Candy", root, new Vector2(1, 1), new Vector2(-44, -34), new Vector2(420, 80), new Vector2(1, 1));
+            _candyIcon = Ui.Box(cr, Pink, "Icon");
+            var irt = _candyIcon.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(1, 0.5f);
+            irt.anchoredPosition = new Vector2(-24, 0);
+            irt.sizeDelta = new Vector2(34, 34);
+            irt.localRotation = Quaternion.Euler(0, 0, 45);
+            _candy = Ui.Label(cr, "", 56, TextAnchor.MiddleRight, Cream);
             Ui.Stretch(_candy.rectTransform, 0);
-            Ui.Shadowed(_candy, 3);
-
-            var ar = Ui.Rect("Age", root, new Vector2(0, 1), new Vector2(40, -30), new Vector2(700, 110), new Vector2(0, 1));
-            _age = Ui.Label(ar, "", 40, TextAnchor.UpperLeft, Cream);
-            Ui.Stretch(_age.rectTransform, 0);
-            Ui.Shadowed(_age, 3);
-
-            _candleRow = Ui.Rect("Candles", root, new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(900, 90), new Vector2(0.5f, 1));
+            _candy.rectTransform.offsetMax = new Vector2(-62, 0);
+            var co = _candy.gameObject.AddComponent<Outline>();
+            co.effectColor = new Color(0.15f, 0.05f, 0.12f, 0.8f);
+            co.effectDistance = new Vector2(2, -2);
 
             var pr = Ui.Rect("Prompt", root, new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(900, 60));
             _prompt = Ui.Label(pr, "", 38, TextAnchor.MiddleCenter, Cream);
             Ui.Stretch(_prompt.rectTransform, 0);
             Ui.Shadowed(_prompt, 3);
 
-            var sr = Ui.Rect("Subtitle", root, new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(1300, 90), new Vector2(0.5f, 0));
-            _subtitleBg = Ui.Box(sr, new Color(0, 0, 0, 0.55f));
-            Ui.Stretch(_subtitleBg.rectTransform, 0);
-            _subtitle = Ui.Label(sr, "", 38, TextAnchor.MiddleCenter, Cream);
-            Ui.Stretch(_subtitle.rectTransform, 12);
-            sr.gameObject.SetActive(false);
+            var sr = Ui.Rect("Subtitle", root, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1300, 90), new Vector2(0.5f, 0));
+            _subtitle = Ui.Label(sr, "", 44, TextAnchor.MiddleCenter, Cream);
+            Ui.Stretch(_subtitle.rectTransform, 0);
+            var ol = _subtitle.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0.15f, 0.05f, 0.12f, 0.9f);
+            ol.effectDistance = new Vector2(2.5f, -2.5f);
+            Ui.Shadowed(_subtitle, 4);
 
-            var tr = Ui.Rect("Toast", root, new Vector2(0.5f, 0.5f), new Vector2(0, 230), new Vector2(1200, 110));
-            _toastBg = Ui.Box(tr, new Color(0.98f, 0.94f, 0.82f, 0.95f));
-            Ui.Stretch(_toastBg.rectTransform, 0);
-            _toast = Ui.Label(tr, "", 36, TextAnchor.MiddleCenter, Ink);
-            Ui.Stretch(_toast.rectTransform, 16);
-            tr.gameObject.SetActive(false);
-
-            var mr = Ui.Rect("Mask", root, new Vector2(0, 0), new Vector2(40, 40), new Vector2(700, 60), new Vector2(0, 0));
-            _mask = Ui.Label(mr, "", 32, TextAnchor.LowerLeft, Cream);
+            var mr = Ui.Rect("Mask", root, new Vector2(0, 0), new Vector2(40, 36), new Vector2(700, 50), new Vector2(0, 0));
+            _mask = Ui.Label(mr, "", 28, TextAnchor.LowerLeft, new Color(0.85f, 0.88f, 1f));
             Ui.Stretch(_mask.rectTransform, 0);
             Ui.Shadowed(_mask, 2);
-
-            var nr = Ui.Rect("NightHint", root, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(1200, 60), new Vector2(0.5f, 1));
-            _nightHint = Ui.Label(nr, "", 34, TextAnchor.UpperCenter, new Color(0.75f, 0.8f, 1f));
-            Ui.Stretch(_nightHint.rectTransform, 0);
-            Ui.Shadowed(_nightHint, 2);
-
-            _lidTop = Ui.Box(root, Color.black, "LidTop");
-            _lidTop.rectTransform.anchorMin = new Vector2(0, 0.5f);
-            _lidTop.rectTransform.anchorMax = new Vector2(1, 1);
-            _lidTop.rectTransform.offsetMin = _lidTop.rectTransform.offsetMax = Vector2.zero;
-            _lidBottom = Ui.Box(root, Color.black, "LidBottom");
-            _lidBottom.rectTransform.anchorMin = new Vector2(0, 0);
-            _lidBottom.rectTransform.anchorMax = new Vector2(1, 0.5f);
-            _lidBottom.rectTransform.offsetMin = _lidBottom.rectTransform.offsetMax = Vector2.zero;
-            SetLids(0);
 
             _fade = Ui.Box(root, Color.black, "Fade");
             Ui.Stretch(_fade.rectTransform, 0);
             SetFade(1);
+
+            var br = Ui.Rect("Big", root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 200));
+            _big = Ui.Label(br, "", 88, TextAnchor.MiddleCenter, Cream);
+            Ui.Stretch(_big.rectTransform, 0);
         }
 
         // ---------- титульный экран ----------
@@ -103,18 +84,16 @@ namespace HBA
         public IEnumerator Title(bool hasSave, System.Action<bool> chosen)
         {
             _title = Ui.Rect("Title", _canvas.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 700)).gameObject;
-            var t1 = Ui.Label(_title.transform, "С ДНЁМ РОЖДЕНИЯ!!", 110, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.75f));
+            var t1 = Ui.Label(_title.transform, "С ДНЁМ РОЖДЕНИЯ!", 110, TextAnchor.MiddleCenter, Pink);
             t1.rectTransform.anchoredPosition = new Vector2(0, 140);
             t1.rectTransform.sizeDelta = new Vector2(1600, 160);
             var t2 = Ui.Label(_title.transform, "HAPPY BIRTHDAY AGAIN", 44, TextAnchor.MiddleCenter, Cream);
             t2.rectTransform.anchoredPosition = new Vector2(0, 40);
             t2.rectTransform.sizeDelta = new Vector2(1600, 70);
-            string hint = hasSave
-                ? $"ЛКМ — проснуться (тебе снова {_g.balance.firstAge + Progress.D.day - 1})\nR — начать заново"
-                : "ЛКМ — проснуться";
-            _titleHint = Ui.Label(_title.transform, hint, 36, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
-            _titleHint.rectTransform.anchoredPosition = new Vector2(0, -150);
-            _titleHint.rectTransform.sizeDelta = new Vector2(1600, 140);
+            string hint = hasSave ? "ЛКМ — продолжить праздник\nR — начать заново" : "ЛКМ — начать праздник";
+            var t3 = Ui.Label(_title.transform, hint + "\n\n<size=26>WASD — ходить   ЛКМ — бить   E — лечь спать</size>", 36, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
+            t3.rectTransform.anchoredPosition = new Vector2(0, -170);
+            t3.rectTransform.sizeDelta = new Vector2(1600, 220);
             _title.transform.SetAsLastSibling();
             PlayerMotor.LockCursor(false);
             bool reset = false;
@@ -129,11 +108,10 @@ namespace HBA
                 yield return null;
             }
             Destroy(_title);
-            PlayerMotor.LockCursor(true);
             chosen(reset);
         }
 
-        // ---------- затемнение и веки ----------
+        // ---------- затемнение ----------
 
         public void SetFade(float a) => _fade.color = new Color(0, 0, 0, a);
 
@@ -148,33 +126,10 @@ namespace HBA
             SetFade(to);
         }
 
-        void SetLids(float closed)
+        public void BigText(string s)
         {
-            float k = Mathf.Clamp01(closed) * 0.5f;
-            _lidTop.rectTransform.anchorMin = new Vector2(0, 1f - k);
-            _lidBottom.rectTransform.anchorMax = new Vector2(1, k);
-            _lidTop.enabled = _lidBottom.enabled = closed > 0.001f;
-        }
-
-        /// <summary>Пробуждение: веки приоткрываются, моргают, открываются.</summary>
-        public IEnumerator OpenEyes()
-        {
-            SetLids(1);
-            SetFade(0);
-            float[] keys = { 1f, 0.75f, 0.95f, 0.45f, 1f, 0.6f, 0f };
-            float[] times = { 0.5f, 0.6f, 0.25f, 0.6f, 0.2f, 0.45f, 0.7f };
-            float cur = 1f;
-            for (int i = 0; i < keys.Length; i++)
-            {
-                float from = cur;
-                for (float t = 0; t < times[i]; t += Time.deltaTime)
-                {
-                    SetLids(Mathf.Lerp(from, keys[i], Ease.InOutCubic(t / times[i])));
-                    yield return null;
-                }
-                cur = keys[i];
-            }
-            SetLids(0);
+            _big.text = s;
+            _big.transform.parent.SetAsLastSibling();
         }
 
         // ---------- сообщения ----------
@@ -182,112 +137,36 @@ namespace HBA
         public void Subtitle(string who, string line, float seconds)
         {
             _subtitle.text = string.IsNullOrEmpty(who) ? line : $"<color=#ffb3c7>{who}:</color> {line}";
-            _subtitle.transform.parent.gameObject.SetActive(true);
             _subtitleUntil = Time.time + seconds;
         }
-
-        public void Toast(string text, float seconds)
-        {
-            _toast.text = text;
-            _toast.transform.parent.gameObject.SetActive(true);
-            _toastUntil = Time.time + seconds;
-        }
-
-        // ---------- каждый кадр ----------
 
         void Update()
         {
             if (_g == null) return;
             var phase = _g.Phase;
-            bool play = phase is Phase.Day or Phase.Night or Phase.Dusk;
+            bool play = phase is Phase.Day or Phase.Night or Phase.Morning;
             bool ui = _g.UiBlocksInput;
 
-            // подсказка действия
             var f = _g.player.Focused;
-            if (f != null && play && !ui)
-            {
-                _prompt.text = f.CanInteract ? $"<b>[E]</b> {f.Prompt}" : $"<color=#bbbbbb>{f.BlockedPrompt}</color>";
-            }
-            else _prompt.text = "";
+            _prompt.text = f != null && play && !ui && f.CanInteract ? $"<b>[E]</b> {f.Prompt}" : "";
             _cross.enabled = play && !ui;
 
-            // конфеты
             if (_shownCandy != Progress.D.candy)
             {
                 if (_shownCandy >= 0 && Progress.D.candy > _shownCandy) _candyPulse = 1f;
                 _shownCandy = Progress.D.candy;
-                _candy.text = $"Конфеты: {_shownCandy}";
+                _candy.text = _shownCandy.ToString();
             }
             _candyPulse = Mathf.MoveTowards(_candyPulse, 0, Time.deltaTime * 4f);
-            _candy.rectTransform.localScale = Vector3.one * (1f + _candyPulse * 0.15f);
-            bool hudOn = phase != Phase.Title && phase != Phase.Wake && phase != Phase.Sleep;
-            _candy.enabled = hudOn || phase == Phase.Sleep;
+            _candy.rectTransform.localScale = Vector3.one * (1f + _candyPulse * 0.18f);
+            bool hudOn = phase is Phase.Day or Phase.Night or Phase.Morning;
+            _candy.enabled = _candyIcon.enabled = hudOn;
 
-            _age.enabled = hudOn;
-            _age.text = $"Тебе {_g.Age} {YearsWord(_g.Age)}\n<size=30>День рождения №{Progress.D.day}</size>";
+            _mask.text = EchoMask.Unlocked && phase == Phase.Day
+                ? (_g.echo.On ? $"Маска надета: конфеты ×{_g.balance.maskMultiplier:0.#}   [Q] снять" : "[Q] надеть маску сна")
+                : "";
 
-            UpdateCandles(phase == Phase.Day);
-            _nightHint.text = phase == Phase.Night && !ui ? "Ночь. Можно только задуть свечи и лечь спать." : "";
-
-            if (EchoMask.Unlocked && phase == Phase.Day)
-                _mask.text = _g.echo.On ? $"<color=#9fc6ff>Маска надета: конфеты ×{_g.balance.maskMultiplier:0.#}</color>  [Q] снять" : "[Q] Надеть маску для сна";
-            else _mask.text = "";
-
-            if (_subtitle.transform.parent.gameObject.activeSelf && Time.time > _subtitleUntil) _subtitle.transform.parent.gameObject.SetActive(false);
-            if (_toast.transform.parent.gameObject.activeSelf && Time.time > _toastUntil) _toast.transform.parent.gameObject.SetActive(false);
-        }
-
-        static string YearsWord(int n)
-        {
-            int a = n % 100, b = n % 10;
-            if (a is >= 11 and <= 14) return "лет";
-            if (b == 1) return "год";
-            if (b is >= 2 and <= 4) return "года";
-            return "лет";
-        }
-
-        void UpdateCandles(bool show)
-        {
-            var cake = _g.cake;
-            _candleRow.gameObject.SetActive(show && cake.Count > 0);
-            if (!show) return;
-            if (_candleIcons.Count != cake.Count) RebuildCandles(cake.Count);
-            for (int i = 0; i < _candleIcons.Count; i++)
-            {
-                var (wax, flame) = _candleIcons[i];
-                float burn = cake.BurnOf(i);
-                wax.rectTransform.sizeDelta = new Vector2(wax.rectTransform.sizeDelta.x, Mathf.Lerp(6f, 54f, 1f - burn));
-                bool lit = cake.IsLit(i);
-                flame.enabled = lit;
-                if (lit)
-                {
-                    flame.rectTransform.anchoredPosition = new Vector2(0, Mathf.Lerp(6f, 54f, 1f - burn) + 10f);
-                    float fl = 1f + Mathf.Sin(Time.time * 15f + i) * 0.15f;
-                    flame.rectTransform.localScale = new Vector3(1, fl, 1);
-                }
-                wax.color = i < cake.Current ? new Color(0.5f, 0.45f, 0.5f, 0.6f) : _g.kit.candleColors[i % _g.kit.candleColors.Length];
-            }
-        }
-
-        void RebuildCandles(int n)
-        {
-            foreach (Transform c in _candleRow) Destroy(c.gameObject);
-            _candleIcons.Clear();
-            float step = Mathf.Min(40f, 880f / Mathf.Max(1, n));
-            for (int i = 0; i < n; i++)
-            {
-                var slot = Ui.Rect("C" + i, _candleRow, new Vector2(0.5f, 0), new Vector2((i - (n - 1) / 2f) * step, 0), new Vector2(16, 90), new Vector2(0.5f, 0));
-                var wax = Ui.Box(slot, Color.white, "Wax");
-                wax.rectTransform.anchorMin = wax.rectTransform.anchorMax = new Vector2(0.5f, 0);
-                wax.rectTransform.pivot = new Vector2(0.5f, 0);
-                wax.rectTransform.anchoredPosition = Vector2.zero;
-                wax.rectTransform.sizeDelta = new Vector2(14, 54);
-                var flame = Ui.Box(slot, new Color(1f, 0.75f, 0.25f), "Flame");
-                flame.rectTransform.anchorMin = flame.rectTransform.anchorMax = new Vector2(0.5f, 0);
-                flame.rectTransform.sizeDelta = new Vector2(10, 18);
-                flame.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-                _candleIcons.Add((wax, flame));
-            }
+            if (Time.time > _subtitleUntil) _subtitle.text = "";
         }
     }
 }

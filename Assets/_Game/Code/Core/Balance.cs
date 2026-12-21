@@ -1,67 +1,60 @@
-using System;
 using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Все числа игры в одном ассете: Assets/_Game/Data/Balance.asset.</summary>
+    /// <summary>Все числа игры: Assets/_Game/Data/Balance.asset. Гипотеза баланса v0.1 из концепт-дока.</summary>
     [CreateAssetMenu(menuName = "HBA/Balance")]
     public class Balance : ScriptableObject
     {
-        [Header("Возраст и свечи")]
-        [Tooltip("Сколько лет исполняется в первый день. Свечей на торте столько же.")]
-        public int firstAge = 7;
-        [Tooltip("Сколько секунд горит одна свеча. День = свечи × это число.")]
-        public float secondsPerCandle = 9f;
-        [Tooltip("Желание «Свечи подольше»: + секунд на свечу за уровень.")]
-        public float longerCandlesBonus = 1.5f;
-
-        [Header("Двор")]
-        public float yardRadius = 12f;
-        public float yardGrowthPerDay = 2f;
-        public float yardMaxRadius = 26f;
-        [Tooltip("Пиньят одновременно в первый день.")]
-        public int basePinatas = 2;
-        [Tooltip("Прибавка пиньят за каждый новый день рождения (дробная копится).")]
-        public float pinatasPerDay = 0.5f;
-        public int maxPinatas = 16;
-        public float respawnDelay = 2.2f;
+        [Header("Время (большой торт)")]
+        [Tooltip("Свечей на торте в первый день.")]
+        public int startCandles = 2;
+        [Tooltip("Секунд на одну свечу. 2 свечи × 20 с = 40 с дня.")]
+        public float secondsPerCandle = 20f;
+        [Tooltip("Отсчёт начинается с первого удара. Если игрок не бьёт — всё равно начнётся через столько секунд.")]
+        public float startTimerAfter = 12f;
 
         [Header("Пиньяты")]
-        public float pinataHp = 6f;
-        public float hpGrowthPerDay = 1.2f;
-        public int candyPerPinata = 6;
-        public float candyGrowthPerDay = 1.18f;
-        [Tooltip("Доля конфет, которая высыпается из дыр до поломки.")]
-        [Range(0, 1)] public float spillShare = 0.35f;
-        public int maxCandyObjects = 24;
-        [Tooltip("С какого дня в пиньятах находятся странные предметы.")]
-        public int oddItemsFromDay = 2;
-        [Range(0, 1)] public float oddItemChance = 0.3f;
+        [Tooltip("Ударов кулаком на базовую ламу без улучшений.")]
+        public int baseHits = 4;
+        public int candyPerPinata = 10;
+        [Tooltip("Пауза перед тем, как на ветке появится новая лама.")]
+        public float respawnDelay = 1.5f;
+        [Tooltip("Большая пиньята за аркой: во сколько раз крепче и богаче.")]
+        public float bigPinataWeight = 4f;
+        [Range(0, 1)] public float spillShare = 0.3f;
+        public int maxCandyObjects = 16;
 
         [Header("Игрок")]
-        public float walkSpeed = 4.2f;
-        public float nightSpeedMul = 0.42f;
-        public float swingInterval = 0.42f;
-        [Tooltip("Желание «Быстрее замах»: доля, на которую сокращается перерыв за уровень.")]
-        public float swingSpeedPerLevel = 0.1f;
-        public float baseDamage = 1f;
-        public float damagePerLevel = 0.6f;
-        public float pickupRadius = 1.6f;
-        public float magnetPerLevel = 1.3f;
-        public float candyBonusPerLevel = 0.35f;
+        public float walkSpeed = 3.6f;
+        public float punchInterval = 0.26f;
+        public float punchReach = 1.55f;
+        public float pickupRadius = 1.4f;
 
-        [Header("Маска для сна")]
+        [Header("Желания")]
+        [Tooltip("Сбор: +доля радиуса за уровень.")]
+        public float reachPerLevel = 0.3f;
+        [Tooltip("Награда: +доля конфет за уровень.")]
+        public float rewardPerLevel = 0.2f;
+        [Tooltip("С какого уровня «Сбора» конфеты притягиваются со всей поляны.")]
+        public int autoPickupLevel = 4;
+
+        [Header("Маска сна")]
         public float maskMultiplier = 2f;
         public float echoSpeed = 9f;
         public float echoLife = 1.7f;
         public float stepEchoDistance = 1.2f;
 
+        [Header("Ночная лама")]
+        public float stalkerDistance = 2.6f;
+        public float stalkerSpeed = 2.2f;
+
         [Header("Сочность удара")]
-        public float hitStop = 0.05f;
-        public float breakHitStop = 0.12f;
-        public float hitShake = 0.22f;
-        public float breakShake = 0.5f;
-        public float knockback = 70f;
+        public float hitStop = 0.04f;
+        public float breakHitStop = 0.1f;
+        public float hitShake = 0.16f;
+        public float breakShake = 0.4f;
+        public float knockback = 60f;
         public int scrapsPerHit = 10;
     }
 }

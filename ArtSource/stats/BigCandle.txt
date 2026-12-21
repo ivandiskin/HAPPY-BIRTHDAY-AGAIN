@@ -1,0 +1,5 @@
+ASSET BigCandle tris=844 size=(0.064, 0.064, 0.455) lo=(-0.032, -0.032, 0.000) hi=(0.032, 0.032, 0.455)
+   BigCandle      empty at (0.000, 0.000, 0.000)
+   Flame          empty at (0.006, 0.001, 0.458)
+   Wax            mesh  tris=812
+   Wick           mesh  tris=32

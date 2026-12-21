@@ -17,7 +17,7 @@ import sys
 from mathutils import Vector, Matrix, Euler
 from mathutils.bvhtree import BVHTree
 
-ROOT = "G:/Projects/HAPPY BIRTHDAY AGAIN"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/")
 BLEND_DIR = ROOT + "/ArtSource/blend"
 RENDER_DIR = ROOT + "/ArtSource/renders"
 FBX_DIR = ROOT + "/Assets/_Game/Art/Models"
@@ -48,7 +48,39 @@ def hex_lin(h):
     return tuple(_srgb_to_lin(int(h[i:i + 2], 16) / 255.0) for i in (0, 2, 4))
 
 
+# Extra named colours registered by asset scripts (mat_hex). Names must start with "M_".
+EXTRA = {}
+
+
+def mat_hex(name, hexcol, rough=0.85, emission=None):
+    """Register + return a material that is not in the base palette (e.g. rainbow fringe colours)."""
+    assert name.startswith("M_"), name
+    EXTRA[name] = (hexcol, rough, emission)
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    col = hex_lin(hexcol)
+    m.diffuse_color = (*col, 1.0)
+    m.roughness = rough
+    m.use_nodes = True
+    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (*col, 1.0)
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if emission:
+        try:
+            bsdf.inputs["Emission Color"].default_value = (*hex_lin(emission), 1.0)
+            bsdf.inputs["Emission Strength"].default_value = 1.0
+        except KeyError:
+            pass
+    return m
+
+
 def mat(name):
+    if name in EXTRA and name not in PALETTE:
+        h, r, e = EXTRA[name]
+        return mat_hex(name, h, r, e)
     assert name in PALETTE, name
     m = bpy.data.materials.get(name)
     if m:
