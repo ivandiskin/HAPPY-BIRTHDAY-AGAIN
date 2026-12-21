@@ -47,6 +47,7 @@ namespace HBA
                 es.transform.SetParent(_g.transform, false);
             }
             _root = new GameObject("Root", typeof(RectTransform));
+            _root.SetActive(false); // что бы ни случилось дальше, экран желаний не должен висеть поверх игры
             _root.transform.SetParent(_canvas.transform, false);
             Ui.Stretch((RectTransform)_root.transform, 0);
             var bg = Ui.Box(_root.transform, Bg, "Bg");
@@ -78,7 +79,7 @@ namespace HBA
             _candleFlame.rectTransform.anchoredPosition = new Vector2(0, TierY[2] + TierH[2] / 2f + 140f);
             _candleFlame.rectTransform.sizeDelta = new Vector2(14, 40);
 
-            foreach (var w in _g.wishes) BuildNode(cake, w);
+            if (_g.wishes != null) foreach (var w in _g.wishes) if (w) BuildNode(cake, w);
 
             var info = Ui.Rect("Info", _root.transform, new Vector2(0, 0), new Vector2(60, 40), new Vector2(1150, 120), new Vector2(0, 0));
             _infoTitle = Ui.Label(info, "", 38, TextAnchor.UpperLeft, Gold);
@@ -95,7 +96,6 @@ namespace HBA
             var done = Button(_root.transform, "Доброе утро  >>", new Vector2(1, 0), new Vector2(-50, 50), new Vector2(440, 100), new Color(1f, 0.6f, 0.75f));
             done.onClick.AddListener(Close);
 
-            _root.SetActive(false);
         }
 
         void BuildTier(RectTransform cake, int t)

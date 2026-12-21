@@ -73,6 +73,19 @@ namespace HBA
             Burning = true;
         }
 
+        /// <summary>Админ-режим: сжечь все свечи сразу.</summary>
+        public void Extinguish()
+        {
+            if (!Burning) Burning = true;
+            for (int i = Burned; i < Count && i < candles.Count; i++)
+            {
+                SetLeft(i, 0f);
+                if (candles[i].flame) candles[i].flame.gameObject.SetActive(false);
+            }
+            Burned = Count;
+            UpdateGlow();
+        }
+
         void SetLeft(int i, float left)
         {
             var c = candles[i];

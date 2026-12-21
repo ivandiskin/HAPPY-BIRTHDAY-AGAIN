@@ -61,6 +61,10 @@ namespace HBA
         void Awake()
         {
             I = this;
+            if (!balance || wishes == null || wishes.Length == 0 || !kit)
+                Debug.LogError("[HBA] Сцена устарела (нет данных баланса/желаний). Выполни HBA → Собрать всё.");
+            // каждый запуск игры — с чистого листа (сохранение живёт только внутри одной сессии)
+            if (!SkipTitle) Progress.Reset();
             Progress.Load();
             Hud = Hud.Create(this);
             Wishes = WishScreen.Create(this);
@@ -206,12 +210,36 @@ namespace HBA
             if (Phase == Phase.Night) _sleepRequested = true;
         }
 
+        // ---------- админ-режим (F1) ----------
+        public void AdminEndDay()
+        {
+            if (Phase == Phase.Day && cake) cake.Extinguish();
+        }
+
+        public void AdminSleepNow()
+        {
+            if (Phase == Phase.Night) _sleepRequested = true;
+        }
+
+        public void AdminRestart()
+        {
+            Progress.Reset();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex >= 0 ? gameObject.scene.buildIndex : 0);
+        }
+
         public void OnWishesClosed() => _wishesDone = true;
         public void OnWishBought(WishData w) => _boughtTonight++;
 
         public void ToggleMask()
         {
             if (Phase != Phase.Day || !EchoMask.Unlocked) return;
+            echo.SetOn(!echo.On);
+        }
+
+        public void ToggleMaskForce()
+        {
+            if (!echo) return;
+            if (!EchoMask.Unlocked) Progress.D.wish[(int)WishKind.SleepMask] = 1;
             echo.SetOn(!echo.On);
         }
 

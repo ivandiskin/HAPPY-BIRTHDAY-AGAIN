@@ -108,7 +108,7 @@ namespace HBA
             }
             if (BotDriven) mv = BotMove;
 
-            float speed = (game ? game.balance.walkSpeed : 4f) * SpeedMul;
+            float speed = (game && game.balance ? game.balance.walkSpeed : 4f) * SpeedMul;
             Vector3 move = transform.forward * mv.y + transform.right * mv.x;
             if (move.sqrMagnitude > 1) move.Normalize();
             _yVel = _cc.isGrounded ? -1f : _yVel - 18f * Time.deltaTime;
