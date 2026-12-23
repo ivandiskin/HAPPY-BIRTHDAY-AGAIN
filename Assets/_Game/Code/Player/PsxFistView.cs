@@ -17,12 +17,12 @@ namespace HBA
         [Header("Night wrist binding")]
         [Tooltip("Target midpoint of the tied wrists, in the first-person view's coordinates.")]
         public Vector3 nightWristCenter = new Vector3(0f, -0.245f, 0.53f);
-        [Range(0.065f,0.15f)] public float nightWristSpacing = 0.112f;
+        [Range(0.15f,0.22f)] public float nightWristSpacing = 0.168f;
         [Range(1f,8f)] public float bindTransitionSpeed = 3.4f;
 
         float idleClock, bobClock, boundWeight;
-        GameObject cachedRig, rope;
-        Mesh ropeMesh;
+        GameObject cachedRig, rope, leftWrap, rightWrap, bridge;
+        Mesh cuffMesh, bridgeMesh;
         Material fallbackRopeMaterial;
         Transform leftUpper, leftFore, leftHand, rightUpper, rightFore, rightHand;
 
@@ -123,9 +123,9 @@ namespace HBA
             var sway = new Vector3(Mathf.Sin(idleClock * 1.9f) * .0035f,
                 Mathf.Sin(idleClock * 2.7f) * .003f, Mathf.Cos(idleClock * 2.1f) * .0025f);
             Vector3 mid = new Vector3(nightWristCenter.x, Mathf.Min(nightWristCenter.y,-.245f), Mathf.Max(nightWristCenter.z,.53f)) + sway;
-            float spacing = Mathf.Max(.112f, nightWristSpacing);
-            Vector3 a = mid + new Vector3(-spacing * .5f, -.004f, 0f);
-            Vector3 b = mid + new Vector3(spacing * .5f, .004f, .006f);
+            float spacing = Mathf.Max(.168f, nightWristSpacing);
+            Vector3 a = mid + new Vector3(-spacing * .5f, -.003f, 0f);
+            Vector3 b = mid + new Vector3(spacing * .5f, .003f, .004f);
             Vector3 leftTarget = Vector3.Lerp(leftHand.position, transform.TransformPoint(a), blend);
             Vector3 rightTarget = Vector3.Lerp(rightHand.position, transform.TransformPoint(b), blend);
             SolveArm(leftUpper, leftFore, leftHand, leftTarget, -1f);
@@ -177,71 +177,88 @@ namespace HBA
             Vector3 foreTarget = target-fore.position;
             if(foreBefore.sqrMagnitude > .000001f && foreTarget.sqrMagnitude > .000001f)
                 fore.rotation = Quaternion.FromToRotation(foreBefore,foreTarget) * fore.rotation;
-            hand.rotation = Quaternion.Slerp(hand.rotation,handGuard,.88f*boundWeight);
+            // The PSX hand bone local +Y points toward its fingertips. In guard, these axes converge.
+            // Aim both along near-parallel relaxed directions, slightly outward, preserving authored roll.
+            Vector3 fingerDirection=transform.TransformDirection(new Vector3(side*.09f,.46f,.88f)).normalized;
+            Quaternion relaxed=Quaternion.FromToRotation(handGuard*Vector3.up,fingerDirection)*handGuard;
+            hand.rotation=Quaternion.Slerp(handGuard,relaxed,Mathf.SmoothStep(0,1,boundWeight));
         }
 
         void FollowWrists()
         {
-            if(!rope && !CreateRope()) return;
-            Transform l=leftHand,r=rightHand;
-            Vector3 across=r.position-l.position;
+            if(!rope&&!CreateRope())return;
+            Vector3 ld=(leftHand.position-leftFore.position).normalized;
+            Vector3 rd=(rightHand.position-rightFore.position).normalized;
+            if(ld.sqrMagnitude<.001f||rd.sqrMagnitude<.001f){HideRope();return;}
+            // Independent cuffs follow each real wrist. Their axes are not stretched across the gap.
+            Vector3 lc=leftHand.position-ld*.022f;
+            Vector3 rc=rightHand.position-rd*.022f;
+            leftWrap.transform.SetPositionAndRotation(lc,CuffRotation(ld));
+            rightWrap.transform.SetPositionAndRotation(rc,CuffRotation(rd));
+            Vector3 across=rc-lc;
             float span=across.magnitude;
-            if(span < .015f){HideRope();return;}
+            if(span<.08f){HideRope();return;}
             across/=span;
-            Vector3 lDir=(l.position-leftFore.position).normalized;
-            Vector3 rDir=(r.position-rightFore.position).normalized;
-            Vector3 axis=Vector3.ProjectOnPlane(lDir+rDir,across);
-            if(axis.sqrMagnitude<.000001f)axis=Vector3.ProjectOnPlane(transform.forward,across);
-            if(axis.sqrMagnitude<.000001f){HideRope();return;}
+            Vector3 axis=Vector3.ProjectOnPlane(ld+rd,across);
+            if(axis.sqrMagnitude<.00001f)axis=Vector3.ProjectOnPlane(transform.forward,across);
+            if(axis.sqrMagnitude<.00001f){HideRope();return;}
             axis.Normalize();
             if(Vector3.Dot(axis,transform.forward)<0)axis=-axis;
             Vector3 up=Vector3.Cross(axis,across).normalized;
-            if(up.sqrMagnitude<.000001f){HideRope();return;}
-            Vector3 center=(l.position+r.position)*.5f;
-            // Wrap behind the fist joints, round both wrists rather than around the knuckles.
-            center-=axis*.021f;
-            rope.transform.SetPositionAndRotation(center,Quaternion.LookRotation(axis,up));
-            // Width follows the actual wrist separation even if the IK distance is reach-limited.
-            rope.transform.localScale=new Vector3((span*.5f+.044f)/.092f,1f,1f);
+            // The bridge begins on the inner edge of each cuff, not on the knuckles.
+            // Only its length changes with movement; the small cuffs remain round.
+            bridge.transform.SetPositionAndRotation((lc+rc)*.5f+up*.004f,Quaternion.LookRotation(axis,up));
+            bridge.transform.localScale=new Vector3(Mathf.Max(.04f,span-.052f)/.108f,1,1);
             if(!rope.activeSelf)rope.SetActive(true);
+        }
+
+        Quaternion CuffRotation(Vector3 axis)
+        {
+            Vector3 up=Vector3.ProjectOnPlane(transform.up,axis);
+            if(up.sqrMagnitude<.0001f)up=Vector3.ProjectOnPlane(transform.forward,axis);
+            return Quaternion.LookRotation(axis,up.normalized);
         }
 
         bool CreateRope()
         {
             var g=Game.I;
-            Material mat=g&&g.kit ? g.kit.rope : null;
-            if(!mat)
+            Material template=g&&g.kit?g.kit.rope:null;
+            if(template)fallbackRopeMaterial=new Material(template);
+            else
             {
                 Shader shader=Shader.Find("Universal Render Pipeline/Lit");
                 if(!shader)shader=Shader.Find("Standard");
                 if(!shader)return false;
-                fallbackRopeMaterial=new Material(shader){name="Night Wrist Hemp"};
-                fallbackRopeMaterial.color=new Color(.86f,.71f,.49f);
-                mat=fallbackRopeMaterial;
+                fallbackRopeMaterial=new Material(shader);
             }
-            // A dedicated hemp tint keeps the wraps readable in the dark without lighting the yard.
-            if (mat != fallbackRopeMaterial)
-            {
-                fallbackRopeMaterial = new Material(mat) { name="Night Wrist Hemp", hideFlags=HideFlags.DontSave };
-                mat = fallbackRopeMaterial;
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(.67f,.49f,.30f));
-            if (mat.HasProperty("_EmissionColor"))
+            var mat=fallbackRopeMaterial;mat.name="Night Wrist Twisted Hemp";mat.hideFlags=HideFlags.DontSave;
+            Color hemp=new Color(.60f,.43f,.27f);
+            if(mat.HasProperty("_BaseColor"))mat.SetColor("_BaseColor",hemp);
+            else if(mat.HasProperty("_Color"))mat.SetColor("_Color",hemp);
+            if(mat.HasProperty("_Smoothness"))mat.SetFloat("_Smoothness",.05f);
+            if(mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor",new Color(.045f,.030f,.016f));
+                mat.SetColor("_EmissionColor",new Color(.055f,.035f,.018f));
             }
-            rope=new GameObject("Night Wrist Binding",typeof(MeshFilter),typeof(MeshRenderer));
-            rope.layer=gameObject.layer;
+            rope=new GameObject("Night Wrist Binding");rope.layer=gameObject.layer;
             rope.transform.SetParent(transform,false);
-            ropeMesh=BuildRopeMesh();
-            rope.GetComponent<MeshFilter>().sharedMesh=ropeMesh;
-            var mr=rope.GetComponent<MeshRenderer>();
-            mr.sharedMaterial=mat;
-            mr.shadowCastingMode=ShadowCastingMode.Off;
-            mr.receiveShadows=false;
+            cuffMesh=BuildCuffMesh();bridgeMesh=BuildBridgeMesh();
+            leftWrap=RopePart("Left Wrist Cuff",cuffMesh,mat);
+            rightWrap=RopePart("Right Wrist Cuff",cuffMesh,mat);
+            bridge=RopePart("Crossed Ties",bridgeMesh,mat);
             rope.SetActive(false);
             return true;
+        }
+
+        GameObject RopePart(string name,Mesh mesh,Material mat)
+        {
+            var part=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));
+            part.layer=gameObject.layer;part.transform.SetParent(rope.transform,false);
+            part.GetComponent<MeshFilter>().sharedMesh=mesh;
+            var mr=part.GetComponent<MeshRenderer>();mr.sharedMaterial=mat;
+            mr.shadowCastingMode=ShadowCastingMode.Off;mr.receiveShadows=false;
+            return part;
         }
 
         void HideRope()
@@ -249,44 +266,75 @@ namespace HBA
             if(rope&&rope.activeSelf)rope.SetActive(false);
         }
 
-        static Mesh BuildRopeMesh()
+        static Mesh BuildCuffMesh()
         {
-            var verts=new List<Vector3>(530);
-            var triangles=new List<int>(2500);
-            // Three chunky elliptical turns encircle the two wrists together.
-            const int count=24;
-            for(int turn=-1;turn<=1;turn++)
+            var vertices=new List<Vector3>(1800);var tris=new List<int>(7200);
+            // Two and a half turns of genuinely round, paired rope strands on one wrist.
+            // The diameter is ~58mm while the rope itself is only ~7mm thick.
+            const int sections=100;
+            var path=new Vector3[sections+1];
+            for(int i=0;i<=sections;i++)
             {
-                var ring=new Vector3[count+1];
-                for(int i=0;i<=count;i++)
-                {
-                    float a=Mathf.PI*2f*i/count;
-                    float uneven=Mathf.Sin(a*3f+turn*.6f)*.0012f;
-                    ring[i]=new Vector3(Mathf.Cos(a)*(.092f+uneven),Mathf.Sin(a)*(.042f+uneven),
-                        turn*.0145f+Mathf.Sin(a)*.0020f);
-                }
-                AddTube(verts,triangles,ring,.0070f,6,true);
+                float t=i/(float)sections;float a=t*Mathf.PI*5f;
+                path[i]=new Vector3(Mathf.Cos(a)*.029f,Mathf.Sin(a)*.0255f,
+                    Mathf.Lerp(-.0105f,.0105f,t)+Mathf.Sin(a*2)*.0005f);
             }
-            // A raised overhand knot faces the player, with crossed loops and dangling ends.
-            AddTube(verts,triangles,new[]{
-                new Vector3(-.022f,.043f,-.017f),new Vector3(-.008f,.058f,-.027f),
-                new Vector3(.013f,.060f,-.028f),new Vector3(.026f,.045f,-.022f),
-                new Vector3(.012f,.027f,-.031f),new Vector3(-.008f,.032f,-.028f),
-                new Vector3(-.022f,.043f,-.017f)},.009f,7,true);
-            AddTube(verts,triangles,new[]{
-                new Vector3(.016f,.046f,-.034f),new Vector3(-.006f,.047f,-.039f),
-                new Vector3(-.031f,.036f,-.035f),new Vector3(-.048f,.007f,-.030f),
-                new Vector3(-.055f,-.013f,-.024f)},.0068f,6,false);
-            AddTube(verts,triangles,new[]{
-                new Vector3(-.008f,.048f,-.035f),new Vector3(.014f,.040f,-.042f),
-                new Vector3(.039f,.024f,-.037f),new Vector3(.057f,-.007f,-.026f),
-                new Vector3(.064f,-.028f,-.017f)},.0068f,6,false);
-            var mesh=new Mesh{name="Low-poly tied wrist rope"};
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(triangles,0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
+            AddTwistedCord(vertices,tris,path,28);
+            return MakeRopeMesh("Single helical hemp cuff",vertices,tris);
+        }
+
+        static Mesh BuildBridgeMesh()
+        {
+            var vertices=new List<Vector3>(1100);var tris=new List<int>(4400);
+            // Two short joining cords cross between the inner sides of the tied wrists.
+            var a=new Vector3[]{new(-.054f,.005f,-.007f),new(-.032f,.009f,-.005f),
+                new(-.011f,.009f,.003f),new(.012f,.009f,.009f),new(.033f,.003f,.005f),new(.054f,-.004f,.006f)};
+            var b=new Vector3[]{new(-.054f,-.004f,.007f),new(-.032f,.002f,.006f),
+                new(-.010f,.005f,.004f),new(.011f,.015f,-.003f),new(.033f,.009f,-.005f),new(.054f,.005f,-.007f)};
+            AddTwistedCord(vertices,tris,Subdivide(a,6),9);
+            AddTwistedCord(vertices,tris,Subdivide(b,6),9);
+            // Compact knot atop the crossover, no large flat belt in front of the hands.
+            var loop=new Vector3[]{new(-.018f,.008f,-.004f),new(-.007f,.023f,-.012f),
+                new(.010f,.024f,-.006f),new(.016f,.016f,.008f),new(.004f,.006f,.013f),new(-.012f,.011f,.006f)};
+            AddTwistedCord(vertices,tris,Subdivide(loop,4),7);
+            AddTwistedCord(vertices,tris,Subdivide(new Vector3[]{new(-.008f,.016f,-.003f),new(-.024f,.009f,-.014f),
+                new(-.034f,-.008f,-.019f)},5),4);
+            AddTwistedCord(vertices,tris,Subdivide(new Vector3[]{new(.007f,.016f,.004f),new(.024f,.007f,-.009f),
+                new(.030f,-.006f,-.017f)},5),4);
+            return MakeRopeMesh("Short crossed hemp tie and knot",vertices,tris);
+        }
+
+        static Vector3[] Subdivide(Vector3[] path,int steps)
+        {
+            var list=new List<Vector3>();
+            for(int i=0;i<path.Length-1;i++)for(int j=0;j<steps;j++)list.Add(Vector3.Lerp(path[i],path[i+1],j/(float)steps));
+            list.Add(path[path.Length-1]);return list.ToArray();
+        }
+
+        static void AddTwistedCord(List<Vector3> verts,List<int> tris,Vector3[] center,int turns)
+        {
+            // Paired raised strands give the cord a visible twisted silhouette even on the low-res view.
+            for(int strand=0;strand<2;strand++)
+            {
+                var pts=new Vector3[center.Length];
+                for(int i=0;i<center.Length;i++)
+                {
+                    Vector3 tangent=(center[Mathf.Min(center.Length-1,i+1)]-center[Mathf.Max(0,i-1)]).normalized;
+                    Vector3 n=Vector3.Cross(tangent,Vector3.forward).normalized;
+                    if(n.sqrMagnitude<.001f)n=Vector3.Cross(tangent,Vector3.up).normalized;
+                    Vector3 bt=Vector3.Cross(tangent,n).normalized;
+                    float a=i/(float)(center.Length-1)*Mathf.PI*2*turns+strand*Mathf.PI;
+                    pts[i]=center[i]+(n*Mathf.Cos(a)+bt*Mathf.Sin(a))*.00165f;
+                }
+                AddTube(verts,tris,pts,.0024f,6,false);
+            }
+        }
+
+        static Mesh MakeRopeMesh(string name,List<Vector3> verts,List<int> tris)
+        {
+            var mesh=new Mesh{name=name};
+            mesh.SetVertices(verts);mesh.SetTriangles(tris,0);
+            mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
         }
 
         // Generate a clean low-sided tube around each polyline. The fixed mesh is
@@ -331,7 +379,8 @@ namespace HBA
 
         void OnDestroy()
         {
-            if(ropeMesh)Destroy(ropeMesh);
+            if(cuffMesh)Destroy(cuffMesh);
+            if(bridgeMesh)Destroy(bridgeMesh);
             if(fallbackRopeMaterial)Destroy(fallbackRopeMaterial);
         }
     }
