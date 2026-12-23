@@ -396,6 +396,7 @@ namespace HBA.EditorTools
                 }
             }
             fin.boxCenter = Empty("BoxCenter", room.transform, new Vector3(boxMid.x, H * 0.5f, boxMid.z)).transform;
+            fin.roomScale = k;
 
             // ---- пол, стены ----
             float floorY = -0.3f;
@@ -407,7 +408,7 @@ namespace HBA.EditorTools
             for (int i = -10; i <= 10; i++)
                 Prim(PrimitiveType.Cube, room.transform, new Vector3(i * 0.16f * k, floorY + 0.01f, 0), new Vector3(0.006f * k, 0.02f, 7f * k), seam, default, false, "FloorSeam");
             float wallH = 2.6f * k;
-            float zBack = 2.6f * k, zFront = -2.3f * k, xL = -2.5f * k, xR = 3.1f * k;
+            float zBack = 1.8f * k, zFront = -2.3f * k, xL = -2.5f * k, xR = 3.1f * k;
             Prim(PrimitiveType.Cube, room.transform, new Vector3((xL + xR) / 2, floorY + wallH / 2, zBack + 0.02f * k), new Vector3(xR - xL, wallH, 0.04f * k), wall, default, false, "WallDoor");
             Prim(PrimitiveType.Cube, room.transform, new Vector3((xL + xR) / 2, floorY + wallH / 2, zFront), new Vector3(xR - xL, wallH, 0.04f * k), wall, default, false, "WallBed");
             Prim(PrimitiveType.Cube, room.transform, new Vector3(xL, floorY + wallH / 2, (zBack + zFront) / 2), new Vector3(0.04f * k, wallH, zBack - zFront), wall, default, false, "WallLeft");
@@ -447,7 +448,7 @@ namespace HBA.EditorTools
             else fin.childHead = Empty("ChildHead", room.transform, childPos + Vector3.up * 0.6f * k).transform;
 
             // ---- дверь и свет под ней ----
-            Vector3 doorPos = new(0.7f * k, floorY, zBack);
+            Vector3 doorPos = new(0.3f * k, floorY, zBack);
             if (Has("RealDoor"))
             {
                 var door = Model("RealDoor", room.transform, doorPos, 180);
@@ -456,22 +457,49 @@ namespace HBA.EditorTools
                 var db = LocalBounds(door.transform, door.transform);
                 door.transform.position += Vector3.up * (floorY - (door.transform.position.y + db.min.y * k));
             }
-            var warm = Mat("DoorLeak", new Color(1f, 0.75f, 0.45f), 0.2f, new Color(6f, 3.6f, 1.6f));
-            var strip = Prim(PrimitiveType.Cube, room.transform, doorPos + new Vector3(0, 0.006f * k, 0.03f * k), new Vector3(0.86f * k, 0.012f * k, 0.01f * k), warm, default, false, "DoorStrip");
+            var warm = Mat("DoorLeak", new Color(1f, 0.8f, 0.55f), 0.2f, new Color(9f, 6f, 3f));
+            var strip = Prim(PrimitiveType.Cube, room.transform, doorPos + new Vector3(0, 0.011f * k, -0.006f * k), new Vector3(0.86f * k, 0.022f * k, 0.01f * k), warm, default, false, "DoorStrip");
             strip.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // свет из-под двери ложится на пол ступенями — без опоры на точечный свет:
+            // огромный пол освещают десятки ламп двора, и URP отбрасывает лишние
+            for (int i = 0; i < 3; i++)
+            {
+                float f = 1f - i * 0.36f;
+                var spill = Mat("DoorSpill" + i, new Color(0.35f, 0.24f, 0.14f) * f, 0f, new Color(3.2f, 2f, 0.95f) * f * f);
+                var sp = Prim(PrimitiveType.Cube, room.transform, doorPos + new Vector3(0, 0.0015f * k + i * 0.0004f * k, -(0.07f + i * 0.13f) * k),
+                    new Vector3((0.86f + i * 0.16f) * k, 0.002f * k, 0.13f * k), spill, default, false, "DoorSpill");
+                sp.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
             fin.doorStrip = strip.transform;
-            var leak = NewLight("DoorLeakLight", room.transform, LightType.Spot, doorPos + new Vector3(0, 0.02f * k, -0.02f * k), new Color(1f, 0.72f, 0.42f), 40f, 1.6f * k, new Vector3(4, 180, 0));
+            var leak = NewLight("DoorLeakLight", room.transform, LightType.Spot, doorPos + new Vector3(0, 0.06f * k, -0.01f * k), new Color(1f, 0.72f, 0.42f), 260f, 2.2f * k, new Vector3(24, 180, 0));
             leak.spotAngle = 150;
             leak.innerSpotAngle = 110;
             fin.doorLight = leak;
             var shadow = Mat("FeetShadow", new Color(0.02f, 0.015f, 0.02f));
             fin.feet = new[] { -0.13f, 0.12f }.Select((x, i) =>
             {
-                var f = Empty("Foot" + i, room.transform, doorPos + new Vector3(x * k, 0.006f * k, 0.02f * k));
-                Prim(PrimitiveType.Cube, f.transform, Vector3.zero, new Vector3(0.12f * k, 0.013f * k, 0.004f * k), shadow, default, false, "Shadow");
+                // две полосы тени поперёк света: кто-то стоит за дверью
+                var f = Empty("Foot" + i, room.transform, doorPos + new Vector3(x * k, 0.004f * k, -0.2f * k));
+                var sh = Prim(PrimitiveType.Cube, f.transform, Vector3.zero, new Vector3(0.11f * k, 0.002f * k, 0.4f * k), shadow, default, false, "Shadow");
+                sh.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                // и на самой полоске света
+                Prim(PrimitiveType.Cube, f.transform, new Vector3(0, 0.008f * k, 0.193f * k), new Vector3(0.11f * k, 0.024f * k, 0.004f * k), shadow, default, false, "ShadowStrip");
                 f.transform.localScale = new Vector3(0.01f, 1, 1);
                 return f.transform;
             }).ToArray();
+
+            // ---- окно и луна: единственный свет в комнате, кроме двери ----
+            var glass = Mat("MoonWindow", new Color(0.55f, 0.65f, 0.95f), 0.1f, new Color(0.5f, 0.62f, 1.1f));
+            var sash = Mat("WindowSash", new Color(0.75f, 0.76f, 0.8f), 0.2f);
+            Vector3 win = new(xR - 0.025f * k, floorY + 1.45f * k, 0.35f * k);
+            var pane = Prim(PrimitiveType.Cube, room.transform, win, new Vector3(0.01f * k, 1.1f * k, 0.9f * k), glass, default, false, "WindowPane");
+            pane.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Prim(PrimitiveType.Cube, room.transform, win + Vector3.left * 0.01f * k, new Vector3(0.02f * k, 1.1f * k, 0.04f * k), sash, default, false, "SashV");
+            Prim(PrimitiveType.Cube, room.transform, win + Vector3.left * 0.01f * k, new Vector3(0.02f * k, 0.04f * k, 0.9f * k), sash, default, false, "SashH");
+            Prim(PrimitiveType.Cube, room.transform, win + new Vector3(-0.05f * k, -0.57f * k, 0), new Vector3(0.12f * k, 0.04f * k, 1.0f * k), sash, default, false, "Sill");
+            var moon = NewLight("Moon", room.transform, LightType.Directional, win, new Color(0.62f, 0.7f, 1f), 1.15f, 0f, new Vector3(32, -112, 0));
+            moon.shadows = LightShadows.Soft;
+            moon.shadowStrength = 0.85f;
 
             // ---- камера финала ----
             var camGo = Empty("RoomCam", room.transform.parent);

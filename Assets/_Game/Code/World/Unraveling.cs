@@ -38,6 +38,8 @@ namespace HBA
         float _eyeOpenAmount;
         Quaternion _lidUpRest, _lidDownRest;
         Volume _grade;
+        /// <summary>Финал в комнате: решётка распада почти снята, чтобы ночь читалась, а не тонула.</summary>
+        [System.NonSerialized] public float gradeCap = 1f;
         ColorAdjustments _color;
         Vignette _vignette;
         ChromaticAberration _chroma;
@@ -309,7 +311,7 @@ namespace HBA
             {
                 float target = Dread.T;
                 bool night = _g && _g.atmosphere && _g.atmosphere.T > 0.5f;
-                _grade.weight = Mathf.MoveTowards(_grade.weight, Mathf.Max(target, Progress.D.finaleQueued ? 0 : 0), Time.deltaTime * 0.3f);
+                _grade.weight = Mathf.MoveTowards(_grade.weight, Mathf.Min(target, gradeCap), Time.deltaTime * (gradeCap < 1f ? 3f : 0.3f));
                 float k = Dread.T;
                 _color.colorFilter.value = Color.Lerp(Color.white, new Color(0.9f, 0.78f, 1f), k);
                 _color.hueShift.value = Mathf.Lerp(0, -8f, k);

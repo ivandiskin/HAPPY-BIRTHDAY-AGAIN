@@ -25,6 +25,8 @@ namespace HBA
         public Transform boxCenter, childHead, doorStrip;
         public Transform[] feet;                // две тени, которые встают у полоски света
         public Light doorLight;
+        [Tooltip("Во сколько раз комната больше двора (масштаб коробки).")]
+        public float roomScale = 30f;
         public Renderer boxLabel;
 
         Game _g;
@@ -266,14 +268,20 @@ namespace HBA
             if (g.unraveling && g.unraveling.eye) g.unraveling.eye.gameObject.SetActive(false);
             if (room) room.SetActive(true);
 
-            // ночь в комнате, но коробка изнутри освещена, как сцена
+            // ночь в комнате: луна из окна, синий полумрак; коробка изнутри освещена, как сцена
             var a = g.atmosphere;
             a.Set(1f);
             if (a.panelLights != null) foreach (var l in a.panelLights) if (l) { l.enabled = true; l.intensity = 2.4f; }
+            float rk = Mathf.Max(1f, roomScale);
             RenderSettings.fog = true;
-            RenderSettings.fogDensity = 0.004f;
-            RenderSettings.fogColor = new Color(0.02f, 0.02f, 0.05f);
+            RenderSettings.fogDensity = 0.08f / rk;
+            RenderSettings.fogColor = new Color(0.05f, 0.06f, 0.12f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.16f, 0.19f, 0.34f);
+            RenderSettings.ambientEquatorColor = new Color(0.1f, 0.11f, 0.2f);
+            RenderSettings.ambientGroundColor = new Color(0.05f, 0.04f, 0.07f);
             if (a.top) { a.top.intensity = 0.25f; a.top.color = new Color(0.45f, 0.5f, 0.95f); }
+            if (g.unraveling) g.unraveling.gradeCap = 0.3f;
 
             // своя камера: игрок остаётся во дворе, смотрим мы
             var pc = g.player.cam;
@@ -288,13 +296,16 @@ namespace HBA
             Vector3 child = childHead ? childHead.position : box + new Vector3(-14, 10, 4);
             Vector3 door = doorStrip ? doorStrip.position : box + new Vector3(0, 0.3f, 70);
             Vector3 mid = Vector3.Lerp(box, child, 0.5f);
+            // в единицах комнаты: k — во сколько раз комната больше двора
             var keys = new[]
             {
-                (t: 0f,  pos: yard,                                   look: new Vector3(0, 6f, 2.4f)),
-                (t: 4f,  pos: new Vector3(0, 4.2f, 1.2f),             look: new Vector3(0, 0, 1.6f)),
-                (t: 9f,  pos: new Vector3(0.5f, 15f, 2.5f),           look: box),
-                (t: 17f, pos: mid + new Vector3(30, 14, 26),          look: mid + new Vector3(0, -2, 0)),
-                (t: 25f, pos: mid + new Vector3(34, 6, 40),           look: door + new Vector3(0, 4, 0)),
+                (t: 0f,  pos: yard,                                         look: new Vector3(0, 6f, 2.4f)),
+                (t: 4f,  pos: new Vector3(0, 4.2f, 1.2f),                   look: new Vector3(0, 0, 1.6f)),
+                (t: 9f,  pos: new Vector3(0.5f, 0.6f * rk, 2.5f),            look: box),
+                // отъезд: коробка на полу, рядом сидит ребёнок и смотрит в неё
+                (t: 17f, pos: new Vector3(0.6f * rk, 0.5f * rk, -0.8f * rk),   look: Vector3.Lerp(box, child, 0.55f) + Vector3.down * 0.1f * rk),
+                // из-за коробки: ребёнок слева, коробка внизу, прямо — дверь
+                (t: 25f, pos: new Vector3(-0.05f * rk, 0.36f * rk, -0.8f * rk), look: door + new Vector3(0, 0.22f * rk, 0)),
             };
 
             Soundscape.I?.SilenceNow(false);
@@ -352,6 +363,7 @@ namespace HBA
             pc.enabled = true;
             if (pl) pl.enabled = true;
             if (room) room.SetActive(false);
+            if (g.unraveling) g.unraveling.gradeCap = 1f;
             if (ceilingAll) ceilingAll.SetActive(true);
             if (ceilingPanels != null) foreach (var r in ceilingPanels) if (r) r.enabled = true;
             if (feet != null) foreach (var f in feet) if (f) f.localScale = new Vector3(0.01f, 1, 1);

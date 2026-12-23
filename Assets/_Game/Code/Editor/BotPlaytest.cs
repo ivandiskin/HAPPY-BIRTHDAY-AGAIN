@@ -45,6 +45,16 @@ namespace HBA.EditorTools
 
         public static void RunBatch() => Run();
 
+        [MenuItem("HBA/Бот: только финал")]
+        public static void RunFinale()
+        {
+            SessionState.SetBool(Key + "_finale", true);
+            Run();
+        }
+
+        public static void RunFinaleBatch() => RunFinale();
+        public static bool FinaleOnly { get => SessionState.GetBool(Key + "_finale", false); set => SessionState.SetBool(Key + "_finale", value); }
+
         /// <summary>Снимок того, что видит активная камера (игрока или камера сцены у кровати), вместе с интерфейсом.</summary>
         public static void Shot(string name, int w = 1600, int h = 900)
         {
@@ -114,6 +124,25 @@ namespace HBA.EditorTools
             var g = Game.I;
             var p = g.player;
             p.BotDriven = true;
+
+            if (BotPlaytest.FinaleOnly)
+            {
+                BotPlaytest.FinaleOnly = false;
+                while (g.Phase != Phase.Day) yield return null;
+                Dread.Override = Dread.Max;
+                g.AdminEndDay();
+                while (g.Phase != Phase.Night) yield return null;
+                while (g.Phase == Phase.Night) { g.RequestSleep(); yield return new WaitForSeconds(0.5f); }
+                while (g.Phase != Phase.Wishing) yield return null;
+                yield return new WaitForSecondsRealtime(0.4f);
+                var lw = g.wishes.First(x => x.kind == WishKind.LastWish);
+                Log($"последнее желание: {g.Wishes.StateOf(lw)}");
+                g.Wishes.TryBuy(lw);
+                yield return new WaitForSecondsRealtime(2.5f);
+                yield return WatchFinale(g, p);
+                Finish();
+                yield break;
+            }
 
             for (int day = 1; day <= Days; day++)
             {

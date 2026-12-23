@@ -45,7 +45,7 @@ namespace HBA
             _glitch = Mathf.MoveTowards(_glitch, 0, Time.unscaledDeltaTime * 2.5f);
             Shader.SetGlobalFloat(Psx, On ? 1f : 0f);
             Shader.SetGlobalFloat(Rows, Mathf.Lerp(rows, rows * 0.72f, d));
-            Shader.SetGlobalFloat(Levels, Mathf.Lerp(levels, levels * 0.6f, d));
+            Shader.SetGlobalFloat(Levels, Mathf.Lerp(levels, levels * 0.75f, d));
             Shader.SetGlobalFloat(DreadId, Mathf.Clamp01(d * d * 0.7f + _glitch));
         }
 

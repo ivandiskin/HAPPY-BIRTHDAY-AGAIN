@@ -62,7 +62,11 @@ Shader "HBA/PsxPost"
                 int2 p = int2(fmod(cell, 4.0));
                 float threshold = (Bayer[p.y * 4 + p.x] + 0.5) / 16.0 - 0.5;
                 float levels = max(2.0, _HBAPsxLevels);
-                half3 q = floor(saturate(rgb) * (levels - 1.0) + threshold + 0.5) / (levels - 1.0);
+                // квантуем в гамма-пространстве: тёмным тонам достаётся столько же ступеней, сколько светлым,
+                // иначе ночь рассыпается на редкую сетку точек
+                half3 g = sqrt(saturate(rgb));
+                half3 qg = floor(g * (levels - 1.0) + threshold * 0.85 + 0.5) / (levels - 1.0);
+                half3 q = qg * qg;
 
                 return half4(lerp(src.rgb, q, _HBAPsx), src.a);
             }
