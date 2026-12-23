@@ -315,6 +315,11 @@ namespace HBA
                 f.outTime = FloatRow("Вылет руки (с)", f.outTime, 0.04f, 0.6f, 0.01f, 2);
                 f.backTime = FloatRow("Возврат руки (с)", f.backTime, 0.05f, 1.2f, 0.01f, 2);
                 f.radius = FloatRow("Радиус попадания", f.radius, 0.05f, 0.8f, 0.01f, 2);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Инструмент (тест)");
+                if(GUILayout.Button(f.batOverride<0?"Авто":f.batOverride==0?"Кулаки":"Дубинка"))
+                    f.batOverride=f.batOverride<0?0:f.batOverride==0?1:-1;
+                GUILayout.EndHorizontal();
                 float realInterval = Mathf.Max(b.punchInterval, f.outTime + f.backTime + 0.03f);
                 GUILayout.Label($"Фактический интервал не меньше {realInterval:0.00} сек");
             }

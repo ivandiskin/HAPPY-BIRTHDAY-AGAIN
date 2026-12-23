@@ -10,6 +10,9 @@ namespace HBA
         public Transform cam;
         public PsxFistView psxView;
         int _activePunchSide = -1;
+        bool _attackWithBat;
+        [System.NonSerialized] public int batOverride = -1; // F1: -1 progression, 0 fists, 1 bat
+        public bool BatEquipped => batOverride < 0 ? Progress.Level(WishKind.Strength)>0 : batOverride==1;
         [Tooltip("Локоть левой и правой руки (дети камеры).")]
         public Transform left, right;
         [Tooltip("Стадии бахромы: [стадия-1] → объекты на обеих руках.")]
@@ -23,9 +26,10 @@ namespace HBA
         public Vector3 jabEuler = new(-6f, 0f, 0f);
         public Vector3 hidden = new(0f, -0.7f, -0.1f);
         public float outTime = 0.10f, backTime = 0.22f;
+        [Header("Wooden Bat Timing")] public float batOutTime=.16f, batBackTime=.29f;
 
         public bool Visible { get; private set; } = true;
-        public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f, outTime + backTime + 0.03f);
+        public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f, (BatEquipped&&psxView?batOutTime+batBackTime:outTime+backTime) + 0.03f);
         public bool Ready => Visible && CanPunch && !AdminMenu.BlocksInput && _t[0] >= 1f && _t[1] >= 1f && Time.time - _last >= EffectiveCooldown;
 
         static bool CanPunch => Game.I && (Game.I.Phase == Phase.Day || Game.I.Phase == Phase.Morning);
@@ -59,10 +63,10 @@ namespace HBA
             if (!Visible || g == null || (g.Phase != Phase.Day && g.Phase != Phase.Morning)) return;
             if (!Ready) return;
             _last = Time.time;
-            _t[_next] = 0f;
-            _struck[_next] = false;
-            _activePunchSide = _next;
-            _next = 1 - _next;
+            _attackWithBat=BatEquipped && psxView;
+            int side=_attackWithBat?1:_next;
+            _t[side]=0f;_struck[side]=false;_activePunchSide=side;
+            if(!_attackWithBat)_next=1-_next;
         }
 
         void Update()
@@ -78,18 +82,20 @@ namespace HBA
                 _t[0] = _t[1] = 1f;
                 _struck[0] = _struck[1] = true;
             }
-            float total = outTime + backTime;
+            float activeOut=_attackWithBat?batOutTime:outTime;
+            float activeBack=_attackWithBat?batBackTime:backTime;
+            float total = activeOut + activeBack;
             for (int i = 0; i < 2; i++)
             {
                 if (_t[i] < 1f)
                 {
                     _t[i] = Mathf.Min(1f, _t[i] + dt / total);
-                    if (!_struck[i] && _t[i] * total >= outTime) { _struck[i] = true; Strike(i); }
+                    if (!_struck[i] && _t[i] * total >= activeOut) { _struck[i] = true; Strike(i); }
                 }
                 if (!psxView) Pose(i);
             }
             if (psxView) psxView.RenderPose(_activePunchSide, _activePunchSide < 0 ? 1f : _t[_activePunchSide],
-                outTime, backTime, _show, moving, dt);
+                activeOut, activeBack, _show, moving, dt, CanPunch && (_activePunchSide>=0&&_t[_activePunchSide]<1f?_attackWithBat:BatEquipped));
         }
 
         void Pose(int i)

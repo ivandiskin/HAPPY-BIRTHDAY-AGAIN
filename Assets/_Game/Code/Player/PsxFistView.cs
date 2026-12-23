@@ -21,6 +21,7 @@ namespace HBA
         [Range(1f,8f)] public float bindTransitionSpeed = 3.4f;
 
         float idleClock, bobClock, boundWeight;
+        WoodenBatView batView;
         GameObject cachedRig, rope, leftWrap, rightWrap, bridge;
         Mesh cuffMesh, bridgeMesh;
         Material fallbackRopeMaterial;
@@ -42,15 +43,15 @@ namespace HBA
         }
 
         public void RenderPose(int activeSide, float attackPhase, float outTime, float backTime,
-            float visibility, bool moving, float dt)
+            float visibility, bool moving, float dt, bool batEquipped = false)
         {
-            if (!IsReady) { HideRope(); return; }
+            if (!IsReady) { HideRope(); HideBat(); return; }
             bool night = Game.I && Game.I.Phase == Phase.Night;
             if (visibility <= 0.01f)
             {
                 rig.SetActive(false);
                 boundWeight = 0f;
-                HideRope();
+                HideRope();HideBat();
                 return;
             }
             if (!rig.activeSelf) rig.SetActive(true);
@@ -58,7 +59,8 @@ namespace HBA
             idleClock += dt;
             bobClock += dt * (moving ? 9f : 1.6f);
             boundWeight = Mathf.MoveTowards(boundWeight, night ? 1f : 0f, Mathf.Max(0, dt) * bindTransitionSpeed);
-            bool punching = !night && activeSide >= 0 && attackPhase < 1f;
+            bool useBat = !night && batEquipped && EnsureBat();
+            bool punching = !night && !useBat && activeSide >= 0 && attackPhase < 1f;
             if (punching)
             {
                 var clip = activeSide == 0 ? jabLeft : jabRight;
@@ -92,6 +94,44 @@ namespace HBA
                 else HideRope();
             }
             else HideRope();
+            if(useBat && boundWeight < .05f && FindArmBones()) ApplyBatPose(attackPhase,outTime,backTime);
+            else HideBat();
+        }
+
+        bool EnsureBat()
+        {
+            if(!batView)
+            {
+                var go=new GameObject("Wooden Bat View");go.layer=gameObject.layer;
+                go.transform.SetParent(transform,false);
+                batView=go.AddComponent<WoodenBatView>();
+            }
+            return batView.Load();
+        }
+        void HideBat(){if(batView)batView.Hide();}
+
+        void ApplyBatPose(float phase,float outTime,float backTime)
+        {
+            var p=batView.Sample(phase,outTime,backTime);
+            Vector3 axis=transform.TransformDirection(p.axis).normalized;
+            Vector3 side=transform.TransformDirection(p.side).normalized;
+            // The fingers are bent in the original guard animation. Aim the real hand +Y toward
+            // the grip, perpendicular to the wooden shaft, then roll so its thumb-side crosses it.
+            Vector3 fingers=Vector3.ProjectOnPlane(transform.forward,axis).normalized;
+            if(fingers.sqrMagnitude<.001f)fingers=Vector3.ProjectOnPlane(transform.up,axis).normalized;
+            Quaternion guard=rightHand.rotation;
+            Quaternion handPose=Quaternion.FromToRotation(guard*Vector3.up,fingers)*guard;
+            Vector3 currentThumb=handPose*Vector3.right;
+            Vector3 across=Vector3.Dot(currentThumb,axis)>=0?axis:-axis;
+            float twist=Vector3.SignedAngle(currentThumb,across,fingers);
+            handPose=Quaternion.AngleAxis(twist,fingers)*handPose;
+            // Position joint behind the grip; keep the bat attached to the actual solved wrist.
+            Vector3 target=transform.TransformPoint(p.grip)-fingers*.045f;
+            SolveArm(rightUpper,rightFore,rightHand,target,1f);
+            rightHand.rotation=handPose;
+            Vector3 grip=rightHand.position+fingers*.045f;
+            // Keep the authored left guard pose: lowering it with IK can stretch the PSX shoulder mesh.
+            batView.Show(grip,axis,side,p.flex,phase>.23f&&phase<.67f);
         }
 
         bool FindArmBones()
