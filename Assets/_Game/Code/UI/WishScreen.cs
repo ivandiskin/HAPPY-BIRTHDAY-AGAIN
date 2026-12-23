@@ -6,544 +6,378 @@ using UnityEngine.UI;
 
 namespace HBA
 {
-    /// <summary>Полноэкранная карта желаний: ветки, состояния узлов и единая нижняя карточка.</summary>
+    // A birthday sticker collection, not a graph. All economy remains in Progress/WishData.
     public class WishScreen : MonoBehaviour
     {
-        static readonly Color Night = new(0.035f, 0.025f, 0.18f);
-        static readonly Color Ink = new(0.075f, 0.045f, 0.32f);
-        static readonly Color White = new(1f, 0.97f, 0.99f);
-        static readonly Color Pink = new(1f, 0.32f, 0.80f);
-        static readonly Color Lavender = new(0.73f, 0.69f, 1f);
-        static readonly Color Gold = new(1f, 0.79f, 0.25f);
-
-        sealed class NodeView
+        static Color C(uint rgb) => new Color32((byte)(rgb >> 16),(byte)(rgb >> 8),(byte)rgb,255);
+        static readonly Color Ink=C(0x392642), Cream=C(0xFFF5DF), Gold=C(0xFFC65D),
+            Pink=C(0xFF7FB8), Mint=C(0xB6F0C3), Lilac=C(0xDCCAF4);
+        static readonly Color[] Accents={C(0xFFD479),C(0xFF9E99),C(0x94DEEA),C(0xF7A4DF),C(0xA5E1A6),C(0xB6AAF8),C(0xF9B37F)};
+        sealed class Card
         {
-            public RectTransform root;
+            public RectTransform root, illustration;
             public Button button;
-            public Image star, glyph, halo;
-            public Text title, level;
-        }
-        sealed class LinkView
-        {
-            public WishData target;
-            public Image line;
+            public Image rim, paper, icon, fill, badge;
+
+            public Color accent;
+            public float pulse;
         }
 
         Game _g;
         Canvas _canvas;
         GameObject _root;
-        Text _candy, _infoTitle, _infoBody, _infoValue, _infoCost, _infoStatus;
-        readonly Dictionary<WishData, NodeView> _nodes = new();
-        readonly List<LinkView> _links = new();
-        readonly List<Object> _generated = new();
+        Text _candy,_infoBody,_buyText;
+        Image _buyFace,_buyIcon;
+        Button _buy;
+        readonly Dictionary<WishData,Card> _nodes=new();
+        readonly Dictionary<WishKind,Sprite> _icons=new();
+        readonly List<Object> _generated=new();
         WishData _hover;
-        Sprite _star, _halo, _pill, _lockIcon, _checkIcon, _candyIcon;
-        readonly Dictionary<WishKind, Sprite> _icons = new();
+        Sprite _round,_candyIcon,_lockIcon,_checkIcon;
         bool _subscribed;
-
-        public bool IsOpen { get; private set; }
+        public bool IsOpen{get;private set;}
 
         public static WishScreen Create(Game g)
         {
-            var c = Ui.Canvas("Wishes", 20, g.transform);
-            // The art-directed composition stays within an invariant 16:9 design frame.
-            // Ultrawide/narrow displays keep the backdrop but do not crop graph nodes.
-            c.GetComponent<CanvasScaler>().screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            var w = c.gameObject.AddComponent<WishScreen>();
-            w._g = g;
-            w._canvas = c;
-            w.Build();
-            Progress.Changed += w.OnProgress;
-            w._subscribed = true;
-            return w;
+            var c=Ui.Canvas("Wishes",20,g.transform);
+            c.GetComponent<CanvasScaler>().screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
+            var s=c.gameObject.AddComponent<WishScreen>();
+            s._canvas=c;s._g=g;s.Build();
+            Progress.Changed+=s.OnProgress;s._subscribed=true;
+            return s;
         }
-
         void OnDestroy()
         {
-            if (_subscribed) Progress.Changed -= OnProgress;
-            foreach (var resource in _generated) if (resource) Destroy(resource);
+            if(_subscribed)Progress.Changed-=OnProgress;
+            foreach(var obj in _generated)if(obj)Destroy(obj);
         }
-
-        void OnProgress()
-        {
-            if (IsOpen && _root && _candy) Refresh();
-        }
+        void OnProgress(){if(IsOpen&&_root&&_candy)Refresh();}
 
         void Build()
         {
-            if (!FindFirstObjectByType<EventSystem>())
+            if(!FindFirstObjectByType<EventSystem>())
             {
-                var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                es.transform.SetParent(_g.transform, false);
+                var es=new GameObject("EventSystem",typeof(EventSystem),typeof(InputSystemUIInputModule));
+                es.transform.SetParent(_g.transform,false);
             }
-            _root = new GameObject("Root", typeof(RectTransform));
+            _root=new GameObject("Root",typeof(RectTransform));
+            _root.transform.SetParent(_canvas.transform,false);
+            Ui.Stretch((RectTransform)_root.transform,0);
             _root.SetActive(false);
-            _root.transform.SetParent(_canvas.transform, false);
-            Ui.Stretch((RectTransform)_root.transform, 0);
+            _round=RoundSprite();
+            _lockIcon=MaskIcon("Lock",(x,y)=>Mathf.Max(Box(x,y,0,-.22f,.46f,.38f),Ring(x,y,0,.22f,.38f,.12f)*(y>0?1:0)));
+            _checkIcon=MaskIcon("Check",(x,y)=>Mathf.Max(Seg(x,y,-.56f,-.02f,-.14f,-.40f,.13f),Seg(x,y,-.14f,-.40f,.55f,.48f,.13f)));
+            _candyIcon=Sticker(WishKind.Reward);
+            foreach(WishKind k in System.Enum.GetValues(typeof(WishKind))) _icons[k]=k==WishKind.Reward?_candyIcon:Sticker(k);
 
-            _star = CreateStar();
-            _halo = MakeSprite("WishHalo", 96, (x, y) => {
-                float d = Mathf.Sqrt(x*x+y*y);
-                float ring = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.035f, 0.13f, Mathf.Abs(d - 0.69f)));
-                float glow = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 0.99f, d))) * 0.24f;
-                return Mathf.Clamp01(ring * 0.76f + glow);
-            });
-            _pill = MakeSprite("WishButton", 96, (x, y) => {
-                float qx = Mathf.Max(Mathf.Abs(x)-0.72f, 0f), qy = Mathf.Max(Mathf.Abs(y)-0.72f, 0f);
-                return Mathf.Clamp01((0.24f-Mathf.Sqrt(qx*qx+qy*qy))*48f);
-            });
-            _lockIcon = MakeSprite("LockGlyph", 72, Lock);
-            _checkIcon = MakeSprite("CheckGlyph", 72, (x,y)=>Mathf.Max(Segment(x,y,-0.52f,-0.02f,-0.12f,-0.42f,0.13f),Segment(x,y,-0.12f,-0.42f,0.57f,0.43f,0.13f)));
-            _candyIcon = MakeSprite("CandyGlyph", 72, Candy);
-            foreach (WishKind k in System.Enum.GetValues(typeof(WishKind)))
+            var bg=Ui.Box(_root.transform,Color.white,"BirthdayNight");
+            bg.sprite=Backdrop();Ui.Stretch(bg.rectTransform,0);bg.raycastTarget=true;
+            var frame=Ui.Rect("DesignFrame",_root.transform,new Vector2(.5f,.5f),Vector2.zero,new Vector2(1920,1080));
+            Label(frame,"Загадай желание",66,TextAnchor.MiddleLeft,Cream,-850,444,1020,100,true,new Vector2(0,.5f));
+
+            var wallet=Rounded(frame,"CandyPouch",C(0x4B3561),705,447,342,98);
+            Icon(wallet.transform,_candyIcon,Color.white,-113,0,80,80,"Candy");
+            _candy=Label(wallet.transform,"",49,TextAnchor.MiddleLeft,Cream,-52,0,208,84,true,new Vector2(0,.5f));
+
+            // 4 in the first row, 3 centered in the second. No dependency arrows or connectors.
+            if(_g.wishes!=null)
             {
-                WishKind captured = k;
-                _icons[k] = MakeSprite("Wish_"+k,96,(x,y)=>Glyph(captured,x,y));
-            }
-
-            var bg = Ui.Box(_root.transform, Color.white, "CobaltBackdrop");
-            bg.sprite = Backdrop();
-            bg.type = Image.Type.Simple;
-            Ui.Stretch(bg.rectTransform, 0);
-            bg.raycastTarget = true;
-
-            var title = MakeText(_root.transform, "ЖЕЛАНИЯ  II", 72, TextAnchor.MiddleLeft, White,
-                new Vector2(0,1), new Vector2(62,-28), new Vector2(930,110), new Vector2(0,1), true);
-            var titleShadow = title.gameObject.AddComponent<Shadow>();
-            titleShadow.effectColor = new Color(0.84f,0.10f,0.85f,0.8f);
-            titleShadow.effectDistance = new Vector2(-6f,-3f);
-
-            MakeText(_root.transform, "Загадай желание — следующий день изменится.", 27, TextAnchor.MiddleLeft, Lavender,
-                new Vector2(0,1), new Vector2(68,-125), new Vector2(1060,58), new Vector2(0,1));
-
-            // HUD balance, no prestige currency.
-            var coin = Ui.Box(_root.transform, Gold, "CandyGlyph");
-            coin.sprite = _candyIcon;
-            Place(coin.rectTransform,new Vector2(1,1),new Vector2(-52,-64),new Vector2(54,54));
-            _candy = MakeText(_root.transform, "", 36, TextAnchor.MiddleRight, White,
-                new Vector2(1,1),new Vector2(-82,-28),new Vector2(510,74),new Vector2(1,1),true);
-
-            var map = Ui.Rect("WishMap", _root.transform, new Vector2(0.5f,0.5f), new Vector2(0,36), new Vector2(1740,640));
-            var hub = new Vector2(-75,4);
-            // Root origin is decorative. It doesn't charge anything, grant a skill, or introduce
-            // prerequisites. Only authored requires links show an actual lock relation.
-            var hubHalo = Ui.Box(map, new Color(0.65f,0.54f,1f,0.36f), "DreamOriginHalo");
-            hubHalo.sprite = _halo;
-            Place(hubHalo.rectTransform,new Vector2(.5f,.5f),hub,new Vector2(142,142));
-            var hubStar = Ui.Box(map,new Color(.62f,.59f,1f,.66f),"DreamOrigin");
-            hubStar.sprite = _star;
-            Place(hubStar.rectTransform,new Vector2(.5f,.5f),hub,new Vector2(66,66));
-
-            if (_g.wishes != null)
-            {
-                // Draw lines behind all interactive icons.
-                foreach (var w in _g.wishes)
+                int index=0;
+                foreach(var w in _g.wishes)
                 {
-                    if (!w) continue;
-                    Vector2 from = w.requires ? NodePos(w.requires) : hub;
-                    Vector2 to = NodePos(w);
-                    if ((from-to).sqrMagnitude < 10f) continue;
-                    var link = Ui.Box(map, Lavender, "WishLink");
-                    link.rectTransform.anchorMin = link.rectTransform.anchorMax = new Vector2(.5f,.5f);
-                    link.rectTransform.pivot = new Vector2(.5f,.5f);
-                    Vector2 d = to-from;
-                    link.rectTransform.anchoredPosition = (to+from)/2;
-                    link.rectTransform.sizeDelta = new Vector2(d.magnitude, w.requires ? 5f : 3f);
-                    link.rectTransform.localEulerAngles = new Vector3(0,0,Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg);
-                    link.transform.SetAsFirstSibling();
-                    _links.Add(new LinkView { target=w,line=link });
+                    if(!w)continue;
+                    int row=index<4?0:1,col=index<4?index:index-4;
+                    float x=(col-(row==0?1.5f:1f))*420f;
+                    BuildCard(frame,w,index,x,row==0?220f:-60f);
+                    index++;
                 }
-                foreach (var w in _g.wishes) if (w) BuildNode(map,w);
             }
 
-            // Footer stays anchored to window edges, while detailed text is readable in fixed
-            // reference-width area. All graph clicks and Morning live above this dark strip.
-            var footer = Ui.Box(_root.transform,new Color(.036f,.025f,.10f,.99f),"DetailsStrip");
-            footer.rectTransform.anchorMin = new Vector2(0,0);
-            footer.rectTransform.anchorMax = new Vector2(1,0);
-            footer.rectTransform.pivot = new Vector2(.5f,0);
-            footer.rectTransform.anchoredPosition = Vector2.zero;
-            footer.rectTransform.sizeDelta = new Vector2(0,236);
-            var edge = Ui.Box(footer.transform,new Color(.85f,.31f,.78f,.92f),"AccentLine");
-            edge.rectTransform.anchorMin = new Vector2(0,1);
-            edge.rectTransform.anchorMax = new Vector2(1,1);
-            edge.rectTransform.pivot = new Vector2(.5f,1);
-            edge.rectTransform.anchoredPosition = Vector2.zero;
-            edge.rectTransform.sizeDelta = new Vector2(0,4);
+            // Minimal footer: description in the middle and nothing competing with the price.
+            Rounded(frame,"FooterShadow",C(0x1A162A),0,-389,1772,234);
+            var footer=Rounded(frame,"WishDetails",C(0x352947),0,-378,1772,234);
+            _infoBody=Label(footer.transform,"",38,TextAnchor.MiddleCenter,Cream,0,48,1380,102,true);
 
-            var panel = Ui.Rect("Info",footer.transform,new Vector2(.5f,0),new Vector2(0,0),new Vector2(1690,236),new Vector2(.5f,0));
-            _infoTitle = MakeText(panel,"",52,TextAnchor.MiddleCenter,White,new Vector2(.5f,1),new Vector2(0,-6),new Vector2(1630,68),new Vector2(.5f,1),true);
-            var glowText = _infoTitle.gameObject.AddComponent<Shadow>();
-            glowText.effectColor = new Color(.70f,.07f,.52f,.75f);
-            glowText.effectDistance = new Vector2(-3,-2);
-            _infoBody = MakeText(panel,"",29,TextAnchor.MiddleCenter,Lavender,new Vector2(.5f,1),new Vector2(0,-76),new Vector2(1590,65),new Vector2(.5f,1));
-            _infoValue = MakeText(panel,"",27,TextAnchor.MiddleLeft,White,new Vector2(0,0),new Vector2(26,18),new Vector2(540,63),new Vector2(0,0),true);
-            _infoCost = MakeText(panel,"",40,TextAnchor.MiddleCenter,Gold,new Vector2(.5f,0),new Vector2(0,16),new Vector2(530,66),new Vector2(.5f,0),true);
-            _infoStatus = MakeText(panel,"",24,TextAnchor.MiddleRight,Lavender,new Vector2(1,0),new Vector2(-26,18),new Vector2(510,63),new Vector2(1,0),true);
+            _buyFace=Rounded(footer.transform,"BuyWish",Gold,0,-57,296,88);
+            _buy=MakeButton(_buyFace);
+            _buyIcon=Icon(_buyFace.transform,_candyIcon,Color.white,-73,0,64,64,"CandyPrice");
+            _buyText=Label(_buyFace.transform,"",38,TextAnchor.MiddleLeft,Ink,-24,0,180,72,true,new Vector2(0,.5f));
+            _buy.onClick.AddListener(()=>{if(_hover)TryBuy(_hover);});
 
-            var done = Ui.Rect("GoodMorning",_root.transform,new Vector2(1,0),new Vector2(-48,263),new Vector2(318,106),new Vector2(1,0));
-            var face = done.gameObject.AddComponent<Image>();
-            face.sprite = _pill;
-            face.color = White;
-            var faceShadow = done.gameObject.AddComponent<Shadow>();
-            faceShadow.effectColor = new Color(.95f,.15f,.78f,.72f);
-            faceShadow.effectDistance = new Vector2(-8,3);
-            var doneLabel = MakeText(done,"ДОБРОЕ\nУТРО  >>",31,TextAnchor.MiddleCenter,new Color(.36f,.02f,.74f),
-                new Vector2(.5f,.5f),Vector2.zero,new Vector2(290,93),null,true);
-            doneLabel.raycastTarget = false;
-            var doneButton = done.gameObject.AddComponent<Button>();
-            doneButton.targetGraphic = face;
-            var colors = doneButton.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f,.84f,.98f);
-            colors.pressedColor = new Color(.87f,.64f,1f);
-            colors.selectedColor = new Color(1f,.84f,.98f);
-            doneButton.colors = colors;
-            doneButton.onClick.AddListener(Close);
+            var morning=Rounded(footer.transform,"GoodMorning",C(0x5A4775),680,-57,335,88);
+            Label(morning.transform,"Доброе утро  →",28,TextAnchor.MiddleCenter,Cream,0,0,315,75,true);
+            MakeButton(morning).onClick.AddListener(Close);
         }
 
-        static Vector2 NodePos(WishData w)
+        void BuildCard(RectTransform frame,WishData w,int index,float x,float y)
         {
-            switch(w.kind)
-            {
-                case WishKind.Candle: return new Vector2(-680,170);
-                case WishKind.Strength: return new Vector2(-460,-12);
-                case WishKind.Reach: return new Vector2(-640,-206);
-                case WishKind.YardRight: return new Vector2(-105,210);
-                case WishKind.Arch: return new Vector2(300,210);
-                case WishKind.Reward: return new Vector2(245,-115);
-                case WishKind.SleepMask: return new Vector2(650,35);
-                default: return new Vector2(w.treePos.x*300f,w.treePos.y*180f);
-            }
+            var rt=Ui.Rect("Wish_"+w.kind,frame,new Vector2(.5f,.5f),new Vector2(x,y),new Vector2(390,250));
+            var hit=rt.gameObject.AddComponent<Image>();hit.color=new Color(1,1,1,.001f);
+            var button=rt.gameObject.AddComponent<Button>();button.targetGraphic=hit;button.transition=Selectable.Transition.None;
+            Color accent=Accents[index%Accents.Length];
+            Rounded(rt,"StickerShadow",C(0x20182F),0,-9,390,250);
+            var rim=Rounded(rt,"SelectionRim",accent,0,0,390,250);
+            var paper=Rounded(rt,"Paper",Cream,0,0,374,234);
+            var art=Ui.Rect("Illustration",paper.transform,new Vector2(.5f,.5f),new Vector2(0,5),new Vector2(215,215));
+            Rounded(art,"ColorSwatch",accent,0,0,215,195);
+            var icon=Icon(art,_icons.TryGetValue(w.kind,out var sticker)?sticker:_candyIcon,Color.white,0,0,215,215,"StickerIcon");
+            // Tiny, non-textual level indicator; no price, titles or copy on stickers.
+            var track=Rounded(paper.transform,"LevelTrack",C(0xDDCCE2),0,-104,140,8);
+            var fill=Rounded(track.transform,"LevelFill",accent,0,0,140,8);
+            fill.rectTransform.anchorMin=Vector2.zero;fill.rectTransform.anchorMax=Vector2.one;
+            fill.rectTransform.offsetMin=Vector2.zero;fill.rectTransform.offsetMax=Vector2.zero;
+            fill.type=Image.Type.Filled;fill.fillMethod=Image.FillMethod.Horizontal;
+            var badge=Icon(paper.transform,_lockIcon,Ink,151,83,38,38,"StatusBadge");
+            var hover=rt.gameObject.AddComponent<WishHover>();
+            hover.onEnter=()=>{if(_hover!=w){_hover=w;Refresh();}};
+            button.onClick.AddListener(()=>{_hover=w;Refresh();});
+            _nodes[w]=new Card{root=rt,illustration=art,button=button,rim=rim,paper=paper,icon=icon,fill=fill,badge=badge,accent=accent};
         }
 
-        void BuildNode(RectTransform map, WishData w)
+        Button MakeButton(Image img)
         {
-            var rt = Ui.Rect("Wish_"+w.kind,map,new Vector2(.5f,.5f),NodePos(w),new Vector2(238,194));
-            var hit = rt.gameObject.AddComponent<Image>();
-            hit.color = new Color(1f,1f,1f,0.001f);
-            hit.raycastTarget = true;
-            var b = rt.gameObject.AddComponent<Button>();
-            b.targetGraphic = hit;
-            b.transition = Selectable.Transition.None;
-            var halo = Ui.Box(rt, Pink, "SelectionHalo");
-            halo.sprite = _halo;
-            Place(halo.rectTransform,new Vector2(.5f,.5f),new Vector2(0,26),new Vector2(168,168));
-            var star = Ui.Box(rt, White, "Star");
-            star.sprite = _star;
-            Place(star.rectTransform,new Vector2(.5f,.5f),new Vector2(0,26),new Vector2(130,130));
-            var glyph = Ui.Box(rt, Ink,"WishIcon");
-            glyph.sprite = _icons.TryGetValue(w.kind,out var icon)?icon:_candyIcon;
-            Place(glyph.rectTransform,new Vector2(.5f,.5f),new Vector2(0,25),new Vector2(66,66));
-            var label = MakeText(rt,w.title,25,TextAnchor.MiddleCenter,White,new Vector2(.5f,.5f),new Vector2(0,-60),new Vector2(230,42),null,true);
-            var status = MakeText(rt,"",19,TextAnchor.MiddleCenter,Lavender,new Vector2(.5f,.5f),new Vector2(0,-91),new Vector2(220,28));
-            var hover = rt.gameObject.AddComponent<WishHover>();
-            hover.onEnter = () => { _hover = w; Refresh(); };
-            b.onClick.AddListener(() => { _hover=w; TryBuy(w); Refresh(); });
-            _nodes[w] = new NodeView{root=rt,button=b,star=star,glyph=glyph,halo=halo,title=label,level=status};
+            img.raycastTarget=true;
+            var b=img.gameObject.AddComponent<Button>();b.targetGraphic=img;
+            var colors=b.colors;colors.normalColor=Color.white;colors.highlightedColor=new Color(1,.96f,.86f);
+            colors.pressedColor=new Color(.79f,.75f,.76f);colors.selectedColor=new Color(1,.96f,.88f);
+            colors.disabledColor=new Color(.8f,.8f,.8f);b.colors=colors;return b;
         }
-
-        static Text MakeText(Transform parent,string text,int size,TextAnchor alignment,Color color,
-            Vector2 anchor,Vector2 pos,Vector2 bounds,Vector2? pivot=null,bool bold=false)
+        Image Rounded(Transform p,string name,Color color,float x,float y,float width,float height)
         {
-            var t=Ui.Label(parent,text,size,alignment,color);
-            Place(t.rectTransform,anchor,pos,bounds,pivot);
-            t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
-            t.verticalOverflow=VerticalWrapMode.Truncate;
-            t.resizeTextForBestFit=true;
-            t.resizeTextMinSize=Mathf.Max(15,Mathf.RoundToInt(size*0.70f));
-            t.resizeTextMaxSize=size;
+            var img=Ui.Box(p,color,name);img.sprite=_round;img.type=Image.Type.Sliced;
+            Place(img.rectTransform,x,y,width,height);return img;
+        }
+        static Image Icon(Transform p,Sprite sprite,Color color,float x,float y,float width,float height,string name)
+        {
+            var img=Ui.Box(p,color,name);img.sprite=sprite;img.preserveAspect=true;
+            Place(img.rectTransform,x,y,width,height);return img;
+        }
+        static Text Label(Transform p,string text,int size,TextAnchor align,Color color,float x,float y,float width,float height,bool bold=false,Vector2? pivot=null)
+        {
+            var t=Ui.Label(p,text,size,align,color);Place(t.rectTransform,x,y,width,height,pivot);
+            t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;t.verticalOverflow=VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(14,Mathf.RoundToInt(size*.70f));t.resizeTextMaxSize=size;
             return t;
         }
-
-        static void Place(RectTransform t,Vector2 anchor,Vector2 pos,Vector2 size,Vector2? pivot=null)
+        static void Place(RectTransform rt,float x,float y,float w,float h,Vector2? pivot=null)
         {
-            t.anchorMin=t.anchorMax=anchor;
-            t.pivot=pivot??new Vector2(.5f,.5f);
-            t.anchoredPosition=pos;
-            t.sizeDelta=size;
+            rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);rt.pivot=pivot??new Vector2(.5f,.5f);
+            rt.anchoredPosition=new Vector2(x,y);rt.sizeDelta=new Vector2(w,h);
         }
-
-        public enum NodeState { Locked, Maxed, Affordable, TooExpensive }
-
+        public enum NodeState {Locked,Maxed,Affordable,TooExpensive}
         public NodeState StateOf(WishData w)
         {
-            int lvl = Progress.Level(w.kind);
-            if (w.requires && Progress.Level(w.requires.kind) < w.requiresLevel) return NodeState.Locked;
-            if (lvl >= w.maxLevel) return NodeState.Maxed;
-            return Progress.D.candy >= w.CostAt(lvl) ? NodeState.Affordable : NodeState.TooExpensive;
+            int lvl=Progress.Level(w.kind);
+            if(w.requires&&Progress.Level(w.requires.kind)<w.requiresLevel)return NodeState.Locked;
+            if(lvl>=w.maxLevel)return NodeState.Maxed;
+            return Progress.D.candy>=w.CostAt(lvl)?NodeState.Affordable:NodeState.TooExpensive;
         }
-
         public bool TryBuy(WishData w)
         {
-            if (StateOf(w) != NodeState.Affordable) return false;
-            int cost = w.CostAt(Progress.Level(w.kind));
-            if (!Progress.Spend(cost)) return false;
+            if(!w||StateOf(w)!=NodeState.Affordable)return false;
+            int cost=w.CostAt(Progress.Level(w.kind));
+            if(!Progress.Spend(cost))return false;
             Progress.LevelUp(w.kind);
-            if (_g.sfx) Sfx.Play2D(_g.sfx.buy, 0.9f);
-            _g.OnWishBought(w);
-            Refresh();
-            return true;
+            if(_g.sfx)Sfx.Play2D(_g.sfx.buy,.9f);
+            if(_nodes.TryGetValue(w,out var card))card.pulse=1f;
+            _g.OnWishBought(w);Refresh();return true;
         }
-
         public void Open()
         {
-            IsOpen = true;
-            _hover = null;
-            foreach(var kv in _nodes) if(StateOf(kv.Key)==NodeState.Affordable){_hover=kv.Key;break;}
-            if(!_hover) foreach(var kv in _nodes) if(StateOf(kv.Key)!=NodeState.Locked){_hover=kv.Key;break;}
-            if(!_hover) foreach(var kv in _nodes){_hover=kv.Key;break;}
-            _root.SetActive(true);
-            PlayerMotor.LockCursor(false);
-            Refresh();
-            if(_hover && _nodes.TryGetValue(_hover,out var node) && EventSystem.current)
-                EventSystem.current.SetSelectedGameObject(node.button.gameObject);
+            IsOpen=true;_hover=null;
+            foreach(var kv in _nodes)if(StateOf(kv.Key)==NodeState.Affordable){_hover=kv.Key;break;}
+            if(!_hover)foreach(var kv in _nodes)if(StateOf(kv.Key)!=NodeState.Locked){_hover=kv.Key;break;}
+            if(!_hover)foreach(var kv in _nodes){_hover=kv.Key;break;}
+            _root.SetActive(true);PlayerMotor.LockCursor(false);Refresh();
+            if(_hover&&_nodes.TryGetValue(_hover,out var n)&&EventSystem.current)EventSystem.current.SetSelectedGameObject(n.button.gameObject);
         }
-
         public void Close()
         {
-            if (!IsOpen) return;
-            IsOpen = false;
-            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
-            _root.SetActive(false);
-            _g.OnWishesClosed();
+            if(!IsOpen)return;IsOpen=false;
+            if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
+            _root.SetActive(false);_g.OnWishesClosed();
         }
-
+        void Update()
+        {
+            if(!IsOpen)return;
+            float dt=Time.unscaledDeltaTime;
+            foreach(var kv in _nodes)
+            {
+                var n=kv.Value;
+                n.pulse=Mathf.MoveTowards(n.pulse,0,dt*2.7f);
+                float bounce=Mathf.Sin(n.pulse*Mathf.PI)*.10f;
+                float scale=kv.Key==_hover?1.028f:1f;
+                n.root.localScale=Vector3.Lerp(n.root.localScale,Vector3.one*scale,1-Mathf.Exp(-dt*18));
+                n.illustration.localScale=Vector3.one*(1+bounce);
+                n.illustration.localEulerAngles=new Vector3(0,0,Mathf.Sin(n.pulse*Mathf.PI*2)*3);
+            }
+        }
         void Refresh()
         {
-            _candy.text=$"КОНФЕТЫ   {Progress.D.candy}";
-            foreach (var kv in _nodes)
+            if(!_candy)return;
+            _candy.text=Progress.D.candy.ToString();
+            foreach(var kv in _nodes)
             {
-                var w=kv.Key; var n=kv.Value;
-                int lvl=Progress.Level(w.kind);
-                bool selected=w==_hover;
-                NodeState state=StateOf(w);
-                n.halo.gameObject.SetActive(selected);
-                n.halo.color=Pink;
-                n.root.localScale=Vector3.one*(selected?1.05f:1f);
-                n.glyph.sprite=state==NodeState.Locked?_lockIcon:state==NodeState.Maxed?_checkIcon:_icons.TryGetValue(w.kind,out var icon)?icon:_candyIcon;
-                n.title.text=w.title;
-                switch(state)
-                {
-                    case NodeState.Locked:
-                        n.star.color=selected?new Color(.64f,.57f,.9f):new Color(.14f,.09f,.48f);
-                        n.glyph.color=selected?Ink:new Color(.40f,.33f,.83f);
-                        n.title.color=selected?White:new Color(.60f,.56f,.88f);
-                        n.level.color=Lavender;
-                        n.level.text="ЗАКРЫТО";
-                        break;
-                    case NodeState.Maxed:
-                        n.star.color=Gold;
-                        n.glyph.color=Ink;
-                        n.title.color=White;
-                        n.level.color=Gold;
-                        n.level.text="СБЫЛОСЬ";
-                        break;
-                    case NodeState.Affordable:
-                        n.star.color=selected?White:new Color(.86f,.82f,1f);
-                        n.glyph.color=selected?new Color(.59f,.06f,.59f):Ink;
-                        n.title.color=White;
-                        n.level.color=Gold;
-                        n.level.text=$"{lvl}/{w.maxLevel}  •  {w.CostAt(lvl)}";
-                        break;
-                    default:
-                        n.star.color=selected?new Color(.79f,.74f,.98f):new Color(.39f,.31f,.78f);
-                        n.glyph.color=Ink;
-                        n.title.color=selected?White:Lavender;
-                        n.level.color=Lavender;
-                        n.level.text=$"{lvl}/{w.maxLevel}  •  {w.CostAt(lvl)}";
-                        break;
-                }
+                var w=kv.Key;var n=kv.Value;int lvl=Progress.Level(w.kind);var state=StateOf(w);
+                n.rim.color=w==_hover?Gold:C(0x725779);
+                n.paper.color=state==NodeState.Locked?C(0xE8DDF0):Cream;
+                n.icon.color=state==NodeState.Locked?new Color(.83f,.83f,.88f,1):Color.white;
+                n.fill.fillAmount=w.maxLevel>0?Mathf.Clamp01((float)lvl/w.maxLevel):0;
+                n.fill.color=state==NodeState.Maxed?C(0x78BD8A):C(0x9C78C2);
+                n.badge.gameObject.SetActive(state==NodeState.Locked||state==NodeState.Maxed);
+                n.badge.sprite=state==NodeState.Maxed?_checkIcon:_lockIcon;
             }
-            foreach(var link in _links)
-            {
-                var w=link.target;
-                NodeState state=StateOf(w);
-                bool bought=Progress.Level(w.kind)>0;
-                link.line.color=bought?new Color(1f,.77f,.31f,.65f):
-                    state==NodeState.Locked?new Color(.3f,.24f,.82f,.48f):
-                    w==_hover?new Color(1f,.63f,.93f,.72f):new Color(.58f,.51f,.98f,.43f);
-            }
-
             var h=_hover;
-            if (!h)
+            if(!h)
             {
-                _infoTitle.text="Выбери желание";
-                _infoBody.text="Наведи на звезду, чтобы узнать о желании. Нажми, чтобы загадать.";
-                _infoValue.text=_infoCost.text=_infoStatus.text="";
-                return;
+                _infoBody.text="Выбери желание";_buy.interactable=false;_buyFace.color=C(0x806C99);
+                _buyIcon.sprite=_lockIcon;_buyIcon.color=Cream;_buyText.text="";return;
             }
-            int level=Progress.Level(h.kind);
-            NodeState current=StateOf(h);
-            _infoTitle.text=h.title;
-            _infoBody.text=h.description;
-            _infoValue.text=ValueText(h,level);
-            if(current==NodeState.Locked)
-            {
-                _infoCost.text=$"{h.CostAt(level)} конфет";
-                _infoStatus.text=$"Нужно: {h.requires.title} {h.requiresLevel}";
-                _infoCost.color=Lavender;
-                _infoStatus.color=Lavender;
-            }
-            else if(current==NodeState.Maxed)
-            {
-                _infoCost.text="ЖЕЛАНИЕ СБЫЛОСЬ";
-                _infoStatus.text="МАКС. УРОВЕНЬ";
-                _infoCost.color=Gold;
-                _infoStatus.color=Gold;
-            }
-            else
-            {
-                _infoCost.text=$"{h.CostAt(level)} конфет";
-                _infoStatus.text=current==NodeState.Affordable?"НАЖМИ НА ЗВЕЗДУ":$"НЕ ХВАТАЕТ: {h.CostAt(level)-Progress.D.candy}";
-                _infoCost.color=current==NodeState.Affordable?Gold:Lavender;
-                _infoStatus.color=current==NodeState.Affordable?White:Pink;
-            }
+            int level=Progress.Level(h.kind);var current=StateOf(h);
+            _infoBody.text=string.IsNullOrWhiteSpace(h.description)?h.title:h.description;
+            bool affordable=current==NodeState.Affordable;
+            _buy.interactable=affordable;_buyFace.color=affordable?Gold:current==NodeState.TooExpensive?C(0xA96985):C(0x806C99);
+            _buyText.color=affordable?Ink:Cream;
+            _buyIcon.sprite=current==NodeState.Locked?_lockIcon:current==NodeState.Maxed?_checkIcon:_candyIcon;
+            _buyIcon.color=current==NodeState.Locked||current==NodeState.Maxed?Cream:Color.white;
+            _buyText.text=current==NodeState.Maxed?"":h.CostAt(level).ToString();
+            Place(_buyIcon.rectTransform,current==NodeState.Maxed?0:-73,0,64,64);
         }
 
-        string ValueText(WishData w, int level)
+        Sprite RoundSprite()
         {
-            var b=_g.balance;
-            if (!b) return $"УРОВЕНЬ: {level}/{w.maxLevel}";
-            int next=Mathf.Min(level+1,w.maxLevel);
-            string a,bv;
-            switch(w.kind)
+            const int n=80;
+            var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);var px=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
             {
-                case WishKind.Candle:
-                    a=$"{(b.startCandles+level)*b.secondsPerCandle:0.#} с";
-                    bv=$"{(b.startCandles+next)*b.secondsPerCandle:0.#} с (+{b.secondsPerCandle:0.#}с)";
-                    break;
-                case WishKind.Strength:
-                    a=$"{Mathf.Max(1,b.baseHits-level)} удара";
-                    bv=$"{Mathf.Max(1,b.baseHits-next)} удара";
-                    break;
-                case WishKind.Reach:
-                    a=level>=b.autoPickupLevel?"Весь двор":$"{b.pickupRadius*(1+b.reachPerLevel*level):0.#}м";
-                    bv=next>=b.autoPickupLevel?"Весь двор":$"{b.pickupRadius*(1+b.reachPerLevel*next):0.#}м";
-                    break;
-                case WishKind.Reward:
-                    a=$"{(1+b.rewardPerLevel*level)*100:0}%";
-                    bv=$"{(1+b.rewardPerLevel*next)*100:0}%";
-                    break;
-                case WishKind.YardRight: a=level==0?"1 дерево":"2 дерева";bv="2 дерева";break;
-                case WishKind.Arch: a=level==0?"Закрыта":"Открыта";bv="Открыта";break;
-                case WishKind.SleepMask: a=level==0?"Нет маски":"Доступна [Q]";bv="Доступна [Q]";break;
-                default: a=level.ToString();bv=next.ToString();break;
+                float qx=Mathf.Max(Mathf.Abs(x-39.5f)-24,0),qy=Mathf.Max(Mathf.Abs(y-39.5f)-24,0);
+                byte a=(byte)Mathf.RoundToInt(Mathf.Clamp01(15.5f-Mathf.Sqrt(qx*qx+qy*qy))*255);
+                px[y*n+x]=new Color32(255,255,255,a);
             }
-            return level>=w.maxLevel?$"СЕЙЧАС: {a}":$"{a}  →  {bv}";
+            tex.SetPixels32(px);tex.Apply(false,true);tex.wrapMode=TextureWrapMode.Clamp;tex.filterMode=FilterMode.Bilinear;
+            var s=Sprite.Create(tex,new Rect(0,0,n,n),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(20,20,20,20));
+            _generated.Add(s);_generated.Add(tex);return s;
         }
-
-        // Texture generation is once per screen; no per-frame allocation or animation flash.
         Sprite Backdrop()
         {
-            const int w=768,h=432;
-            var tex=new Texture2D(w,h,TextureFormat.RGBA32,false);
-            tex.name="Wishes Cobalt Gradient";
-            tex.filterMode=FilterMode.Bilinear;
-            tex.wrapMode=TextureWrapMode.Clamp;
-            Color32[] px=new Color32[w*h];
-            for(int yy=0;yy<h;yy++)for(int xx=0;xx<w;xx++)
+            const int w=768,h=432;var px=new Color32[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
             {
-                float u=(xx+.5f)/w,v=(yy+.5f)/h;
-                float edge=Mathf.Clamp01((u-.52f)*(u-.52f)*1.8f+(v-.38f)*(v-.38f)*1.22f);
-                Color c=Color.Lerp(new Color(.16f,.075f,.92f),new Color(.045f,.025f,.37f),edge);
-                float scan=(yy%2==0)?.975f:1f;
-                float mottle=(Mathf.PerlinNoise(u*12f,v*7f)-.5f)*.026f;
-                c.r=Mathf.Clamp01(c.r*scan+mottle);
-                c.g=Mathf.Clamp01(c.g*scan+mottle);
-                c.b=Mathf.Clamp01(c.b*scan+mottle);
-                px[yy*w+xx]=c;
-            }
-            tex.SetPixels32(px);tex.Apply(false,true);
-            var sprite=Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f));
-            _generated.Add(sprite);_generated.Add(tex);return sprite;
-        }
-
-        Sprite CreateStar()
-        {
-            Vector2[] polygon=new Vector2[10];
-            for(int i=0;i<10;i++)
-            {
-                float a=(90f+i*36f)*Mathf.Deg2Rad,r=i%2==0?.94f:.50f;
-                polygon[i]=new Vector2(Mathf.Cos(a)*r,Mathf.Sin(a)*r);
-            }
-            return MakeSprite("WishStar",128,(x,y)=>{
-                Vector2 p=new Vector2(x,y);
-                bool inside=false;
-                float dist=10;
-                for(int i=0,j=polygon.Length-1;i<polygon.Length;j=i++)
+                float u=(x+.5f)/w,v=(y+.5f)/h;
+                float rad=Mathf.Clamp01((u-.44f)*(u-.44f)*1.6f+(v-.57f)*(v-.57f)*1.6f);
+                Color c=Color.Lerp(C(0x634879),C(0x292039),rad);
+                float grain=(Mathf.PerlinNoise(u*89,v*73)-.5f)*.025f;
+                c.r+=grain;c.g+=grain;c.b+=grain;
+                // A restrained confetti print, away from text. No lines between stickers.
+                int gx=x/48,gy=y/48;float lx=x%48-20-7*Mathf.Sin(gx*15+gy*4),ly=y%48-22-8*Mathf.Cos(gy*9+gx*2);
+                if((gx+gy*2)%5==0&&u>.03f&&u<.97f&&v>.08f&&v<.96f)
                 {
-                    Vector2 a=polygon[i],b=polygon[j],d=b-a;
-                    if((a.y>y)!=(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;
-                    dist=Mathf.Min(dist,(p-(a+d*Mathf.Clamp01(Vector2.Dot(p-a,d)/d.sqrMagnitude))).magnitude);
+                    float dot=Mathf.Clamp01(2.3f-Mathf.Sqrt(lx*lx+ly*ly));
+                    c=Color.Lerp(c,C(0xDBA7D5),dot*.42f);
                 }
-                return Mathf.Clamp01(.5f+(inside?dist:-dist)*42f);
-            });
-        }
-
-        Sprite MakeSprite(string name,int n,System.Func<float,float,float> draw)
-        {
-            var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
-            tex.name=name;tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;
-            var pixels=new Color32[n*n];
-            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
-                pixels[y*n+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(Mathf.Clamp01(draw((x+.5f)/n*2f-1f,(y+.5f)/n*2f-1f))*255f));
-            tex.SetPixels32(pixels);tex.Apply(false,true);
-            var sprite=Sprite.Create(tex,new Rect(0,0,n,n),new Vector2(.5f,.5f));
-            _generated.Add(sprite);_generated.Add(tex);return sprite;
-        }
-
-        static float Circle(float x,float y,float cx,float cy,float r)
-            =>Mathf.Clamp01((r-Vector2.Distance(new Vector2(x,y),new Vector2(cx,cy)))*45f+.5f);
-        static float Box(float x,float y,float cx,float cy,float rx,float ry)
-            =>Mathf.Clamp01(Mathf.Min(rx-Mathf.Abs(x-cx),ry-Mathf.Abs(y-cy))*45f+.5f);
-        static float Segment(float x,float y,float x0,float y0,float x1,float y1,float width)
-        {
-            Vector2 a=new Vector2(x0,y0),d=new Vector2(x1-x0,y1-y0),p=new Vector2(x,y);
-            return Mathf.Clamp01((width-(p-a-d*Mathf.Clamp01(Vector2.Dot(p-a,d)/d.sqrMagnitude)).magnitude)*45f+.5f);
-        }
-        static float M(params float[] a){float n=0;foreach(float f in a)n=Mathf.Max(n,f);return n;}
-        static float Candy(float x,float y)
-        {
-            float a=(x+y)*.707107f,b=(y-x)*.707107f;
-            float center=Circle(a,b,0,0,.38f);
-            float tails=Mathf.Abs(a)>.29f&&Mathf.Abs(a)<.89f?Mathf.Clamp01((.15f+.26f*((Mathf.Abs(a)-.29f)/.60f)-Mathf.Abs(b))*42f):0f;
-            return Mathf.Max(center,tails);
-        }
-        static float Lock(float x,float y)
-        {
-            float shackle=Mathf.Min(Circle(x,y,0,.22f,.46f),1f-Circle(x,y,0,.22f,.26f));
-            shackle*=y>-.07f?1:0;
-            float body=Box(x,y,0,-.26f,.50f,.40f);
-            float key=M(Circle(x,y,0,-.23f,.105f),Box(x,y,0,-.38f,.05f,.14f));
-            return Mathf.Max(shackle,body*(1-key));
-        }
-        static float Glyph(WishKind kind,float x,float y)
-        {
-            switch(kind)
-            {
-                case WishKind.Candle:
-                    return M(Box(x,y,0,-.27f,.25f,.53f),Circle(x,y,0,.49f,.22f),Segment(x,y,0,.43f,0,.83f,.09f));
-                case WishKind.Strength:
-                    return M(Box(x,y,0,-.14f,.55f,.40f),Circle(x,y,-.42f,.32f,.19f),
-                        Circle(x,y,-.14f,.43f,.18f),Circle(x,y,.14f,.43f,.18f),Circle(x,y,.42f,.29f,.18f),
-                        Segment(x,y,-.48f,-.20f,-.17f,-.05f,.19f),Box(x,y,.02f,-.63f,.39f,.19f));
-                case WishKind.Reach:
-                    return M(Segment(x,y,-.49f,.60f,-.49f,-.21f,.18f),Segment(x,y,.49f,.60f,.49f,-.21f,.18f),
-                        Segment(x,y,-.49f,-.21f,-.27f,-.52f,.18f),Segment(x,y,.49f,-.21f,.27f,-.52f,.18f),
-                        Segment(x,y,-.27f,-.52f,.27f,-.52f,.18f));
-                case WishKind.Reward: return Candy(x,y);
-                case WishKind.YardRight:
-                    return M(Segment(x,y,-.63f,0,.63f,0,.10f),Segment(x,y,-.63f,0,-.32f,.34f,.10f),
-                        Segment(x,y,-.63f,0,-.32f,-.34f,.10f),Segment(x,y,.63f,0,.32f,.34f,.10f),Segment(x,y,.63f,0,.32f,-.34f,.10f));
-                case WishKind.SleepMask:
-                    return M(Circle(x,y,-.32f,.04f,.40f),Circle(x,y,.32f,.04f,.40f),Box(x,y,0,.04f,.40f,.29f))*
-                        (1f-M(Circle(x,y,-.30f,.04f,.15f),Circle(x,y,.30f,.04f,.15f)));
-                case WishKind.Arch:
-                    return M(Mathf.Min(Circle(x,y,0,.10f,.67f),1f-Circle(x,y,0,.10f,.43f))*(y>=.10f?1:0),
-                        Box(x,y,-.55f,-.28f,.12f,.41f),Box(x,y,.55f,-.28f,.12f,.41f));
-                default: return Candy(x,y);
+                px[y*w+x]=c;
             }
+            return SpriteFrom("BirthdayNight",w,h,px);
+        }
+        Sprite SpriteFrom(string name,int w,int h,Color32[] px)
+        {
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,false);tex.name=name;tex.SetPixels32(px);
+            tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;tex.Apply(false,true);
+            var s=Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f));
+            _generated.Add(s);_generated.Add(tex);return s;
+        }
+        Sprite MaskIcon(string name,System.Func<float,float,float> f)
+        {
+            const int n=72;var p=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)p[y*n+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(Mathf.Clamp01(f((x+.5f)/n*2-1,(y+.5f)/n*2-1))*255));
+            return SpriteFrom(name,n,n,p);
+        }
+        static float Circle(float x,float y,float cx,float cy,float r)=>Mathf.Clamp01((r-Vector2.Distance(new Vector2(x,y),new Vector2(cx,cy)))*65+.5f);
+        static float Ell(float x,float y,float cx,float cy,float rx,float ry)=>Mathf.Clamp01((1-Mathf.Sqrt(Mathf.Pow((x-cx)/rx,2)+Mathf.Pow((y-cy)/ry,2)))*40+.5f);
+        static float Box(float x,float y,float cx,float cy,float rx,float ry)=>Mathf.Clamp01(Mathf.Min(rx-Mathf.Abs(x-cx),ry-Mathf.Abs(y-cy))*65+.5f);
+        static float Ring(float x,float y,float cx,float cy,float r,float width)=>Mathf.Clamp01((width-Mathf.Abs(Vector2.Distance(new Vector2(x,y),new Vector2(cx,cy))-r))*65+.5f);
+        static float Seg(float x,float y,float x0,float y0,float x1,float y1,float width)
+        {
+            var a=new Vector2(x0,y0);var d=new Vector2(x1-x0,y1-y0);var p=new Vector2(x,y);
+            return Mathf.Clamp01((width-(p-a-d*Mathf.Clamp01(Vector2.Dot(p-a,d)/d.sqrMagnitude)).magnitude)*65+.5f);
+        }
+        static void Paint(ref Color dst,Color src,float a)
+        {
+            a=Mathf.Clamp01(a);if(a<=0)return;
+            float alpha=a+dst.a*(1-a);
+            dst=new Color((src.r*a+dst.r*dst.a*(1-a))/alpha,(src.g*a+dst.g*dst.a*(1-a))/alpha,(src.b*a+dst.b*dst.a*(1-a))/alpha,alpha);
+        }
+        Sprite Sticker(WishKind kind)
+        {
+            const int n=160;var px=new Color32[n*n];
+            for(int iy=0;iy<n;iy++)for(int ix=0;ix<n;ix++)
+            {
+                float x=(ix+.5f)/n*2-1,y=(iy+.5f)/n*2-1;
+                Color c=Color.clear;
+                // Flat hand-painted sticker shapes; layered warm highlights and rich contour.
+                float E(float cx,float cy,float rx,float ry)=>Ell(x,y,cx,cy,rx,ry);
+                float B(float cx,float cy,float rx,float ry)=>Box(x,y,cx,cy,rx,ry);
+                float S(float x0,float y0,float x1,float y1,float w)=>Seg(x,y,x0,y0,x1,y1,w);
+                void P(uint rgb,float mask)=>Paint(ref c,C(rgb),mask);
+                void Stroke(uint rgb,float ax,float ay,float bx,float by,float width)
+                {P(0x583D58,S(ax,ay,bx,by,width+.035f));P(rgb,S(ax,ay,bx,by,width));}
+                switch(kind)
+                {
+                    case WishKind.Candle:
+                        P(0x72505A,E(0,-.65f,.76f,.18f));P(0xFFB2A5,E(0,-.60f,.70f,.15f));
+                        Stroke(0xFFF0C8,-.24f,-.52f,-.24f,.24f,.145f);Stroke(0xFFB2C7,.23f,-.52f,.23f,.35f,.145f);
+                        for(int j=0;j<4;j++){
+                            P(0xF395A9,S(-.37f,-.43f+j*.18f,-.10f,-.30f+j*.18f,.045f));
+                            P(0xFDE4C5,S(.10f,-.43f+j*.20f,.36f,-.31f+j*.20f,.044f));}
+                        Stroke(0x624752,-.24f,.37f,-.24f,.48f,.028f);Stroke(0x624752,.23f,.48f,.23f,.58f,.028f);
+                        P(0xE47C44,E(-.24f,.59f,.15f,.23f));P(0xFFDC67,E(-.24f,.58f,.09f,.15f));
+                        P(0xE47C44,E(.23f,.70f,.14f,.20f));P(0xFFE184,E(.23f,.69f,.09f,.14f));break;
+                    case WishKind.Strength:
+                        Stroke(0xEA896E,.03f,-.65f,.05f,-.22f,.28f);
+                        P(0x583D58,E(0,-.06f,.57f,.47f));P(0xFFD2A3,E(0,-.06f,.52f,.42f));
+                        for(int j=0;j<4;j++){float xx=-.40f+j*.25f;Stroke(0xFFCC9D,xx,.10f,xx,.39f+(j==1?.08f:0),.135f);}
+                        Stroke(0xF5B183,-.48f,-.22f,-.13f,-.06f,.14f);
+                        P(0xFFC059,S(.56f,.30f,.82f,.52f,.05f));P(0xFFC059,S(.60f,.09f,.87f,.17f,.04f));break;
+                    case WishKind.Reach:
+                        Stroke(0xF38A98,-.47f,.44f,-.47f,-.20f,.16f);Stroke(0xF38A98,-.47f,-.20f,0,-.53f,.16f);
+                        Stroke(0xF38A98,0,-.53f,.47f,-.20f,.16f);Stroke(0xF38A98,.47f,-.20f,.47f,.44f,.16f);
+                        P(0xFFE4D0,B(-.47f,.33f,.15f,.16f));P(0xFFE4D0,B(.47f,.33f,.15f,.16f));
+                        P(0xF6CD73,S(-.22f,.45f,-.05f,.65f,.05f));P(0xF6CD73,S(.24f,.48f,.04f,.69f,.05f));break;
+                    case WishKind.Reward:
+                    {
+                        float a=(x+y)*.7071068f,b=(y-x)*.7071068f;
+                        float wrap=Mathf.Abs(a)>.28f&&Mathf.Abs(a)<.85f?Mathf.Clamp01((.15f+.24f*(Mathf.Abs(a)-.28f)/.57f-Mathf.Abs(b))*65):0;
+                        P(0xD85588,wrap);P(0xFFB7DC,wrap*(.55f+.35f*Mathf.Sin(a*22)));
+                        P(0x74405D,E(0,0,.43f,.43f));P(0xF2B45D,E(0,0,.38f,.38f));
+                        P(0xFFF1BD,Ring(x,y,0,0,.23f,.075f));P(0xE88A4E,E(.06f,-.05f,.11f,.11f));
+                        P(0xFFF5CB,E(-.18f,.21f,.09f,.045f));break;
+                    }
+                    case WishKind.YardRight:
+                        Stroke(0xAA714A,-.32f,-.72f,-.32f,.24f,.12f);
+                        Stroke(0xAA714A,.36f,-.65f,.36f,.18f,.10f);
+                        P(0x487B58,E(-.34f,.28f,.48f,.45f));P(0x97D084,E(-.36f,.34f,.42f,.36f));
+                        P(0x4E8659,E(.38f,.22f,.39f,.38f));P(0xC6E29B,E(.35f,.29f,.34f,.31f));
+                        P(0xFAD07B,E(-.45f,.53f,.09f,.09f));P(0xF78397,E(.49f,.38f,.08f,.08f));break;
+                    case WishKind.SleepMask:
+                        Stroke(0xAD91DA,-.82f,.12f,.82f,.12f,.09f);
+                        P(0x624F84,E(-.35f,0,.48f,.43f));P(0x624F84,E(.35f,0,.48f,.43f));
+                        P(0xB9A0F2,E(-.35f,0,.42f,.36f));P(0xB9A0F2,E(.35f,0,.42f,.36f));P(0xB9A0F2,B(0,.12f,.36f,.22f));
+                        P(0x665487,S(-.56f,.04f,-.35f,-.08f,.035f));P(0x665487,S(-.35f,-.08f,-.18f,.04f,.035f));
+                        P(0x665487,S(.18f,.04f,.35f,-.08f,.035f));P(0x665487,S(.35f,-.08f,.56f,.04f,.035f));break;
+                    case WishKind.Arch:
+                        if(y>-.17f){P(0x795570,Ring(x,y,0,-.17f,.66f,.21f));P(0xF48B9D,Ring(x,y,0,-.17f,.78f,.07f));P(0xFFD778,Ring(x,y,0,-.17f,.64f,.07f));P(0x91D7CB,Ring(x,y,0,-.17f,.50f,.07f));}
+                        Stroke(0xEFA9BD,-.66f,-.63f,-.66f,-.14f,.18f);Stroke(0xEFA9BD,.66f,-.63f,.66f,-.14f,.18f);
+                        P(0xFFEFBC,B(-.66f,-.65f,.24f,.08f));P(0xFFEFBC,B(.66f,-.65f,.24f,.08f));break;
+                    default:P(0xFFACB9,E(0,0,.65f,.65f));break;
+                }
+                if(c.a>0)
+                {
+                    float paper=(Mathf.PerlinNoise(ix*.21f,iy*.21f)-.5f)*.04f;
+                    c.r=Mathf.Clamp01(c.r+paper);c.g=Mathf.Clamp01(c.g+paper);c.b=Mathf.Clamp01(c.b+paper);
+                }
+                px[iy*n+ix]=c;
+            }
+            return SpriteFrom("BirthdaySticker_"+kind,n,n,px);
         }
     }
 }
