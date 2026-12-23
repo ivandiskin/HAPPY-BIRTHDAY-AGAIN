@@ -15,8 +15,9 @@ MonoBehaviour:
   startCandles: 1
   secondsPerCandle: 20
   startTimerAfter: 12
-  baseHits: 4
+  baseHits: 8
   candyPerPinata: 10
+  candyVariance: 3
   respawnDelay: 1.5
   bigPinataWeight: 4
   maxCandyObjects: 16

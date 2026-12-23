@@ -8,7 +8,7 @@ namespace HBA
     {
         public Candy[] prefabs;
         public int prewarm = 60;
-        public const float GoldChance = .20f;
+        public const float GoldChance = .05f;
 
         readonly Stack<Candy> _free = new();
         readonly List<Candy> _live = new();

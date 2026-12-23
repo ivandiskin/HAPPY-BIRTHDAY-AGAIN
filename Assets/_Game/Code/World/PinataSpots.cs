@@ -72,7 +72,7 @@ namespace HBA
             if (!s.pinata || !s.hook || g == null) return;
             float rope = Mathf.Max(0.15f, s.hook.position.y - s.centerHeight + s.centerOffset);
             float hp = g.balance.baseHits;          // вес пиньяты домножает прочность и конфеты
-            s.pinata.Hang(s.hook, rope, hp, g.balance.candyPerPinata, "", 180f + s.hook.eulerAngles.y);
+            s.pinata.Hang(s.hook, rope, hp, g.balance.RollCandy(), "", 180f + s.hook.eulerAngles.y);
         }
 
         void OnCleared(Pinata p)

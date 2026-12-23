@@ -16,8 +16,9 @@ namespace HBA
 
         [Header("Пиньяты")]
         [Tooltip("Ударов кулаком на базовую ламу без улучшений.")]
-        public int baseHits = 4;
+        public int baseHits = 8;
         public int candyPerPinata = 10;
+        [Min(0)] public int candyVariance = 3;
         [Tooltip("Пауза перед тем, как на ветке появится новая лама.")]
         public float respawnDelay = 1.5f;
         [Tooltip("Большая пиньята за аркой: во сколько раз крепче и богаче.")]
@@ -55,5 +56,15 @@ namespace HBA
         public float breakShake = 0.4f;
         public float knockback = 60f;
         public int scrapsPerHit = 10;
+
+        /// <summary>Roll once per pinata, inclusive on both ends. Zero base disables candy.</summary>
+        public int RollCandy() => RollCandyReward(candyPerPinata, candyVariance);
+
+        public static int RollCandyReward(int baseAmount, int variance = 3)
+        {
+            if (baseAmount <= 0) return 0;
+            variance = Mathf.Max(0, variance);
+            return Random.Range(Mathf.Max(1, baseAmount - variance), baseAmount + variance + 1);
+        }
     }
 }
