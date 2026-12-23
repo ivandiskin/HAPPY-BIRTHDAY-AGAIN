@@ -8,6 +8,8 @@ namespace HBA
     public class Fists : MonoBehaviour
     {
         public Transform cam;
+        public PsxFistView psxView;
+        int _activePunchSide = -1;
         [Tooltip("Локоть левой и правой руки (дети камеры).")]
         public Transform left, right;
         [Tooltip("Стадии бахромы: [стадия-1] → объекты на обеих руках.")]
@@ -39,6 +41,7 @@ namespace HBA
             Toggle(stage1, stage >= 1);
             Toggle(stage2, stage >= 2);
             Toggle(stage3, stage >= 3);
+            if (psxView) psxView.SetFringe(stage);
         }
 
         static void Toggle(GameObject[] arr, bool on)
@@ -57,6 +60,7 @@ namespace HBA
             _last = Time.time;
             _t[_next] = 0f;
             _struck[_next] = false;
+            _activePunchSide = _next;
             _next = 1 - _next;
         }
 
@@ -75,8 +79,10 @@ namespace HBA
                     _t[i] = Mathf.Min(1f, _t[i] + dt / total);
                     if (!_struck[i] && _t[i] * total >= outTime) { _struck[i] = true; Strike(i); }
                 }
-                Pose(i);
+                if (!psxView) Pose(i);
             }
+            if (psxView) psxView.RenderPose(_activePunchSide, _activePunchSide < 0 ? 1f : _t[_activePunchSide],
+                outTime, backTime, _show, moving, dt);
         }
 
         void Pose(int i)

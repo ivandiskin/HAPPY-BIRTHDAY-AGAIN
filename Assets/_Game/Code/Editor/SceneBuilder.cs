@@ -530,6 +530,7 @@ namespace HBA.EditorTools
 
             fists = root.AddComponent<Fists>();
             fists.cam = camGo.transform;
+            if (PsxFistViewBuilder.TryAttach(fists, camGo.transform)) return motor;
             var s1 = new List<GameObject>();
             var s2 = new List<GameObject>();
             var s3 = new List<GameObject>();
