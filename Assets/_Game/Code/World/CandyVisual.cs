@@ -12,7 +12,8 @@ namespace HBA
         public const int NormalCount = 5, GoldIndex = 5, VariantCount = 6;
         const int Tile = 128, Columns = 8, Width = Columns * Tile, Height = 2 * Tile;
         static Mesh[] _models;
-        static Material _normal, _gold;
+        static Material _normal, _gold, _halo;
+        static Mesh _haloQuad;
         static Texture2D _atlas;
 
         public static readonly string[] Names = { "Cherry twist", "Blueberry pillow", "Lime barrel", "Orange bonbon", "Grape stripe", "Golden caramel" };
@@ -20,7 +21,7 @@ namespace HBA
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
-            _models = null; _normal = _gold = null; _atlas = null;
+            _models = null; _normal = _gold = _halo = null; _haloQuad = null; _atlas = null;
         }
 
         /// <summary>Visual-only model, useful for preview/testing without spawning a collectible.</summary>
@@ -43,7 +44,41 @@ namespace HBA
             if (!filter || !renderer || !Ensure()) return;
             int index = Mathf.Clamp(variant, 0, VariantCount - 1);
             filter.sharedMesh = _models[index];
-            renderer.sharedMaterial = WorldStyle.Resolve(index == GoldIndex ? _gold : _normal);
+            renderer.sharedMaterial = index == GoldIndex ? _gold : WorldStyle.Resolve(_normal);
+            SetHalo(filter.transform, index == GoldIndex);
+        }
+
+        static void SetHalo(Transform candy, bool visible)
+        {
+            // Lazy, pooled glow: no light sources, no Update, one shared material/quad.
+            var existing = candy.Find("GoldenAura");
+            if (existing) { existing.gameObject.SetActive(visible); return; }
+            if (!visible) return;
+            if (!_halo)
+            {
+                var shader = Resources.Load<Shader>("GoldenCandyHalo");
+                if (!shader || !shader.isSupported) return;
+                _halo = new Material(shader) { name = "Soft gold aura", hideFlags = HideFlags.DontSave };
+                const float radius = .255f;
+                _haloQuad = new Mesh
+                {
+                    name = "Gold aura camera-facing quad", hideFlags = HideFlags.DontSave,
+                    vertices = new[] { new Vector3(-radius,-radius,0), new Vector3(radius,-radius,0), new Vector3(radius,radius,0), new Vector3(-radius,radius,0) },
+                    uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
+                    triangles = new[] { 0,1,2,0,2,3 }
+                };
+                // Geometry is billboarded in the vertex shader: conservative spherical culling bounds.
+                _haloQuad.bounds = new Bounds(Vector3.zero,Vector3.one*.78f);
+                _haloQuad.UploadMeshData(true);
+            }
+            var child = new GameObject("GoldenAura");
+            child.transform.SetParent(candy,false);
+            child.layer = candy.gameObject.layer;
+            child.AddComponent<MeshFilter>().sharedMesh = _haloQuad;
+            var haloRenderer = child.AddComponent<MeshRenderer>();
+            haloRenderer.sharedMaterial = _halo;
+            haloRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            haloRenderer.receiveShadows = false;
         }
 
         static bool Ensure()
@@ -54,7 +89,8 @@ namespace HBA
             if (!shader) return false;
             _atlas = MakeAtlas();
             _normal = MakeMaterial(shader, false);
-            _gold = MakeMaterial(shader, true);
+            var goldShader = Resources.Load<Shader>("GoldenCandyFoil");
+            _gold = MakeMaterial(goldShader && goldShader.isSupported ? goldShader : shader, true);
             _models = new Mesh[VariantCount];
             for (int i = 0; i < VariantCount; i++) _models[i] = MakeModel(i);
             return true;
@@ -69,12 +105,12 @@ namespace HBA
             };
             m.SetTexture("_BaseMap", _atlas);
             m.SetColor("_BaseColor", Color.white);
-            m.SetFloat("_Smoothness", gold ? .65f : .42f);
-            m.SetFloat("_Metallic", gold ? .18f : 0f);
-            if (gold)
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", gold ? .65f : .42f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", gold ? .18f : 0f);
+            if (gold && m.HasProperty("_EmissionColor"))
             {
                 m.SetTexture("_EmissionMap", _atlas);
-                m.SetColor("_EmissionColor", new Color(.19f,.145f,.012f));
+                m.SetColor("_EmissionColor", new Color(.7f,.52f,.025f));
                 m.EnableKeyword("_EMISSION");
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             }
@@ -86,12 +122,12 @@ namespace HBA
             Color32[] baseColors =
             {
                 new(235,39,61,255), new(26,131,231,255), new(86,196,68,255),
-                new(242,124,28,255), new(157,71,221,255), new(255,211,31,255)
+                new(242,124,28,255), new(157,71,221,255), new(255,224,65,255)
             };
             Color32[] dots =
             {
                 new(255,185,191,255), new(224,247,255,255), new(235,255,159,255),
-                new(255,240,178,255), new(252,211,255,255), new(255,251,195,255)
+                new(255,240,178,255), new(252,211,255,255), new(255,253,215,255)
             };
             var pixels = new Color32[Width * Height];
             for (int tile = 0; tile < 16; tile++)
@@ -110,10 +146,10 @@ namespace HBA
                     float pleat = Mathf.Cos((v * 8f + u * .25f) * Mathf.PI * 2f);
                     float fine = Mathf.Cos((v * 16f - u * .7f) * Mathf.PI * 2f);
                     float shine = Mathf.Pow(Mathf.Max(0f,pleat),9f);
-                    c *= .82f + .12f * pleat + .027f * fine;
-                    c = Color.Lerp(c, dots[variant], shine * (gold ? .7f : .42f));
+                    c *= gold ? .95f + .075f * pleat + .02f * fine : .82f + .12f * pleat + .027f * fine;
+                    c = Color.Lerp(c, dots[variant], shine * (gold ? .95f : .42f));
                     // The actual neck has a compressed twist ring and the tip has a narrow crimp.
-                    c *= 1f-.17f*Mathf.Exp(-Mathf.Pow((u-.52f)*16f,2f));
+                    c *= 1f-(gold ? .08f : .17f)*Mathf.Exp(-Mathf.Pow((u-.52f)*16f,2f));
                 }
                 else
                 {
@@ -137,15 +173,18 @@ namespace HBA
                         // Two cream-gold bands and a broad warm amber centre.
                         float bands = Mathf.Max(Mathf.Exp(-Mathf.Pow((u-.17f)*36f,2f)),
                                                 Mathf.Exp(-Mathf.Pow((u-.83f)*36f,2f)));
-                        c = Color.Lerp(c,dots[variant],bands*.92f);
-                        c *= .90f + .2f*Mathf.Cos((v-.26f)*Mathf.PI*2f);
+                        c = Color.Lerp(c,dots[variant],bands*.96f);
+                        // Additional diagonal creases repeat around the whole wrapper.
+                        float foil = Mathf.Pow(Mathf.Max(0f,Mathf.Cos((v*4f+u*.48f)*Mathf.PI*2f)),10f);
+                        c = Color.Lerp(c,dots[variant],foil*.68f);
+                        c *= 1.02f + .065f*Mathf.Cos((v-.26f)*Mathf.PI*2f);
                     }
                     // Painted specular swash makes the wrapping glossy even in WorldStyle's flat mode.
                     float lu = (u-.40f)*2.45f, lv = Mathf.DeltaAngle(v*360f,72f)/360f*10f;
                     float sheen = Mathf.Exp(-(lu*lu*2.2f+lv*lv*7f));
                     float thin = Mathf.Exp(-Mathf.Pow((u-.54f)*6f,2f)-Mathf.Pow(Mathf.DeltaAngle(v*360f,82f)/360f*32f,2f));
                     c = Color.Lerp(c, dots[variant], Mathf.Clamp01(sheen*(gold ? .69f : .48f)+thin*.28f));
-                    c *= .92f + .08f*Mathf.Cos((v-.1f)*Mathf.PI*2f);
+                    c *= gold ? 1f : .92f + .08f*Mathf.Cos((v-.1f)*Mathf.PI*2f);
                 }
                 c.a = 1f;
                 pixels[(tile/Columns*Tile+y)*Width+(tile%Columns*Tile+x)] = c;
