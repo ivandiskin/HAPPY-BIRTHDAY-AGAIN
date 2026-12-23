@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0531bf1ce7411a44e970b5ab8352d784, type: 3}
+  m_Name: Balance
+  m_EditorClassIdentifier: Assembly-CSharp::HBA.Balance
+  startCandles: 2
+  secondsPerCandle: 20
+  startTimerAfter: 12
+  baseHits: 4
+  candyPerPinata: 10
+  respawnDelay: 1.5
+  bigPinataWeight: 4
+  spillShare: 0.3
+  maxCandyObjects: 16
+  walkSpeed: 3.6
+  punchInterval: 0.26
+  punchReach: 1.55
+  pickupRadius: 1.4
+  reachPerLevel: 0.3
+  rewardPerLevel: 0.2
+  autoPickupLevel: 4
+  maskMultiplier: 2
+  echoSpeed: 9
+  echoLife: 1.7
+  stepEchoDistance: 1.2
+  stalkerDistance: 2.6
+  stalkerSpeed: 2.2
+  hitStop: 0.04
+  breakHitStop: 0.1
+  hitShake: 0.16
+  breakShake: 0.4
+  knockback: 60
+  scrapsPerHit: 10

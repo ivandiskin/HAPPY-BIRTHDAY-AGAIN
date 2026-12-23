@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1524fffd6b2157142ad5e072cabfcb68, type: 3}
+  m_Name: WorldKit
+  m_EditorClassIdentifier: Assembly-CSharp::HBA.WorldKit
+  font: {fileID: 0}
+  rope: {fileID: 0}
+  flame: {fileID: 0}
+  smoke: {fileID: 0}
+  ink: {fileID: 0}
+  llama: {fileID: 6134954933632063554, guid: 11d854cb4364a8a46a574bb6686ee05d, type: 3}
+  bigPinata: {fileID: 1913948808979623714, guid: 749b552e2354e4d44934b542627ed093, type: 3}
+  candies:
+  - {fileID: 5690169620650081905, guid: 8900b3bfc5e6fa5489d400db63d04ccd, type: 3}
+  - {fileID: 7688743140326340850, guid: 5c95ecd99fca14a4f95b4674001418da, type: 3}
+  - {fileID: 4503925906074850708, guid: 51d8f12ba83ac9f408dfa9e8cb8d907f, type: 3}
+  - {fileID: 240170886381431600, guid: f9c59ec0adb04f04c98e15a9f9bed523, type: 3}
+  fringe:
+  - {r: 1, g: 0.31, b: 0.64, a: 1}
+  - {r: 1, g: 0.54, b: 0.17, a: 1}
+  - {r: 1, g: 0.82, b: 0.25, a: 1}
+  - {r: 0.37, g: 0.82, b: 0.42, a: 1}
+  - {r: 0.25, g: 0.72, b: 0.94, a: 1}
+  - {r: 0.61, g: 0.36, b: 0.9, a: 1}
