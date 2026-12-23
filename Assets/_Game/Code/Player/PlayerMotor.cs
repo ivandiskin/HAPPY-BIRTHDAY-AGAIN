@@ -12,6 +12,9 @@ namespace HBA
         public float lookSensitivity = 0.09f;
         public float interactDistance = 2.8f;
         public float standHeight = 1.6f;
+        [Min(0.1f)] public float moveAcceleration = 16f;
+        [Min(0.1f)] public float moveDeceleration = 23f;
+        public Vector3 PlanarVelocity => _planarVelocity;
 
         /// <summary>Катсцена: управление выключено, позой рулит код.</summary>
         public bool Frozen { get; set; }
@@ -28,7 +31,8 @@ namespace HBA
 
         CharacterController _cc;
         float _pitch, _yVel, _stepAcc, _bob;
-        Vector3 _headBase;
+        Vector3 _headBase, _planarVelocity;
+        float _bobWeight;
         readonly RaycastHit[] _hits = new RaycastHit[10];
 
         void Awake()
@@ -57,6 +61,9 @@ namespace HBA
             _cc.enabled = true;
             _pitch = pitch;
             _yVel = 0;
+            _planarVelocity = Vector3.zero;
+            _bob = _bobWeight = _stepAcc = 0;
+            Moving = false;
             ApplyHead();
         }
 
@@ -78,17 +85,18 @@ namespace HBA
 
         void ApplyHead()
         {
-            head.localPosition = _headBase + new Vector3(Mathf.Sin(_bob * 0.5f) * 0.025f, Mathf.Abs(Mathf.Sin(_bob * 0.5f)) * 0.04f - 0.02f, 0) * (Frozen ? 0 : 1);
+            head.localPosition = _headBase + new Vector3(Mathf.Sin(_bob * 0.5f) * 0.025f, Mathf.Abs(Mathf.Sin(_bob * 0.5f)) * 0.04f - 0.02f, 0) * (Frozen ? 0 : _bobWeight);
             head.localRotation = Quaternion.Euler(_pitch, 0, 0);
         }
 
         void Update()
         {
-            if (Frozen) { Focused = null; Moving = false; return; }
+            if (Frozen) { _planarVelocity = Vector3.zero; _bobWeight = 0; Focused = null; Moving = false; return; }
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             var game = Game.I;
             bool uiOpen = game && game.UiBlocksInput;
+            if (uiOpen) { _planarVelocity = Vector3.zero; _bobWeight = 0; Focused = null; Moving = false; ApplyHead(); return; }
 
             Vector2 mv = Vector2.zero;
             if (!uiOpen && kb != null && mouse != null && !BotDriven)
@@ -108,15 +116,28 @@ namespace HBA
             }
             if (BotDriven) mv = BotMove;
 
+            float dt = Time.deltaTime;
             float speed = (game && game.balance ? game.balance.walkSpeed : 4f) * SpeedMul;
             Vector3 move = transform.forward * mv.y + transform.right * mv.x;
             if (move.sqrMagnitude > 1) move.Normalize();
-            _yVel = _cc.isGrounded ? -1f : _yVel - 18f * Time.deltaTime;
+            Vector3 desired = move * speed;
+            // Momentum stays in world space, so looking/turning does not instantly redirect the body.
+            bool braking = desired.sqrMagnitude < 0.0001f || Vector3.Dot(desired, _planarVelocity) < 0f;
+            float rate = Mathf.Max(0.1f, braking ? moveDeceleration : moveAcceleration);
+            _planarVelocity = Vector3.MoveTowards(_planarVelocity, desired, rate * dt);
+            if (desired.sqrMagnitude < 0.0001f && _planarVelocity.sqrMagnitude < 0.0004f)
+                _planarVelocity = Vector3.zero;
+            _yVel = _cc.isGrounded ? -1f : _yVel - 18f * dt;
             Vector3 before = transform.position;
-            _cc.Move((move * speed + Vector3.up * _yVel) * Time.deltaTime);
+            CollisionFlags flags = _cc.Move((_planarVelocity + Vector3.up * _yVel) * dt);
             Vector3 delta = transform.position - before;
             delta.y = 0;
-            Moving = delta.sqrMagnitude > 1e-6f;
+            // Resolve velocity against actual collision response to prevent stored momentum through walls.
+            if ((flags & CollisionFlags.Sides) != 0 && dt > 0.00001f)
+                _planarVelocity = Vector3.ClampMagnitude(delta / dt, _planarVelocity.magnitude);
+            float actualSpeed = dt > 0.00001f ? delta.magnitude / dt : 0f;
+            Moving = actualSpeed > 0.075f;
+            _bobWeight = Mathf.MoveTowards(_bobWeight, Mathf.Clamp01(actualSpeed / Mathf.Max(0.1f, speed)), dt * 7f);
             if (Moving)
             {
                 _bob += delta.magnitude * 4.2f / Mathf.Max(0.3f, SpeedMul);
@@ -130,7 +151,7 @@ namespace HBA
             }
             ApplyHead();
 
-            if (uiOpen) { Focused = null; return; }
+
             Focused = FindInteractable();
             if (!BotDriven && kb != null)
             {

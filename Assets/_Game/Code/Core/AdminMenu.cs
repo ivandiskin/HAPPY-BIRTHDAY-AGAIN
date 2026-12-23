@@ -23,7 +23,7 @@ namespace HBA
         Balance _originalBalance, _runtimeBalance;
         Fists _originalFists;
         PlayerMotor _originalPlayer;
-        float _originalOut, _originalBack, _originalRadius, _originalLook;
+        float _originalOut, _originalBack, _originalRadius, _originalLook, _originalAccel, _originalDecel;
         CursorLockMode _savedCursorLock;
         bool _savedCursorVisible;
         Phase _openedPhase;
@@ -90,7 +90,7 @@ namespace HBA
                     _originalBack = _originalFists.backTime;
                     _originalRadius = _originalFists.radius;
                 }
-                if (_originalPlayer) _originalLook = _originalPlayer.lookSensitivity;
+                if (_originalPlayer) { _originalLook = _originalPlayer.lookSensitivity; _originalAccel = _originalPlayer.moveAcceleration; _originalDecel = _originalPlayer.moveDeceleration; }
             }
 
             _open = true;
@@ -330,6 +330,7 @@ namespace HBA
             b.scrapsPerHit = IntRow("Обрывков за удар", b.scrapsPerHit, 0, 60);
             Section("Движение и сбор");
             b.walkSpeed = FloatRow("Скорость", b.walkSpeed, 0.5f, 12f, 0.1f);
+            if (_g.player) { _g.player.moveAcceleration = FloatRow("Разгон", _g.player.moveAcceleration, 3f, 60f, 1f); _g.player.moveDeceleration = FloatRow("Торможение", _g.player.moveDeceleration, 3f, 80f, 1f); }
             if (_g.player) _g.player.lookSensitivity = FloatRow("Чувствительность", _g.player.lookSensitivity, 0.01f, 0.5f, 0.01f, 2);
             b.pickupRadius = FloatRow("Радиус сбора", b.pickupRadius, 0.1f, 10f, 0.1f);
             b.reachPerLevel = FloatRow("Бонус сбора / lvl", b.reachPerLevel, 0f, 2f, 0.05f, 2);
@@ -387,7 +388,7 @@ namespace HBA
                     _originalFists.backTime = _originalBack;
                     _originalFists.radius = _originalRadius;
                 }
-                if (_originalPlayer) _originalPlayer.lookSensitivity = _originalLook;
+                if (_originalPlayer) { _originalPlayer.lookSensitivity = _originalLook; _originalPlayer.moveAcceleration = _originalAccel; _originalPlayer.moveDeceleration = _originalDecel; }
             }
         }
 

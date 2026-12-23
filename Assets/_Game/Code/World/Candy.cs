@@ -12,7 +12,8 @@ namespace HBA
         float _age, _sinkT;
         bool _flying, _sinking;
         float _flySpeed;
-        Vector3 _scale;
+        public const float BaseSizeMultiplier = 1.25f;
+        Vector3 _scale, _launchScale;
 
         void Awake()
         {
@@ -27,7 +28,8 @@ namespace HBA
             _age = 0;
             _flying = _sinking = false;
             _flySpeed = 2f;
-            transform.localScale = _scale * Mathf.Lerp(1f, 1.6f, Mathf.Clamp01((value - 1) / 6f));
+            _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.6f, Mathf.Clamp01((value - 1) / 6f));
+            transform.localScale = _launchScale;
             transform.SetPositionAndRotation(pos, Random.rotation);
             gameObject.SetActive(true);
             _rb.isKinematic = false;
@@ -60,7 +62,7 @@ namespace HBA
             {
                 _sinkT += dt;
                 transform.position += Vector3.down * dt * 0.25f;
-                transform.localScale = _scale * Mathf.Max(0, 1f - _sinkT / 0.8f);
+                transform.localScale = _launchScale * Mathf.Max(0, 1f - _sinkT / 0.8f);
                 if (_sinkT > 0.8f) _pool.Return(this);
                 return;
             }

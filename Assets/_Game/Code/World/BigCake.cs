@@ -47,6 +47,11 @@ namespace HBA
                 if (candles[i].flame) _flameBase[i] = candles[i].flame.localScale;
         }
 
+        void Start()
+        {
+            if (!GetComponent<CakeTimeHint>()) gameObject.AddComponent<CakeTimeHint>();
+        }
+
         public void Setup(int count, bool balloonOn)
         {
             Count = Mathf.Clamp(count, 1, candles.Count);
