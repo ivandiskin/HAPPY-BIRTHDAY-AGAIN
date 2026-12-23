@@ -93,7 +93,7 @@ namespace HBA
             switch(Mode)
             {
                 case 0: SetValues(0,5f,.55f,.2f,0,0,0,0); break;
-                case 1: SetValues(1.25f,4.4f,.65f,.23f,.07f,0,0,1f); break;
+                case 1: SetValues(.25f,4.4f,.65f,.20f,.055f,0,0,.85f); break;
                 case 2: SetValues(1.5f,3.7f,1.1f,.29f,.12f,.035f,-.10f,1f); break;
                 default: SetValues(.85f,4.8f,.58f,.38f,.22f,.14f,.09f,1f); break;
             }

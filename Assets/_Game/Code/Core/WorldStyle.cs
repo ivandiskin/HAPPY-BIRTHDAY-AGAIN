@@ -9,8 +9,8 @@ namespace HBA
     public sealed class WorldStyle : MonoBehaviour
     {
         public static WorldStyle Instance { get; private set; }
-        public static readonly string[] Names = { "Original", "Flat", "Soft", "Toon" };
-        public int Mode { get; private set; } = 3;
+        public static readonly string[] Names = { "Original", "Flat", "Soft", "Toon", "Painted" };
+        public int Mode { get; private set; } = 4;
         public bool Outline { get; private set; } = false;
         public float OutlineWidth { get; private set; } = 1.25f;
         public float OutlineStrength { get; private set; } = 0.88f;
@@ -71,7 +71,7 @@ namespace HBA
 
         public void ResetLook()
         {
-            SetMode(3);
+            SetMode(4);
             SetOutline(false, 1.25f, 0.88f);
         }
 

@@ -343,10 +343,10 @@ namespace HBA
             var style = WorldStyle.Instance;
             if (!style) { GUILayout.Label("World style unavailable"); return; }
             Section("World shader");
-            GUILayout.Label("Flat: pure colors | Soft: smooth form | Toon: color bands");
+            GUILayout.Label("Flat / Soft / Toon / Painted (brushy cel shading)");
             int next = GUILayout.Toolbar(style.Mode, WorldStyle.Names, GUILayout.Height(33));
             if (next != style.Mode) style.SetMode(next);
-            GUILayout.Label("Flat, Soft and Toon use no cast/received lighting shadows.");
+            GUILayout.Label("Art shaders use no cast/received lighting shadows.");
             Section("Screen-space outline");
             bool outline = GUILayout.Toggle(style.Outline, "Enable outline");
             float width = FloatRow("Width (pixels)", style.OutlineWidth, 0.5f, 3f, 0.25f, 2);

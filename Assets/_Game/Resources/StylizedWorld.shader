@@ -104,6 +104,43 @@ Shader "HBA/StylizedWorld"
                 return max(lightSum, 0);
             }
 
+            // Coherent, art-directed brush breakup. UV-anchored so it sticks to moving props.
+            float PaintHash(float2 cell)
+            {
+                float3 p = frac(float3(cell.xyx) * 0.1031);
+                p += dot(p,p.yzx + 33.33);
+                return frac((p.x+p.y)*p.z);
+            }
+
+            float PaintNoise(float2 p)
+            {
+                float2 cell=floor(p), f=frac(p);
+                f=f*f*(3-2*f);
+                return lerp(lerp(PaintHash(cell),PaintHash(cell+float2(1,0)),f.x),
+                            lerp(PaintHash(cell+float2(0,1)),PaintHash(cell+float2(1,1)),f.x),f.y);
+            }
+
+            half3 PaintedTone(Varyings i, half3 n, half3 albedo)
+            {
+                // Elongated marks rather than a screen overlay; silhouette bands stay clean.
+                float2 mark = float2(i.uv.x + i.uv.y*.63, i.uv.y-i.uv.x*.42);
+                float stroke = PaintNoise(mark * float2(18,95));
+                float coarse = PaintNoise(mark * float2(7,39));
+                float breakup = (stroke-.5)*.11 + (coarse-.5)*.05;
+                float facing = dot(n, normalize(float3(-.38,.83,.41)))*.5+.5 + breakup;
+                float aa = max(fwidth(facing)*.9,.018);
+                float low = smoothstep(.31-aa,.31+aa,facing);
+                float mid = smoothstep(.55-aa,.55+aa,facing);
+                float high = smoothstep(.78-aa,.78+aa,facing);
+                half3 tone = lerp(half3(.41,.47,.67),half3(.64,.71,.84),low);
+                tone = lerp(tone,half3(.91,.91,.96),mid);
+                tone = lerp(tone,half3(1.13,1.08,.97),high);
+                half value = dot(albedo,half3(.2126,.7152,.0722));
+                half3 vivid = lerp(value.xxx,albedo,1.08);
+                // Small paper-like variations; light-colored props remain readable.
+                return max(vivid,0) * tone * lerp(.95,1.045,stroke);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
               UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -133,18 +170,24 @@ Shader "HBA/StylizedWorld"
                 rgb = lerp(luminance.xxx, rgb, 0.90);
                 rgb *= lerp(half3(0.66,0.72,0.87), half3(1.12,1.08,1.02), facing);
               }
-              else
+              else if (_HBAStyleMode < 3.5)
               {
                 half band = facing > 0.68 ? 1.08 : (facing > 0.38 ? 0.86 : 0.64);
                 rgb = lerp(luminance.xxx, rgb, 1.12) * band;
                 rgb *= lerp(half3(0.90,0.95,1.08), half3(1.08,1.02,0.91), facing);
               }
-                            float soften = saturate(_HBABackdrop * _HBABackdropSoft);
-              rgb = lerp(rgb, base.rgb * .91, soften);
+              else
+              {
+                rgb = PaintedTone(i,n,base.rgb);
+                // Mural and ceiling are an original hand-painted illustration: avoid shading that exposes wall seams.
+                rgb = lerp(rgb, base.rgb, _HBABackdrop);
+              }
+              float soften = saturate(_HBABackdrop * _HBABackdropSoft);
+              rgb = lerp(rgb, base.rgb * (_HBAStyleMode >= 3.5 ? 1.0 : .91), soften);
               // Neutralize the two differently lit blue textures where wall and ceiling meet.
               // White clouds retain their color; other objects never enter this branch.
               float topSky = smoothstep(4.05,4.95,i.positionWS.y) * smoothstep(.04,.23,base.b-base.r);
-              rgb = lerp(rgb, half3(.040,.245,.48), soften * topSky * .85);
+              if (_HBAStyleMode < 3.5) rgb = lerp(rgb, half3(.040,.245,.48), soften * topSky * .85);
               half night = smoothstep(0.15, 1.0, _HBAStyleNight);
               if (night > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n), night);
               #if defined(_EMISSION)
