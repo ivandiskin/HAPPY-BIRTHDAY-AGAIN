@@ -20,7 +20,30 @@ Shader "HBA/EchoMask"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
+            float _HBAOutlineStrength;
+            float _HBAOutlineWidth;
             float _EchoOn;
+
+            float DepthAt(float2 uv)
+            {
+                return LinearEyeDepth(SampleSceneDepth(saturate(uv)), _ZBufferParams);
+            }
+
+            half3 DrawOutline(float2 uv, half3 rgb)
+            {
+                float2 stepUV = _BlitTexture_TexelSize.xy * _HBAOutlineWidth;
+                float c = DepthAt(uv);
+                float l = DepthAt(uv - float2(stepUV.x, 0));
+                float r = DepthAt(uv + float2(stepUV.x, 0));
+                float u = DepthAt(uv + float2(0, stepUV.y));
+                float d = DepthAt(uv - float2(0, stepUV.y));
+                // Second derivative rejects smooth planes; stronger depth breaks create clean silhouettes.
+                float curvature = max(abs(l + r - 2*c), abs(u + d - 2*c));
+                float threshold = max(0.015, c * 0.012);
+                float edge = smoothstep(threshold, threshold * 2.7, curvature);
+                float fade = 1 - smoothstep(26, 55, c);
+                return lerp(rgb, min(rgb * 0.20, half3(0.045, 0.034, 0.075)), edge * fade * _HBAOutlineStrength);
+            }
             float4 _EchoData[8];   // xyz — центр, w — возраст волны, с
             float4 _EchoExtra[8];  // x — сила
             float4 _EchoParams;    // x — скорость, y — жизнь, z — ширина кольца
@@ -30,6 +53,7 @@ Shader "HBA/EchoMask"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.texcoord;
                 half4 col = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
+                if (_HBAOutlineStrength > 0.001) col.rgb = DrawOutline(uv, col.rgb);
                 if (_EchoOn < 0.5) return col;
 
                 float raw = SampleSceneDepth(uv);

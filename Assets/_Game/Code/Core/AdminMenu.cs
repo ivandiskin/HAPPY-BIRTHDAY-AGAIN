@@ -15,7 +15,7 @@ namespace HBA
             Time.frameCount <= _instance._closeFrame || (_instance._waitForMouseRelease &&
             Mouse.current != null && Mouse.current.leftButton.isPressed));
 
-        static readonly string[] Tabs = { "Прогресс", "Удары", "Мир / время" };
+        static readonly string[] Tabs = { "Прогресс", "Удары", "Мир / время", "Visual" };
         bool _open, _wasPaused, _restartConfirm, _waitForMouseRelease;
         int _tab, _closeFrame = -1;
         Vector2 _scroll;
@@ -191,6 +191,7 @@ namespace HBA
                     case 0: DrawProgress(); break;
                     case 1: DrawCombat(); break;
                     case 2: DrawWorld(); break;
+                    case 3: DrawStyle(); break;
                 }
                 GUILayout.EndScrollView();
                 GUILayout.Space(4);
@@ -337,6 +338,25 @@ namespace HBA
             b.autoPickupLevel = IntRow("Автосбор с lvl", b.autoPickupLevel, 1, 10);
         }
 
+        void DrawStyle()
+        {
+            var style = WorldStyle.Instance;
+            if (!style) { GUILayout.Label("World style unavailable"); return; }
+            Section("World shader");
+            GUILayout.Label("Flat: pure colors | Soft: smooth form | Toon: color bands");
+            int next = GUILayout.Toolbar(style.Mode, WorldStyle.Names, GUILayout.Height(33));
+            if (next != style.Mode) style.SetMode(next);
+            GUILayout.Label("Flat, Soft and Toon use no cast/received lighting shadows.");
+            Section("Screen-space outline");
+            bool outline = GUILayout.Toggle(style.Outline, "Enable outline");
+            float width = FloatRow("Width (pixels)", style.OutlineWidth, 0.5f, 3f, 0.25f, 2);
+            float strength = FloatRow("Opacity", style.OutlineStrength, 0f, 1f, 0.05f, 2);
+            if (outline != style.Outline || width != style.OutlineWidth || strength != style.OutlineStrength)
+                style.SetOutline(outline, width, strength);
+            if (GUILayout.Button("Reset visual style")) style.ResetLook();
+            GUILayout.Space(8);
+            GUILayout.Label("Changes preview live, including while paused. Original returns stock materials.");
+        }
         void DrawWorld()
         {
             var b = _g.balance;

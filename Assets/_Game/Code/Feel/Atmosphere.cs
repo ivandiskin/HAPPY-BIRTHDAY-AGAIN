@@ -41,7 +41,7 @@ namespace HBA
             if (panelLights != null)
                 foreach (var l in panelLights) if (l) { l.intensity = panelIntensity * panel; l.enabled = panel > 0.01f; }
             if (panels != null && panelOn && panelOff)
-                foreach (var r in panels) if (r) r.sharedMaterial = panel > 0.5f ? panelOn : panelOff;
+                foreach (var r in panels) if (r) r.sharedMaterial = WorldStyle.Resolve(panel > 0.5f ? panelOn : panelOff);
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = Color.Lerp(ambSkyDay, ambSkyNight, e);
             RenderSettings.ambientEquatorColor = Color.Lerp(ambEqDay, ambEqNight, e);
