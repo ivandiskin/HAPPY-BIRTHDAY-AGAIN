@@ -493,7 +493,6 @@ namespace HBA
                 Sfx.Play(a.thump, Center, 0.45f, 0.85f);
                 Sfx.Play(a.crunch, Center, 0.32f, 0.85f);
                 Sfx.PlayDelayed(a.candySpill, Center, 0.22f, 0.8f, 1f, 0.05f);
-                Sfx.PlayDelayed(a.cheer, Center, 0.35f, big > 1f ? 0.6f : 0.42f, 1f, 0.05f);
             }
             // Стоп-кадр, потом замедленный разлёт.
             HitStop.Do(b ? b.breakHitStop : 0.1f, b ? b.breakSlow : 0.3f, b ? b.breakSlowTime : 0.45f);
