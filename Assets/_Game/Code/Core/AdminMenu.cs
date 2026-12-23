@@ -356,6 +356,36 @@ namespace HBA
             if (GUILayout.Button("Reset visual style")) style.ResetLook();
             GUILayout.Space(8);
             GUILayout.Label("Changes preview live, including while paused. Original returns stock materials.");
+            DrawCameraLook();
+        }
+        void DrawCameraLook()
+        {
+            var look = CameraLook.Instance;
+            if(!look) return;
+            Section("Camera effects");
+            int preset = GUILayout.Toolbar(look.Mode, CameraLook.Names, GUILayout.Height(33));
+            if (preset != look.Mode) look.SetMode(preset);
+            if (look.Mode == 0)
+            {
+                GUILayout.Label("Original camera and backdrop. Choose a preset to tune effects.");
+                return;
+            }
+            float blur=FloatRow("Backdrop softness",look.Blur,0f,1.5f,.05f,2);
+            bool dof=GUILayout.Toggle(look.DepthBlur, "Experimental depth of field");
+            if(dof!=look.DepthBlur) look.SetDepthBlur(dof);
+            float focus=FloatRow("Sharp range (m)",look.FocusDistance,2.5f,16f,.25f,2);
+            float bloom=FloatRow("Bloom",look.BloomStrength,0f,1.6f,.05f,2);
+            float vig=FloatRow("Vignette",look.VignetteStrength,0f,.65f,.05f,2);
+            float grain=FloatRow("Grain",look.GrainStrength,0f,.5f,.025f,2);
+            float chroma=FloatRow("Color fringe",look.Chromatic,0f,.25f,.025f,2);
+            float lens=FloatRow("Lens distortion",look.Lens,-.25f,.25f,.025f,2);
+            float backdrop=FloatRow("Even sky light",look.Backdrop,0f,1f,.05f,2);
+            if(blur!=look.Blur||focus!=look.FocusDistance||bloom!=look.BloomStrength||
+                vig!=look.VignetteStrength||grain!=look.GrainStrength||chroma!=look.Chromatic||
+                lens!=look.Lens||backdrop!=look.Backdrop)
+                look.SetValues(blur,focus,bloom,vig,grain,chroma,lens,backdrop);
+            if(GUILayout.Button("Reset camera preset")) look.SetMode(look.Mode);
+            GUILayout.Label("Effects fade into the original night look. Depth of field may blur world signs.");
         }
         void DrawWorld()
         {

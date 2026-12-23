@@ -10,6 +10,7 @@ Shader "HBA/StylizedWorld"
         [HideInInspector] _Cutoff("Cutoff", Float) = 0.5
         [HideInInspector] _AlphaClip("Alpha Clip", Float) = 0
         [HideInInspector] _Surface("Surface", Float) = 0
+        [HideInInspector] _HBABackdrop("Painted backdrop", Float) = 0
     }
     SubShader
     {
@@ -39,8 +40,9 @@ Shader "HBA/StylizedWorld"
               half4 _BaseColor;
               half4 _EmissionColor;
               half _Cutoff;
+              float _HBABackdrop;
             CBUFFER_END
-            float _HBAStyleMode, _HBAStyleNight;
+            float _HBAStyleMode, _HBAStyleNight, _HBABackdropSoft, _HBABackdropBlur;
             struct Attributes
             {
               float4 positionOS : POSITION;
@@ -105,7 +107,18 @@ Shader "HBA/StylizedWorld"
             half4 frag(Varyings i) : SV_Target
             {
               UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-              half4 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
+              half4 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
+              float muralBlur = _HBABackdrop * _HBABackdropBlur;
+              if (muralBlur > 0.01)
+              {
+                  float2 offset = float2(.0035,.0040) * muralBlur;
+                  base = base * .40
+                      + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv+float2(offset.x,0)) * .15
+                      + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv-float2(offset.x,0)) * .15
+                      + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv+float2(0,offset.y)) * .15
+                      + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv-float2(0,offset.y)) * .15;
+              }
+              base *= _BaseColor;
               #if defined(_ALPHATEST_ON)
                 clip(base.a - _Cutoff);
               #endif
@@ -126,6 +139,12 @@ Shader "HBA/StylizedWorld"
                 rgb = lerp(luminance.xxx, rgb, 1.12) * band;
                 rgb *= lerp(half3(0.90,0.95,1.08), half3(1.08,1.02,0.91), facing);
               }
+                            float soften = saturate(_HBABackdrop * _HBABackdropSoft);
+              rgb = lerp(rgb, base.rgb * .91, soften);
+              // Neutralize the two differently lit blue textures where wall and ceiling meet.
+              // White clouds retain their color; other objects never enter this branch.
+              float topSky = smoothstep(4.05,4.95,i.positionWS.y) * smoothstep(.04,.23,base.b-base.r);
+              rgb = lerp(rgb, half3(.040,.245,.48), soften * topSky * .85);
               half night = smoothstep(0.15, 1.0, _HBAStyleNight);
               if (night > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n), night);
               #if defined(_EMISSION)

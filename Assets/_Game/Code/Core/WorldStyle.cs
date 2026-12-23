@@ -100,6 +100,11 @@ namespace HBA
             bool alpha = source.IsKeywordEnabled("_ALPHATEST_ON");
             var m = new Material(source) { shader = _shader, name = source.name + " (HBA Style)", hideFlags = HideFlags.DontSave };
             m.renderQueue = source.renderQueue;
+            // Only the painted pavilion should have neutral flat lighting across its corners.
+            var texture = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : null;
+            bool mural = source.name == "Mural" || source.name == "Ceiling" || source.name == "MuralTree" ||
+                (texture && texture.name.StartsWith("Mural_"));
+            m.SetFloat("_HBABackdrop", mural ? 1f : 0f);
             m.shaderKeywords = System.Array.Empty<string>();
             if (emission) m.EnableKeyword("_EMISSION");
             if (alpha) m.EnableKeyword("_ALPHATEST_ON");
