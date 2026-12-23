@@ -17,7 +17,7 @@ namespace HBA
         [Header("Пиньяты")]
         [Tooltip("Ударов кулаком на базовую ламу без улучшений.")]
         public int baseHits = 8;
-        public int candyPerPinata = 10;
+        [Tooltip("Minimum candies before reward upgrades.")] public int candyPerPinata = 5;
         [Min(0)] public int candyVariance = 3;
         [Tooltip("Пауза перед тем, как на ветке появится новая лама.")]
         public float respawnDelay = 1.5f;
@@ -64,7 +64,7 @@ namespace HBA
         {
             if (baseAmount <= 0) return 0;
             variance = Mathf.Max(0, variance);
-            return Random.Range(Mathf.Max(1, baseAmount - variance), baseAmount + variance + 1);
+            return Random.Range(baseAmount, baseAmount + variance + 1);
         }
     }
 }
