@@ -8,6 +8,7 @@ namespace HBA
     {
         public Candy[] prefabs;
         public int prewarm = 60;
+        public const float GoldChance = .20f;
 
         readonly Stack<Candy> _free = new();
         readonly List<Candy> _live = new();
@@ -48,12 +49,23 @@ namespace HBA
         {
             if (total <= 0) return;
             int n = Mathf.Clamp(total, 1, Mathf.Max(1, maxObjects));
-            int per = total / n, extra = total % n;
-            for (int i = 0; i < n; i++)
-            {
-                Vector3 v = (Random.insideUnitSphere + Vector3.up * 1.1f + bias).normalized * speed * Random.Range(0.6f, 1.15f);
-                Get().Launch(this, pos + Random.insideUnitSphere * 0.1f, v, per + (i < extra ? 1 : 0));
-            }
+            // Gold is a rare consolidated part of the same reward, never bonus currency.
+            bool dropGold = total >= 5 && n >= 2 && Random.value < GoldChance;
+            int goldValue = dropGold
+                ? Mathf.Min(total - 1, Mathf.Max(total >= 9 ? 3 : 2, Mathf.CeilToInt((float)total / n) + 1))
+                : 0;
+            int regularTotal = total - goldValue;
+            int regularCount = Mathf.Min(regularTotal, n - (dropGold ? 1 : 0));
+            int per = regularTotal / regularCount, extra = regularTotal % regularCount;
+            for (int i = 0; i < regularCount; i++)
+                Spawn(pos, speed, bias, per + (i < extra ? 1 : 0), false);
+            if (dropGold) Spawn(pos, speed, bias, goldValue, true);
+        }
+
+        void Spawn(Vector3 pos, float speed, Vector3 bias, int value, bool gold)
+        {
+            Vector3 v = (Random.insideUnitSphere + Vector3.up * 1.1f + bias).normalized * speed * Random.Range(0.6f, 1.15f);
+            Get().Launch(this, pos + Random.insideUnitSphere * 0.1f, v, value, gold);
         }
 
         public void NoteCollected()

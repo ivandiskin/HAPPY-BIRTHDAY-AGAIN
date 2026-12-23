@@ -7,6 +7,10 @@ namespace HBA
     public class Candy : MonoBehaviour
     {
         public int Value { get; private set; }
+        public bool IsGold { get; private set; }
+        MeshFilter _visualMesh;
+        MeshRenderer _visualRenderer;
+        float _nextSpark;
         Rigidbody _rb;
         Collider[] _colliders;
         bool[] _colliderDefaults;
@@ -21,20 +25,43 @@ namespace HBA
         void Awake()
         {
             _rb = GetComponent<Rigidbody>();
+            // Replace old visuals on pooled instances without touching the stored prefabs.
+            var originalRenderers = GetComponentsInChildren<Renderer>(true);
+            var art = CandyVisual.CreatePreview(transform, 0);
+            if (art)
+            {
+                foreach (var r in originalRenderers) if (r) r.enabled = false;
+                _visualMesh = art.GetComponent<MeshFilter>();
+                _visualRenderer = art.GetComponent<MeshRenderer>();
+                // A rounded capsule along the wrappers' X axis fits all six new models.
+                // Copy the existing bouncy physics material and keep old colliders disabled.
+                var old = GetComponentsInChildren<Collider>(true);
+                var body = gameObject.AddComponent<CapsuleCollider>();
+                if (old.Length > 0) body.sharedMaterial = old[0].sharedMaterial;
+                body.direction = 0;
+                body.height = .305f;
+                body.radius = .069f;
+                foreach (var col in old) if (col) col.enabled = false;
+            }
             _colliders = GetComponentsInChildren<Collider>(true);
             _colliderDefaults = new bool[_colliders.Length];
             for (int i = 0; i < _colliders.Length; i++) _colliderDefaults[i] = _colliders[i].enabled;
             _scale = transform.localScale;
         }
 
-        public void Launch(CandyPool pool, Vector3 pos, Vector3 velocity, int value)
+        public void Launch(CandyPool pool, Vector3 pos, Vector3 velocity, int value, bool gold = false)
         {
             _pool = pool;
             Value = value;
+            IsGold = gold;
+            _nextSpark = .3f;
+            if (_visualMesh && _visualRenderer)
+                CandyVisual.SetVariant(_visualMesh, _visualRenderer,
+                    IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
             _age = 0;
             _flying = _sinking = false;
             _flySpeed = 2f;
-            _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.6f, Mathf.Clamp01((value - 1) / 6f));
+            _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
             transform.localScale = _launchScale;
             transform.SetPositionAndRotation(pos, Random.rotation);
             gameObject.SetActive(true);
@@ -48,6 +75,7 @@ namespace HBA
             _rb.isKinematic = false;
             _rb.linearVelocity = velocity;
             _rb.angularVelocity = Random.insideUnitSphere * 12f;
+            if (IsGold) Fx.Sparks(pos, 5);
         }
 
         void IgnorePlayerCollision()
@@ -110,6 +138,11 @@ namespace HBA
                 if (_sinkT > 0.8f) _pool.Return(this);
                 return;
             }
+            if (IsGold && _age >= _nextSpark)
+            {
+                _nextSpark = _age + .85f;
+                Fx.Sparks(transform.position, 1);
+            }
             var g = Game.I;
             if (g == null || !g.player) return;
             bool collecting = g.Phase is Phase.Day or Phase.Morning;
@@ -130,6 +163,7 @@ namespace HBA
         void Collect(Game g)
         {
             Progress.AddCandy(Value);
+            if (IsGold) Fx.Sparks(transform.position, 8);
             if (g.sfx) Sfx.Play(g.sfx.pickup, transform.position, 0.45f, 1f + Mathf.Min(0.4f, _pool.Combo * 0.03f), 0.05f);
             _pool.NoteCollected();
             g.OnCandyCollected(Value);
