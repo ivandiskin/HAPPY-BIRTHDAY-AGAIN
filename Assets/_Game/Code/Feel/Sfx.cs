@@ -9,6 +9,11 @@ namespace HBA
         static Sfx _i;
         readonly List<AudioSource> _pool = new();
         AudioSource _nightBed;
+        // Candy uses a separate small 2D voice pool, not the generic spatial impact queue.
+        readonly AudioSource[] _candyVoices = new AudioSource[2];
+        AudioSource _goldVoice;
+        double _lastCandyAt = double.NegativeInfinity;
+        double _lastGoldAt = double.NegativeInfinity;
         readonly Dictionary<AudioClip[], int> _last = new();
         int _next;
 
@@ -22,6 +27,9 @@ namespace HBA
             _nightBed.spatialBlend = 0f;
             _nightBed.volume = 0f;
             _nightBed.priority = 180;
+            for (int i = 0; i < _candyVoices.Length; i++)
+                _candyVoices[i] = CreatePickupVoice("CandyPickup" + i);
+            _goldVoice = CreatePickupVoice("GoldCandyPickup");
             for (int i = 0; i < 20; i++)
             {
                 var go = new GameObject("sfx" + i);
@@ -34,6 +42,75 @@ namespace HBA
                 a.rolloffMode = AudioRolloffMode.Linear;
                 _pool.Add(a);
             }
+        }
+
+        AudioSource CreatePickupVoice(string voiceName)
+        {
+            var child = new GameObject(voiceName);
+            child.transform.SetParent(transform, false);
+            var a = child.AddComponent<AudioSource>();
+            a.playOnAwake = false;
+            a.spatialBlend = 0f;
+            a.loop = false;
+            a.priority = 90;
+            return a;
+        }
+
+        /// <summary>
+        /// Short, round candy pops. Multiple collections in a burst coalesce to one
+        /// audible beat at most every 75 ms; every candy still pays out normally.
+        /// Gold gets its own soft musical chime and does not consume a normal voice.
+        /// </summary>
+        public static bool PlayCandyPickup(AudioBank bank, bool gold, int combo)
+        {
+            if (!_i || !bank) return false;
+            return _i.PlayPickup(bank, gold, combo);
+        }
+
+        bool PlayPickup(AudioBank bank, bool gold, int combo)
+        {
+            double now = AudioSettings.dspTime;
+            AudioSource voice = null;
+            AudioClip clip;
+            if (gold)
+            {
+                // Distinct reward, but don't pile several long chimes on top of each other.
+                if (!_goldVoice || now - _lastGoldAt < 0.35 || _goldVoice.isPlaying) return false;
+                voice = _goldVoice;
+                clip = Choose(bank.pickup);
+                if (!clip) return false;
+                _lastGoldAt = now;
+                voice.pitch = 1.12f;
+                voice.volume = 0.78f;
+            }
+            else
+            {
+                if (now - _lastCandyAt < 0.075) return false;
+                foreach (var a in _candyVoices)
+                    if (a && !a.isPlaying) { voice = a; break; }
+                if (!voice) return false;
+                clip = Choose(bank.candy);
+                if (!clip) clip = Choose(bank.pickup);
+                if (!clip) return false;
+                _lastCandyAt = now;
+                // Very small combo lift, no previous 40% squeal/pitch escalation.
+                voice.pitch = 1f + Mathf.Min(Mathf.Max(combo, 0), 4) * 0.022f + Random.Range(-0.02f, 0.02f);
+                voice.volume = 0.72f;
+            }
+
+            voice.clip = clip;
+            voice.Play();
+            return true;
+        }
+
+        AudioClip Choose(AudioClip[] variants)
+        {
+            if (variants == null || variants.Length == 0) return null;
+            int idx = Random.Range(0, variants.Length);
+            if (variants.Length > 1 && _last.TryGetValue(variants, out int prev) && prev == idx)
+                idx = (idx + 1 + Random.Range(0, variants.Length - 1)) % variants.Length;
+            _last[variants] = idx;
+            return variants[idx];
         }
 
         void Update()
@@ -62,12 +139,8 @@ namespace HBA
 
         public static void Play(AudioClip[] variants, Vector3 pos, float volume = 1f, float pitch = 1f, float jitter = 0.08f)
         {
-            if (_i == null || variants == null || variants.Length == 0) return;
-            int idx = Random.Range(0, variants.Length);
-            if (variants.Length > 1 && _i._last.TryGetValue(variants, out int prev) && prev == idx)
-                idx = (idx + 1 + Random.Range(0, variants.Length - 1)) % variants.Length;
-            _i._last[variants] = idx;
-            Play(variants[idx], pos, volume, pitch, jitter);
+            if (_i == null) return;
+            Play(_i.Choose(variants), pos, volume, pitch, jitter);
         }
 
         public static void Play(AudioClip clip, Vector3 pos, float volume = 1f, float pitch = 1f, float jitter = 0.08f)

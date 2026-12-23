@@ -164,8 +164,8 @@ namespace HBA
         {
             Progress.AddCandy(Value);
             if (IsGold) Fx.Sparks(transform.position, 8);
-            if (g.sfx) Sfx.Play(g.sfx.pickup, transform.position, 0.45f, 1f + Mathf.Min(0.4f, _pool.Combo * 0.03f), 0.05f);
             _pool.NoteCollected();
+            if (g.sfx) Sfx.PlayCandyPickup(g.sfx, IsGold, _pool.Combo);
             g.OnCandyCollected(Value);
             if (g.echo) g.echo.Emit(transform.position, 0.6f);
             _pool.Return(this);

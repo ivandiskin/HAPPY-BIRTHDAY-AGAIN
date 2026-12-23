@@ -19,10 +19,10 @@
 | crunch_2.wav | rsellick | [pinata-crinkle.mp3](https://freesound.org/people/rsellick/sounds/545535/) |
 | crunch_3.wav | rsellick | [pinata-crinkle.mp3](https://freesound.org/people/rsellick/sounds/545535/) |
 | break_burst.wav | piedoom | [cardboard-rip.mp3](https://freesound.org/people/piedoom/sounds/234223/) |
-| candy_1.wav | BluetoothBoy | [candy-wrapper.mp3](https://freesound.org/people/BluetoothBoy/sounds/269338/) |
-| candy_2.wav | RileyB711 | [beads-pour.mp3](https://freesound.org/people/RileyB711/sounds/708193/) |
-| candy_3.wav | shutuplaika | [wrapper-crush.mp3](https://freesound.org/people/shutuplaika/sounds/648199/) |
-| pickup.wav | Khrinx | [bell-pickup.mp3](https://freesound.org/people/Khrinx/sounds/333696/) |
+| candy_1.wav | nomentero | [game-bubble.mp3 (normal pickup)](https://freesound.org/people/nomentero/sounds/744139/) |
+| candy_2.wav | deraj | [lip-pop.mp3 (normal pickup)](https://freesound.org/people/deraj/sounds/202230/) |
+| candy_3.wav | wubitog | [three-pops.mp3 (normal pickup)](https://freesound.org/people/wubitog/sounds/188381/) |
+| pickup.wav | Hotlavaman | [magic-mallet.mp3 (rare gold pickup)](https://freesound.org/people/Hotlavaman/sounds/349201/) |
 | creak.wav | soundofsong | [creak.mp3](https://freesound.org/people/soundofsong/sounds/647646/) |
 | blow.wav | tlcolbe | [blow-short.mp3](https://freesound.org/people/tlcolbe/sounds/406647/) |
 | candle_light.wav | squareal | [match.mp3](https://freesound.org/people/squareal/sounds/237390/) |
