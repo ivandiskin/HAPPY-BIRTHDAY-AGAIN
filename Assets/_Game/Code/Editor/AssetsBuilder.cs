@@ -148,6 +148,12 @@ namespace HBA.EditorTools
                 .Select(g => AssetDatabase.LoadAssetAtPath<WishData>(AssetDatabase.GUIDToAssetPath(g)))
                 .OrderBy(w => w.treePos.x).ThenBy(w => w.treePos.y).ToArray();
 
+        public static void EnsureWishes()
+        {
+            BuildWishes();
+            AssetDatabase.SaveAssets();
+        }
+
         static void BuildWishes()
         {
             WishData W(string file, WishKind k, string title, string desc, int cost, float growth, int max, Vector2 pos, WishData req = null)
@@ -155,7 +161,7 @@ namespace HBA.EditorTools
                 string path = $"{Data}/Wishes/{file}.asset";
                 bool fresh = AssetDatabase.LoadAssetAtPath<WishData>(path) == null;
                 var w = LoadOrCreate<WishData>(path);
-                if (fresh)
+                if (fresh || (string.IsNullOrWhiteSpace(w.title) && string.IsNullOrWhiteSpace(w.description)))
                 {
                     w.kind = k; w.title = title; w.description = desc; w.baseCost = cost; w.costGrowth = growth;
                     w.maxLevel = max; w.treePos = pos; w.requires = req; w.requiresLevel = 1;

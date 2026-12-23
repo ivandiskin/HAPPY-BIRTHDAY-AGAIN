@@ -22,10 +22,11 @@ namespace HBA
         public Vector3 jabL = new(-0.06f, -0.2f, 0.42f), jabR = new(0.06f, -0.2f, 0.42f);
         public Vector3 jabEuler = new(-6f, 0f, 0f);
         public Vector3 hidden = new(0f, -0.7f, -0.1f);
-        public float outTime = 0.07f, backTime = 0.16f;
+        public float outTime = 0.10f, backTime = 0.22f;
 
         public bool Visible { get; private set; } = true;
-        public bool Ready => Visible && _t[_next] >= 1f;
+        public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f, outTime + backTime + 0.03f);
+        public bool Ready => Visible && !AdminMenu.BlocksInput && _t[0] >= 1f && _t[1] >= 1f && Time.time - _last >= EffectiveCooldown;
 
         readonly float[] _t = { 1f, 1f };      // 0..1 — фаза удара каждой руки (1 — в покое)
         readonly bool[] _struck = { true, true };
@@ -54,9 +55,7 @@ namespace HBA
         {
             var g = Game.I;
             if (!Visible || g == null || (g.Phase != Phase.Day && g.Phase != Phase.Morning)) return;
-            float interval = g.balance.punchInterval;
-            if (Time.time - _last < interval) return;
-            if (_t[_next] < 0.55f) return;
+            if (!Ready) return;
             _last = Time.time;
             _t[_next] = 0f;
             _struck[_next] = false;

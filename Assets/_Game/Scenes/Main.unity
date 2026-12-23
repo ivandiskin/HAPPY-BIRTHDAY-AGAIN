@@ -9037,8 +9037,8 @@ MonoBehaviour:
   jabR: {x: 0.06, y: -0.2, z: 0.42}
   jabEuler: {x: -6, y: 0, z: 0}
   hidden: {x: 0, y: -0.7, z: -0.1}
-  outTime: 0.07
-  backTime: 0.16
+  outTime: 0.1
+  backTime: 0.22
 --- !u!114 &741869674
 MonoBehaviour:
   m_ObjectHideFlags: 0

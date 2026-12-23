@@ -27,7 +27,7 @@ namespace HBA
 
         [Header("Игрок")]
         public float walkSpeed = 3.6f;
-        public float punchInterval = 0.26f;
+        public float punchInterval = 0.48f;
         public float punchReach = 1.55f;
         public float pickupRadius = 1.4f;
 

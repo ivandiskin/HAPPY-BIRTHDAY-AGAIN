@@ -22,7 +22,7 @@ MonoBehaviour:
   spillShare: 0.3
   maxCandyObjects: 16
   walkSpeed: 3.6
-  punchInterval: 0.26
+  punchInterval: 0.48
   punchReach: 1.55
   pickupRadius: 1.4
   reachPerLevel: 0.3

@@ -41,7 +41,7 @@ namespace HBA
         public Hud Hud { get; private set; }
         public WishScreen Wishes { get; private set; }
         public Phase Phase { get; private set; } = Phase.Title;
-        public bool UiBlocksInput => Phase == Phase.Title || (Wishes && Wishes.IsOpen);
+        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen);
         public bool TimerRunning => cake && cake.Burning;
 
         // ---------- числа из желаний ----------

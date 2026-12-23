@@ -30,12 +30,40 @@ namespace HBA
             return h;
         }
 
+        static Sprite _dot;
+        static Sprite CreateCrosshair()
+        {
+            if (_dot) return _dot;
+            const int size = 48;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "Round crosshair";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color[size * size];
+            for(int y=0;y<size;y++)
+                for(int x=0;x<size;x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x+0.5f,y+0.5f), new Vector2(size/2f,size/2f));
+                    float alpha = Mathf.Clamp01(23f-d);
+                    float white = Mathf.Clamp01(18.5f-d);
+                    var c = Color.Lerp(new Color(0.07f,0.035f,0.10f,0.9f), Color.white, white);
+                    c.a *= alpha;
+                    pixels[y*size+x]=c;
+                }
+            tex.SetPixels(pixels); tex.Apply(false,true);
+            _dot = Sprite.Create(tex, new Rect(0,0,size,size), new Vector2(0.5f,0.5f), size);
+            return _dot;
+        }
+
+
         void Build()
         {
             var root = _canvas.transform;
-            _cross = Ui.Box(root, new Color(1, 1, 1, 0.75f), "Cross");
-            _cross.rectTransform.sizeDelta = new Vector2(6, 6);
-            _cross.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            _cross = Ui.Box(root, Color.white, "Cross");
+            _cross.sprite = CreateCrosshair();
+            _cross.rectTransform.anchorMin = _cross.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _cross.rectTransform.anchoredPosition = Vector2.zero;
+            _cross.rectTransform.sizeDelta = new Vector2(10, 10);
 
             var cr = Ui.Rect("Candy", root, new Vector2(1, 1), new Vector2(-44, -34), new Vector2(420, 80), new Vector2(1, 1));
             _candyIcon = Ui.Box(cr, Pink, "Icon");
@@ -99,6 +127,7 @@ namespace HBA
             bool reset = false;
             while (true)
             {
+                if (AdminMenu.BlocksInput) { yield return null; continue; }
                 var kb = Keyboard.current;
                 var mouse = Mouse.current;
                 if (mouse != null && mouse.leftButton.wasPressedThisFrame) break;

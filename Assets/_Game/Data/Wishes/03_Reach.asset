@@ -12,12 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1fc79a765075e354c98924c5b3bb092d, type: 3}
   m_Name: 03_Reach
   m_EditorClassIdentifier: Assembly-CSharp::HBA.WishData
-  kind: 0
-  title: 
-  description: 
-  baseCost: 10
+  kind: 3
+  title: "\u041A\u043E\u043D\u0444\u0435\u0442\u044B \u0441\u0430\u043C\u0438 \u0438\u0434\u0443\u0442"
+  description: "\u041A\u043E\u043D\u0444\u0435\u0442\u044B \u043F\u0440\u0438\u0442\u044F\u0433\u0438\u0432\u0430\u044E\u0442\u0441\u044F
+    \u0438\u0437\u0434\u0430\u043B\u0435\u043A\u0430. \u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C
+    \u0443\u0440\u043E\u0432\u043D\u0435 \u2014 \u0441\u043E \u0432\u0441\u0435\u0433\u043E
+    \u0434\u0432\u043E\u0440\u0430."
+  baseCost: 30
   costGrowth: 1.6
-  maxLevel: 5
+  maxLevel: 4
   requires: {fileID: 0}
   requiresLevel: 1
-  treePos: {x: 0, y: 0}
+  treePos: {x: 0.5, y: 0}
