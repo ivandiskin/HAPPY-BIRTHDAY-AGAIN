@@ -13,25 +13,62 @@ def fbm(x,y,seed,scales=(3,7,13,31)):
         out+=(np.sin(2*np.pi*(x*f+y*(f+2))+p[0])+np.cos(2*np.pi*(x*(f+1)-y*f)+p[1]))*(.5**i)*.5
     return out
 def bark():
+    """Opaque broken-brush strokes, related to the painted yard turf.
+    Grain runs along the trunk, not a smooth repeating laminated wood pattern."""
     x,y=coords()
-    w=x+.023*np.sin(2*np.pi*y)+.009*np.sin(6*np.pi*y)+.011*fbm(x,y,129,(1,3,6))
-    broad=(np.sin(w*2*np.pi*8+.4*np.sin(y*4*np.pi))+.38*np.sin(w*2*np.pi*17))*.55
-    grain=np.sin(2*np.pi*(w*27+.25*np.sin(y*4*np.pi)))
-    fine=np.sin(2*np.pi*(w*61+.3*np.cos(y*6*np.pi)))
-    u=(w*12+.15*np.sin(y*2*np.pi*2))%1
-    groove=np.exp(-((u-.14)/.088)**2)*(.45+.55*(.5+.5*np.sin(2*np.pi*y*3+np.floor(w*12)*1.77)))
-    ridge=np.exp(-((u-.29)/.13)**2)
-    a=rgb([139,84,46])+(.045*broad+.013*grain+.006*fine+.013*fbm(x,y,16,(5,11,26,49)))[:,:,None]*rgb([255,196,135])
-    a-=groove[:,:,None]*rgb([31,22,15]);a+=ridge[:,:,None]*rgb([29,23,12])
-    for cx,cy,rx,ry in [(0.19,.26,.067,.102),(.67,.66,.053,.081),(.84,.12,.036,.058),(.39,.86,.04,.064)]:
-        dx=((x-cx+.5)%1-.5)+.02*np.sin((y-cy)*13);dy=(y-cy+.5)%1-.5
-        r=np.sqrt((dx/rx)**2+(dy/ry)**2)
-        ring=(np.exp(-((r-.72)/.135)**2)+.5*np.exp(-((r-1.14)/.1)**2))*(.75+.25*np.sin(dy*38+dx*11))
-        center=np.exp(-r*r*9)
-        a-=ring[:,:,None]*rgb([31,23,15])+center[:,:,None]*rgb([30,19,12])
-        hl=np.exp(-((r-.93)/.1)**2)*(.55+.45*np.sin(np.arctan2(dy,dx)))
-        a+=hl[:,:,None]*rgb([25,16,8])
+    rng=np.random.default_rng(88314)
+    a=np.zeros((N,N,3),dtype=np.float32)+rgb([151,91,49])
+    a+=fbm(x,y,154,(2,5,9,16))[:,:,None]*rgb([14,11,7])
+
+    def stroke(cx,cy,length,width,angle,color,opacity,seed):
+        # Work in a small local patch; wrap both axes for seamless cylindrical UV.
+        rad=int(math.ceil(math.sqrt(length**2+width**2)*N))+3
+        ix=np.arange(int(cx*N)-rad,int(cx*N)+rad+1)
+        iy=np.arange(int(cy*N)-rad,int(cy*N)+rad+1)
+        dx=(ix[None,:]+.5)/N-cx
+        dy=(iy[:,None]+.5)/N-cy
+        ca,sa=math.cos(angle),math.sin(angle)
+        s=(dx*ca+dy*sa)/length
+        t=(-dx*sa+dy*ca)/width
+        # Jagged ends and brush fibers; nearly opaque swatches instead of smooth gradients.
+        tip=1-.11*np.sin(17*t+seed)-.08*np.cos(33*t+.7*seed)
+        edge=.88+.12*np.sin(11*s+seed)+.07*np.sin(23*s)
+        taper=1-.19*np.clip(s,0,1)**2
+        mask=np.clip((tip-np.abs(s))*12,0,1)*np.clip((edge*taper-np.abs(t))*12,0,1)
+        bristles=.85+.15*np.cos(t*48+seed)
+        mask*=np.clip(bristles,0,1)*opacity
+        yy,xx=np.ix_(iy%N,ix%N)
+        patch=a[yy,xx]
+        a[yy,xx]=patch*(1-mask[:,:,None])+rgb(color)*mask[:,:,None]
+    # Underpainting: larger translucent vertical swatches with varied hues.
+    palette=[(128,77,44),(137,82,45),(160,99,56),(170,108,62),(181,119,69),(143,81,45)]
+    for i in range(180):
+        cx,cy=rng.random(2);l=rng.uniform(.045,.165);w=rng.uniform(.012,.036)
+        col=palette[rng.integers(len(palette))]
+        stroke(cx,cy,l,w,math.pi/2+rng.uniform(-.13,.13),col,rng.uniform(.30,.60),rng.uniform(0,6))
+    # Mid and fine strokes provide visible expressive paint texture in first person.
+    brush_palette=[(123,71,43),(135,78,43),(170,101,54),(187,119,65),(203,139,79),(150,87,45),(163,96,51)]
+    for i in range(370):
+        cx,cy=rng.random(2);l=rng.uniform(.019,.083);w=rng.uniform(.005,.016)
+        col=brush_palette[rng.integers(len(brush_palette))]
+        stroke(cx,cy,l,w,math.pi/2+rng.uniform(-.22,.22),col,rng.uniform(.40,.81),rng.uniform(0,6))
+    # Broken bark creases: uneven dark brush edges, not full-length parallel stripes.
+    for i in range(36):
+        cx,cy=rng.random(2); angle=math.pi/2+rng.uniform(-.13,.13)
+        stroke(cx,cy,rng.uniform(.045,.115),rng.uniform(.002,.0045),angle,(104,60,39),rng.uniform(.45,.72),rng.uniform(0,6))
+        stroke((cx+.009)%1,(cy+.003)%1,rng.uniform(.025,.055),rng.uniform(.0018,.0033),angle,(195,128,72),.55,rng.uniform(0,6))
+    # A few compact painterly knot eyes rendered with overlapping arcs, no perfect rings.
+    for cx,cy,rx,ry in [(0.19,.27,.025,.059),(.67,.66,.023,.049),(.39,.86,.016,.035)]:
+        for ring in range(2):
+            for k in range(9):
+                ang=2*math.pi*k/9 + rng.uniform(-.12,.12)
+                dx=rx*(1+.53*ring)*math.cos(ang)
+                dy=ry*(1+.3*ring)*math.sin(ang)
+                tangent=math.atan2(ry*math.cos(ang),-rx*math.sin(ang))
+                stroke((cx+dx)%1,(cy+dy)%1,.014 if ring else .011,.0032,tangent,(113,64,39) if ring==0 else (184,115,61),.66,rng.uniform(0,6))
+        stroke(cx,cy,.014,.0055,math.pi/2+.21,(102,60,37),.7,2.2)
     return np.clip(a,0,1)
+
 def leaves(seed,light):
     x,y=coords();rng=np.random.default_rng(seed)
     base=np.zeros((N,N,3),dtype=np.float32)+rgb([66,119,44] if not light else [102,145,48])
