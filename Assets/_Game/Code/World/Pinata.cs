@@ -32,7 +32,9 @@ namespace HBA
         public event Action<Pinata> Cleared;
 
         Transform _hook;
-        float _rope, _ropeTarget;
+        const float InitialRopeLength = 0.05f;
+        float _rope, _ropeTarget, _lowerTime, _lowerDuration;
+        bool _lowering;
         Vector2 _tilt, _tiltVel;
         float _yaw, _yawVel, _faceYaw, _squash;
         int _stage, _candyBase;
@@ -64,25 +66,32 @@ namespace HBA
         {
             Init();
             if (_routine != null) StopCoroutine(_routine);
+            _routine = null;
             _hook = hook;
-            _ropeTarget = ropeLength;
-            _rope = 0.05f;
+            _ropeTarget = Mathf.Max(InitialRopeLength, ropeLength);
+            _rope = InitialRopeLength;
+            _lowerTime = 0f;
+            _lowerDuration = Mathf.Clamp(Mathf.Sqrt(_ropeTarget) * 1.15f, 1.6f, 2.1f);
+            _lowering = true;
             MaxHp = Hp = hp * weight;
             _candyBase = Mathf.Max(0, Mathf.RoundToInt(candy * weight));
             Guest = guest;
             Broken = false;
             _stage = 0;
-            _tilt = new Vector2(0.3f, 0.1f);
-            _tiltVel = Vector2.zero;
+            // A tiny initial swing and twist read as a weight hanging on a rope.
+            _tilt = new Vector2(UnityEngine.Random.Range(0.12f, 0.18f), 0.07f);
+            _tiltVel = new Vector2(0.20f, 0.12f);
             _faceYaw = faceYaw;
-            _yaw = faceYaw + UnityEngine.Random.Range(-40f, 40f);
-            _yawVel = 40f;
+            _yaw = faceYaw + UnityEngine.Random.Range(-18f, 18f);
+            _yawVel = UnityEngine.Random.Range(-14f, 14f);
+            _squash = 0f;
             ResetVisual();
-            gameObject.SetActive(true);
-            SetColliders(true);
             if (rope) rope.enabled = true;
+            ApplyPose();
+            gameObject.SetActive(true);
+            SetColliders(false);
             var g = Game.I;
-            if (g && g.sfx) Sfx.Play(g.sfx.creak, hook.position, 0.5f);
+            if (g && g.sfx) Sfx.Play(g.sfx.squeak, hook.position, 0.5f);
         }
 
         void SetColliders(bool on)
@@ -112,6 +121,7 @@ namespace HBA
         public void LiftAway()
         {
             if (!gameObject.activeSelf) return;
+            _lowering = false;
             if (_routine != null) StopCoroutine(_routine);
             _routine = StartCoroutine(LiftRoutine());
         }
@@ -135,25 +145,56 @@ namespace HBA
         {
             if (_hook == null) return;
             float dt = Time.deltaTime;
-            _rope = Mathf.Lerp(_rope, _ropeTarget, 1f - Mathf.Exp(-7f * dt));
+            bool landed = false;
+            float ropeSpeed = 0f;
+            if (_lowering && !Broken)
+            {
+                _lowerTime = Mathf.Min(_lowerDuration, _lowerTime + dt);
+                float t = _lowerTime / _lowerDuration;
+                // Quintic payout: smooth acceleration, peak velocity, smooth braking.
+                // Position, velocity and acceleration match the resting pose at both ends.
+                float payout = t * t * t * (t * (6f * t - 15f) + 10f);
+                _rope = Mathf.Lerp(InitialRopeLength, _ropeTarget, payout);
+                ropeSpeed = (_ropeTarget - InitialRopeLength) * 30f * t * t * (1f - t) * (1f - t) / _lowerDuration;
+                if (_lowerTime >= _lowerDuration)
+                {
+                    _rope = _ropeTarget;
+                    _lowering = false;
+                    landed = true;
+                }
+            }
             if (!Broken)
             {
+                // Integrate the pendulum in small steps, including the angular damping
+                // from paying out a longer rope. This avoids artificial jerks at low FPS.
                 float L = Mathf.Max(0.4f, _rope + 0.3f);
-                _tiltVel += (-(9.81f / L) * _tilt - swingDamping * _tiltVel) * dt;
-                _tilt += _tiltVel * dt;
-                _tilt = Vector2.ClampMagnitude(_tilt, 1.1f);
-                _yawVel += Mathf.DeltaAngle(_yaw, _faceYaw) * 1.2f * dt;
-                _yawVel -= _yawVel * 1.6f * dt;
-                _yaw += _yawVel * dt;
+                int steps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.016f), 1, 24);
+                float step = dt / steps;
+                float damping = swingDamping + 2f * ropeSpeed / L;
+                for (int i = 0; i < steps; i++)
+                {
+                    _tiltVel += (-(9.81f / L) * _tilt - damping * _tiltVel) * step;
+                    _tilt += _tiltVel * step;
+                    _tilt = Vector2.ClampMagnitude(_tilt, 1.1f);
+                    _yawVel += Mathf.DeltaAngle(_yaw, _faceYaw) * 1.2f * step;
+                    _yawVel -= _yawVel * 1.6f * step;
+                    _yaw += _yawVel * step;
+                }
             }
+            _squash = Mathf.Lerp(_squash, 0, 1f - Mathf.Exp(-14f * dt));
+            if (!Broken)
+                visual.localScale = Vector3.Scale(_visualScale, new Vector3(1 + _squash, 1 - _squash * 1.2f, 1 + _squash));
+            ApplyPose();
+            if (landed) SetColliders(true);
+        }
+
+        void ApplyPose()
+        {
             Vector3 dir = new(_tilt.x, 0, _tilt.y);
             float ang = dir.magnitude;
             Vector3 hang = ang > 1e-4f ? Vector3.down * Mathf.Cos(ang) + dir / ang * Mathf.Sin(ang) : Vector3.down;
             Quaternion tiltRot = Quaternion.FromToRotation(Vector3.down, hang);
             transform.SetPositionAndRotation(_hook.position + hang * _rope, tiltRot * Quaternion.Euler(0, _yaw, 0));
-            _squash = Mathf.Lerp(_squash, 0, 1f - Mathf.Exp(-14f * dt));
-            if (!Broken)
-                visual.localScale = Vector3.Scale(_visualScale, new Vector3(1 + _squash, 1 - _squash * 1.2f, 1 + _squash));
             if (rope && rope.enabled)
             {
                 rope.SetPosition(0, _hook.position);
@@ -163,7 +204,7 @@ namespace HBA
 
         public void OnBatHit(BatHit hit)
         {
-            if (Broken) return;
+            if (Broken || _lowering) return;
             var g = Game.I;
             var b = g ? g.balance : null;
             Hp -= hit.damage;

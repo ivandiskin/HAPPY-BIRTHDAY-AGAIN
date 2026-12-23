@@ -32,7 +32,7 @@ MonoBehaviour:
   echoLife: 1.7
   stepEchoDistance: 1.2
   stalkerDistance: 2.6
-  stalkerSpeed: 2.2
+  stalkerSpeed: 1.1
   hitStop: 0.04
   breakHitStop: 0.1
   hitShake: 0.16

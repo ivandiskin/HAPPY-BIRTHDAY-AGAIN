@@ -45,8 +45,9 @@ namespace HBA
             if (_player == null) return;
             var g = Game.I;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f) return;
             float dist = g ? g.balance.stalkerDistance : 2.6f;
-            float speed = g ? g.balance.stalkerSpeed : 2.2f;
+            float speed = g ? g.balance.stalkerSpeed : 1.1f;
 
             // цель: позади игрока на своей стороне, но не ближе dist; в дом не заходит
             Vector3 p = _player.transform.position;

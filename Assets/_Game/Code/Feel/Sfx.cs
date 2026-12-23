@@ -8,12 +8,20 @@ namespace HBA
     {
         static Sfx _i;
         readonly List<AudioSource> _pool = new();
+        AudioSource _nightBed;
         readonly Dictionary<AudioClip[], int> _last = new();
         int _next;
 
         void Awake()
         {
             _i = this;
+            // A separate 2D bed preserves the authored room-tone loop and never steals a transient voice.
+            _nightBed = gameObject.AddComponent<AudioSource>();
+            _nightBed.playOnAwake = false;
+            _nightBed.loop = true;
+            _nightBed.spatialBlend = 0f;
+            _nightBed.volume = 0f;
+            _nightBed.priority = 180;
             for (int i = 0; i < 20; i++)
             {
                 var go = new GameObject("sfx" + i);
@@ -26,6 +34,30 @@ namespace HBA
                 a.rolloffMode = AudioRolloffMode.Linear;
                 _pool.Add(a);
             }
+        }
+
+        void Update()
+        {
+            var g = Game.I;
+            var clip = g && g.sfx ? g.sfx.nightTone : null;
+            bool night = g && g.Phase == Phase.Night && clip != null;
+            if (night && _nightBed.clip != clip)
+            {
+                _nightBed.Stop();
+                _nightBed.clip = clip;
+                _nightBed.volume = 0f;
+            }
+            if (night && !_nightBed.isPlaying) _nightBed.Play();
+
+            // 30s seamless authentic room recording; quiet under localized creaks & gameplay.
+            float target = night ? 0.30f : 0f;
+            _nightBed.volume = Mathf.MoveTowards(_nightBed.volume, target, Time.unscaledDeltaTime * 0.22f);
+            if (!night && _nightBed.isPlaying && _nightBed.volume <= 0.0001f) _nightBed.Stop();
+        }
+
+        void OnDestroy()
+        {
+            if (_i == this) _i = null;
         }
 
         public static void Play(AudioClip[] variants, Vector3 pos, float volume = 1f, float pitch = 1f, float jitter = 0.08f)

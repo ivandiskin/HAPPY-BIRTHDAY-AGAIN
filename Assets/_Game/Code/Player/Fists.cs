@@ -26,7 +26,9 @@ namespace HBA
 
         public bool Visible { get; private set; } = true;
         public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f, outTime + backTime + 0.03f);
-        public bool Ready => Visible && !AdminMenu.BlocksInput && _t[0] >= 1f && _t[1] >= 1f && Time.time - _last >= EffectiveCooldown;
+        public bool Ready => Visible && CanPunch && !AdminMenu.BlocksInput && _t[0] >= 1f && _t[1] >= 1f && Time.time - _last >= EffectiveCooldown;
+
+        static bool CanPunch => Game.I && (Game.I.Phase == Phase.Day || Game.I.Phase == Phase.Morning);
 
         readonly float[] _t = { 1f, 1f };      // 0..1 — фаза удара каждой руки (1 — в покое)
         readonly bool[] _struck = { true, true };
@@ -70,6 +72,12 @@ namespace HBA
             var g = Game.I;
             bool moving = g && g.player && g.player.Moving;
             _bob += dt * (moving ? 9f : 1.6f);
+            if (!CanPunch)
+            {
+                _activePunchSide = -1;
+                _t[0] = _t[1] = 1f;
+                _struck[0] = _struck[1] = true;
+            }
             float total = outTime + backTime;
             for (int i = 0; i < 2; i++)
             {
