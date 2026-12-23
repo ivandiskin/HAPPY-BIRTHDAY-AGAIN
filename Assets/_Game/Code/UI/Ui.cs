@@ -83,6 +83,97 @@ namespace HBA
             return t;
         }
 
+        // ---------------- пиксельный текст ----------------
+        // Шрифт растеризуется в маленьком размере, а потом увеличивается в PixelScale раз с точечной фильтрацией:
+        // буквы получаются крупными «квадратными», как в старых приставочных играх.
+
+        public const int PixelScale = 3;
+        static Font _pixelFont;
+
+        public static Font PixelFont
+        {
+            get
+            {
+                if (_pixelFont) return _pixelFont;
+                try { _pixelFont = Font.CreateDynamicFontFromOSFont(new[] { "Lucida Console", "Consolas", "Courier New", "Arial" }, 12); }
+                catch { _pixelFont = null; }
+                if (!_pixelFont) _pixelFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                Font.textureRebuilt += OnFontRebuilt;
+                Point(_pixelFont);
+                return _pixelFont;
+            }
+        }
+
+        static void OnFontRebuilt(Font f) { if (f == _pixelFont) Point(f); }
+        static void Point(Font f)
+        {
+            if (f && f.material && f.material.mainTexture) f.material.mainTexture.filterMode = FilterMode.Point;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetFonts()
+        {
+            Font.textureRebuilt -= OnFontRebuilt;
+            _pixelFont = null;
+            _font = null;
+        }
+
+        /// <summary>Пиксельная надпись во весь parent (не растягивай её Stretch-ем: она уже растянута с учётом увеличения).
+        /// size — видимый размер в пикселях референсного экрана.</summary>
+        public static Text Pixel(Transform parent, string text, int size, TextAnchor align, Color c, string name = "PixelText")
+        {
+            var t = Label(parent, text, Mathf.Max(4, Mathf.RoundToInt(size / (float)PixelScale)), align, c, name);
+            t.font = PixelFont;
+            t.lineSpacing = 1.15f;
+            var rt = t.rectTransform;
+            float a = 0.5f - 0.5f / PixelScale, b = 0.5f + 0.5f / PixelScale;
+            rt.anchorMin = new Vector2(a, a);
+            rt.anchorMax = new Vector2(b, b);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            rt.localScale = Vector3.one * PixelScale;
+            // жёсткая тень на 1 «пиксель» шрифта
+            var s = t.gameObject.AddComponent<Shadow>();
+            s.effectColor = new Color(0.06f, 0.02f, 0.08f, 0.85f);
+            s.effectDistance = new Vector2(1, -1);
+            return t;
+        }
+
+        // ---------------- круглые слоты ----------------
+        static Sprite _slot, _slotRim, _soft;
+
+        /// <summary>Тёмный круг с мягким краем: ячейка «хотбара».</summary>
+        public static Sprite Slot => _slot ? _slot : _slot = Circle("Slot", 64, new Color(0.07f, 0.04f, 0.10f, 0.78f), new Color(0.07f, 0.04f, 0.10f, 0.78f), 0f);
+        /// <summary>Только светлый ободок (рисуется поверх слота, им подсвечивается выбранное).</summary>
+        public static Sprite SlotRim => _slotRim ? _slotRim : _slotRim = Circle("SlotRim", 64, new Color(1, 1, 1, 0), Color.white, 3f);
+        /// <summary>Размытое пятно для подложек под текст.</summary>
+        public static Sprite Soft => _soft ? _soft : _soft = Circle("Soft", 64, Color.white, Color.white, -1f);
+
+        static Sprite Circle(string name, int n, Color fill, Color rim, float rimWidth)
+        {
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
+            var px = new Color[n * n];
+            float r = n * 0.5f - 1f;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n * 0.5f, n * 0.5f));
+                    Color c;
+                    if (rimWidth < 0) { float k = Mathf.Clamp01(1f - d / r); c = new Color(1, 1, 1, k * k); }
+                    else
+                    {
+                        float inside = Mathf.Clamp01(r - d);
+                        float ring = rimWidth > 0 ? Mathf.Clamp01(1f - Mathf.Abs(d - (r - rimWidth * 0.5f)) / (rimWidth * 0.5f)) : 0f;
+                        c = Color.Lerp(fill, rim, ring);
+                        c.a = Mathf.Max(fill.a * inside, rim.a * ring * inside);
+                    }
+                    px[y * n + x] = c;
+                }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        }
+
         public static Shadow Shadowed(Graphic g, float d = 2f)
         {
             var s = g.gameObject.AddComponent<Shadow>();

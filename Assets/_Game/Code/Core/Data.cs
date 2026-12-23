@@ -13,6 +13,17 @@ namespace HBA
         YardRight,  // Масштаб: правая стена отъезжает, второе дерево со второй ламой
         Arch,       // Масштаб: радужная арка и поляна с большой пиньятой
         SleepMask,  // Способ игры: маска сна
+        LastWish,   // Появляется само, когда уже всё понятно. Запускает финал.
+    }
+
+    /// <summary>Однократные события: показываются один раз за прохождение.</summary>
+    public enum Seen
+    {
+        Silence = 0,     // мир замер, мама обернулась
+        SmallDay = 1,    // день, когда игрок снова маленький
+        MirrorTurn = 2,  // фигура в зеркале не повторяет движение
+        EyeCaught = 3,   // поймал взглядом глаз в потолке
+        Ending = 4,      // видел финал хотя бы раз
     }
 
     [Serializable]
@@ -25,6 +36,14 @@ namespace HBA
         public int wishNights;
         public int broken;
         public bool balloonGiven;
+        /// <summary>Найденные воспоминания (битовая маска MemoryKind).</summary>
+        public int fragments;
+        /// <summary>Однократные события (битовая маска Seen).</summary>
+        public int seen;
+        /// <summary>Куплено последнее желание: следующей ночью начнётся финал.</summary>
+        public bool finaleQueued;
+        /// <summary>Сколько раз всё начиналось заново после финала («снова»).</summary>
+        public int loops;
     }
 
     /// <summary>Сохранение между запусками (PlayerPrefs).</summary>
@@ -41,6 +60,9 @@ namespace HBA
         /// <summary>Стадия превращения рук: 0 — обычные, 1 — два обрывка, 2 — ряд бахромы, 3 — бахрома по предплечьям.
         /// Считаем ночи с покупками, чтобы несколько покупок за вечер не пропускали стадии.</summary>
         public static int FringeStage => D.wishNights >= 5 ? 3 : D.wishNights >= 3 ? 2 : D.wishNights >= 1 ? 1 : 0;
+
+        public static bool HasSeen(HBA.Seen s) => (D.seen & (1 << (int)s)) != 0;
+        public static void MarkSeen(HBA.Seen s) { D.seen |= 1 << (int)s; }
 
         public static void AddCandy(int n)
         {

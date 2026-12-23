@@ -37,11 +37,19 @@ namespace HBA
         public Atmosphere atmosphere;
         public EchoMask echo;
         public Bedtime bedtime;
+        [Header("Распад")]
+        public Unraveling unraveling;
+        public Finale finale;
 
         public Hud Hud { get; private set; }
         public WishScreen Wishes { get; private set; }
         public Phase Phase { get; private set; } = Phase.Title;
-        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen);
+        /// <summary>Режиссёрская сцена: игрок не управляет ни ходьбой, ни ударами.</summary>
+        public bool Cinematic { get; set; }
+        /// <summary>Спрятать интерфейс, не отнимая управления (финал).</summary>
+        public bool HudHidden { get; set; }
+        public void SetPhase(Phase p) => Phase = p;
+        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen) || MemoryView.IsOpen || Cinematic;
         public bool TimerRunning => cake && cake.Burning;
 
         // ---------- числа из желаний ----------
@@ -68,6 +76,8 @@ namespace HBA
             Progress.Load();
             Hud = Hud.Create(this);
             Wishes = WishScreen.Create(this);
+            MemoryView.Create(transform);
+            if (!Soundscape.I) new GameObject("Soundscape").AddComponent<Soundscape>().transform.SetParent(transform, false);
         }
 
         void OnDestroy()
@@ -94,6 +104,14 @@ namespace HBA
                 yield return Day();
                 yield return Night();
                 yield return BedtimeAndWishes();
+                if (Progress.D.finaleQueued && finale)
+                {
+                    // последнее желание исполнено: утра в обычном смысле больше не будет
+                    yield return finale.Run();
+                    Progress.Save();
+                    PrepareMorning();
+                    continue;
+                }
                 Progress.D.day++;
                 Progress.Save();
                 PrepareMorning();
@@ -120,6 +138,8 @@ namespace HBA
             player.SpeedMul = 1f;
             player.Frozen = true;
             player.SetPose(spawn.position, spawn.eulerAngles.y, 4f);
+            Cinematic = false;
+            if (unraveling) unraveling.Morning(Dread.Stage);
         }
 
         IEnumerator Morning()
@@ -128,15 +148,16 @@ namespace HBA
             spots.HangAll();
             if (Progress.D.day > 1)
             {
-                Hud.BigText(Lines.GoodMorning);
+                Hud.BigText(Dread.GoodMorning(Dread.Stage));
                 yield return new WaitForSeconds(1.4f);
                 Hud.BigText("");
             }
             yield return Hud.FadeTo(0f, 1.1f);
             player.Frozen = false;
             PlayerMotor.LockCursor(true);
-            mom.Waving = true;
-            mom.Say(Progress.D.day == 1 ? Lines.Tutorial : Lines.Morning, 4f);
+            mom.Waving = mom.WavesToday;
+            mom.Say(Dread.MomMorning(Dread.Stage, Progress.D.day == 1 && Progress.D.loops == 0), 4f);
+            if (unraveling) unraveling.BeginDay();
         }
 
         IEnumerator Day()
@@ -163,6 +184,7 @@ namespace HBA
         {
             Phase = Phase.Night;
             echo.SetOn(false);
+            if (unraveling) unraveling.Night(Dread.Stage);
             spots.EndDay();
             candy.CollectAll();
             mom.Waving = false;
@@ -188,7 +210,7 @@ namespace HBA
             bedtime.Begin(Progress.FringeStage);
             yield return Hud.FadeTo(0f, 0.7f);
             yield return new WaitForSeconds(0.5f);
-            mom.Say(Lines.Wish, 2.6f);
+            mom.Say(Dread.MomWish(Dread.Stage), 2.6f);
             yield return new WaitForSeconds(1.6f);
             yield return bedtime.Blow();
             yield return new WaitForSeconds(0.9f);

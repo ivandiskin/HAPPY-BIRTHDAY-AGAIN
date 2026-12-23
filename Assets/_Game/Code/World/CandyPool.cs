@@ -8,6 +8,8 @@ namespace HBA
     {
         public Candy[] prefabs;
         public int prewarm = 60;
+        [Tooltip("То, что выпадает из пиньяты вместо конфет на поздних стадиях (зуб, пластырь, моль). Неактивные объекты сцены.")]
+        public GameObject[] remnants;
         public const float GoldChance = .20f;
 
         readonly Stack<Candy> _free = new();
@@ -65,7 +67,11 @@ namespace HBA
         void Spawn(Vector3 pos, float speed, Vector3 bias, int value, bool gold)
         {
             Vector3 v = (Random.insideUnitSphere + Vector3.up * 1.1f + bias).normalized * speed * Random.Range(0.6f, 1.15f);
-            Get().Launch(this, pos + Random.insideUnitSphere * 0.1f, v, value, gold);
+            var c = Get();
+            c.Launch(this, pos + Random.insideUnitSphere * 0.1f, v, value, gold);
+            // стоимость та же: считается как конфета, выглядит как то, что осталось после
+            if (!gold && remnants != null && remnants.Length > 0 && Random.value < Dread.RemnantShare(Dread.Stage))
+                c.ShowRemnant(remnants[Random.Range(0, remnants.Length)]);
         }
 
         public void NoteCollected()

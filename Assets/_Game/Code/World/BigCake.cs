@@ -91,6 +91,14 @@ namespace HBA
             UpdateGlow();
         }
 
+        /// <summary>Финал: свечи стоят, но их никто не зажигал.</summary>
+        public void Unlit()
+        {
+            Burning = false;
+            foreach (var c in candles) if (c.flame) c.flame.gameObject.SetActive(false);
+            if (glow) glow.enabled = false;
+        }
+
         void SetLeft(int i, float left)
         {
             var c = candles[i];

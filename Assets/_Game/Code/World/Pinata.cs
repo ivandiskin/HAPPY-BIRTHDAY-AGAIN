@@ -209,6 +209,7 @@ namespace HBA
             var b = g ? g.balance : null;
             Hp -= hit.damage;
             g?.OnPinataHit(this);
+            if (g && g.unraveling) g.unraveling.OnHit(this);
 
             Vector3 push = Vector3.ProjectOnPlane(hit.direction, Vector3.up);
             if (push.sqrMagnitude < 0.01f) push = Vector3.ProjectOnPlane(Center - hit.point, Vector3.up);
@@ -308,6 +309,77 @@ namespace HBA
         void OnDisable()
         {
             if (_pieceRest != null && Broken) ResetVisual();
+        }
+
+        // ---------------- распад ----------------
+        int _corruption;
+        float _nextTwitch;
+        MaterialPropertyBlock _mpb;
+
+        /// <summary>Бумага темнеет и грязнеет, яркие цвета тускнеют. Со стадии 5 пиньята сама вздрагивает,
+        /// когда её не трогают, будто дышит.</summary>
+        public void SetCorruption(int stage, Material stain)
+        {
+            _corruption = stage;
+            _mpb ??= new MaterialPropertyBlock();
+            float dull = Mathf.Clamp01((stage - 1) / 5f);
+            Color tint = Color.Lerp(Color.white, new Color(0.62f, 0.5f, 0.58f), dull);
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is LineRenderer) continue;
+                var m = r.sharedMaterial;
+                if (!m || !m.HasProperty("_BaseColor")) continue;
+                r.GetPropertyBlock(_mpb);
+                Color c = m.GetColor("_BaseColor");
+                // насыщенность уходит, остаётся грязно-розовое
+                float grey = c.grayscale;
+                Color washed = Color.Lerp(c, new Color(grey, grey, grey, c.a), dull * 0.6f) * tint;
+                washed.a = c.a;
+                _mpb.SetColor("_BaseColor", washed);
+                r.SetPropertyBlock(_mpb);
+            }
+            _nextTwitch = Time.time + UnityEngine.Random.Range(3f, 7f);
+        }
+
+        /// <summary>Толкнуть без урона (удар в финале).</summary>
+        public void Kick(Vector3 dir, float strength)
+        {
+            dir = Vector3.ProjectOnPlane(dir, Vector3.up).normalized;
+            _tiltVel += new Vector2(dir.x, dir.z) * strength;
+            _yawVel += UnityEngine.Random.Range(-60f, 60f) * strength;
+            _squash = 0.15f;
+        }
+
+        /// <summary>Сразу закончить спуск (финал: лама уже висит, когда мы приходим).</summary>
+        public void SettleNow()
+        {
+            if (_lowering) _lowerTime = _lowerDuration;
+        }
+
+        /// <summary>Повернуть «лицом» к игроку разом (сцена тишины).</summary>
+        public void FacePlayerNow()
+        {
+            var g = Game.I;
+            if (!g || !g.player) return;
+            Vector3 d = Vector3.ProjectOnPlane(g.player.transform.position - transform.position, Vector3.up);
+            if (d.sqrMagnitude < 1e-4f) return;
+            // модель смотрит вдоль -Z от точки верёвки: та же формула, что и в PinataSpots (180 + yaw крючка)
+            _faceYaw = _yaw = Quaternion.LookRotation(-d).eulerAngles.y;
+            _yawVel = 0;
+            _tilt = _tiltVel = Vector2.zero;
+            ApplyPose();
+        }
+
+        void LateUpdate()
+        {
+            if (_corruption < 5 || Broken || _lowering || !gameObject.activeSelf) return;
+            if (Time.time < _nextTwitch) return;
+            _nextTwitch = Time.time + UnityEngine.Random.Range(2.5f, 6f) * (_corruption >= 6 ? 0.6f : 1f);
+            // судорожный вдох: сжатие и маленький рывок на верёвке без всякого удара
+            _squash = -0.06f;
+            _tiltVel += UnityEngine.Random.insideUnitCircle * 0.25f;
+            _yawVel += UnityEngine.Random.Range(-30f, 30f);
+            if (UnityEngine.Random.value < 0.5f) Soundscape.I?.Breath(Center, 0.25f);
         }
     }
 }

@@ -23,6 +23,8 @@ namespace HBA
         public Color ambSkyDay = new(0.86f, 0.9f, 1f), ambEqDay = new(0.78f, 0.82f, 0.8f), ambGroundDay = new(0.5f, 0.62f, 0.42f);
         public Color ambSkyNight = new(0.09f, 0.12f, 0.28f), ambEqNight = new(0.05f, 0.07f, 0.17f), ambGroundNight = new(0.02f, 0.03f, 0.06f);
         public Color bgDay = new(0.55f, 0.75f, 0.95f), bgNight = new(0.01f, 0.012f, 0.03f);
+        public Color dayFogColor = new(0.88f, 0.86f, 0.96f);
+        public float dayFogDensity = 0.012f;
 
         public float T { get; private set; }
 
@@ -46,10 +48,11 @@ namespace HBA
             RenderSettings.ambientSkyColor = Color.Lerp(ambSkyDay, ambSkyNight, e);
             RenderSettings.ambientEquatorColor = Color.Lerp(ambEqDay, ambEqNight, e);
             RenderSettings.ambientGroundColor = Color.Lerp(ambGroundDay, ambGroundNight, e);
-            RenderSettings.fog = e > 0.3f;
+            // днём — сиреневая дымка (густеет с распадом, её задаёт Unraveling), ночью — тёмный туман
+            RenderSettings.fog = dayFogDensity > 0.0005f || e > 0.3f;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = bgNight;
-            RenderSettings.fogDensity = Mathf.Lerp(0f, 0.05f, e);
+            RenderSettings.fogColor = Color.Lerp(dayFogColor, bgNight, Mathf.InverseLerp(0.1f, 0.7f, e));
+            RenderSettings.fogDensity = Mathf.Lerp(dayFogDensity, 0.05f, e);
             if (cam) cam.backgroundColor = Color.Lerp(bgDay, bgNight, e);
             if (nightVolume) nightVolume.weight = Mathf.InverseLerp(0.2f, 1f, e);
         }

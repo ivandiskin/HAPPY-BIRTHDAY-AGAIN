@@ -42,6 +42,44 @@ namespace HBA
             if (doorBlocker) doorBlocker.enabled = true;
         }
 
+        /// <summary>Днём дверь чуть приоткрыта: внутри темно, пройти нельзя (блокер остаётся). Иногда она медленно закрывается сама.</summary>
+        public void SetAjar(float degrees)
+        {
+            Init();
+            if (door) door.localRotation = _doorClosed * Quaternion.Euler(0, degrees, 0);
+            _ajar = degrees;
+        }
+
+        float _ajar, _ajarCheck;
+
+        void Update()
+        {
+            var g = Game.I;
+            if (_ajar <= 0 || !door || !g || g.Phase != Phase.Day || !g.player) return;
+            // если подойти к щели — дверь тихо прикрывается изнутри
+            _ajarCheck -= Time.deltaTime;
+            if (_ajarCheck > 0) return;
+            _ajarCheck = 0.2f;
+            if (Vector3.Distance(g.player.transform.position, door.position) < 2.2f)
+            {
+                _ajar = 0;
+                StartCoroutine(SwingTo(_doorClosed, 1.6f));
+                if (g.sfx) Sfx.Play(g.sfx.creak, door.position, 0.35f, 0.6f);
+            }
+        }
+
+        IEnumerator SwingTo(Quaternion target, float seconds)
+        {
+            Quaternion from = door.localRotation;
+            for (float t = 0; t < seconds; t += Time.deltaTime)
+            {
+                door.localRotation = Quaternion.Slerp(from, target, Ease.InOutCubic(t / seconds));
+                yield return null;
+            }
+            door.localRotation = target;
+            if (Game.I && Game.I.sfx) Sfx.Play(Game.I.sfx.thud, door.position, 0.3f, 0.8f);
+        }
+
         public void SetNight(bool on)
         {
             if (nightLights != null) foreach (var l in nightLights) if (l) l.enabled = on;

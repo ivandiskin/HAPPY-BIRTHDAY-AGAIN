@@ -282,6 +282,26 @@ namespace HBA
                 _g.AdminSleepNow();
                 Close();
             }
+            Section("Распад");
+            int stage = Dread.Stage;
+            int forced = IntRow(Dread.Override >= 0 ? "Стадия (вручную)" : "Стадия (по дням)", stage, 0, Dread.Max);
+            if (forced != stage) Dread.Override = forced;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Стадия по прогрессу")) Dread.Override = -1;
+            if (EnabledButton("Применить к двору", _g.unraveling && (_g.Phase == Phase.Day || _g.Phase == Phase.Morning)))
+                _g.unraveling.Morning(Dread.Stage);
+            GUILayout.EndHorizontal();
+            GUILayout.Label($"Найдено вещей: {System.Convert.ToString(Progress.D.fragments, 2)}   Петель: {Progress.D.loops}");
+            if (PsxLook.Instance)
+            {
+                bool psx = GUILayout.Toggle(PsxLook.Instance.On, "Приставочная картинка (дизеринг, низкое разрешение)");
+                if (psx != PsxLook.Instance.On) PsxLook.Instance.On = psx;
+            }
+            if (EnabledButton("Последнее желание → финал сегодня ночью", !Progress.D.finaleQueued))
+            {
+                Progress.D.finaleQueued = true;
+                Progress.D.wish[(int)WishKind.LastWish] = 1;
+            }
             GUILayout.Space(4);
             if (!_restartConfirm)
             {
@@ -483,6 +503,7 @@ namespace HBA
             WishKind.YardRight => "Правый двор",
             WishKind.Arch => "Арка",
             WishKind.SleepMask => "Маска сна",
+            WishKind.LastWish => "Последнее желание",
             _ => kind.ToString()
         };
     }

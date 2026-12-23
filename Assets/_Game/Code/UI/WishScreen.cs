@@ -26,7 +26,9 @@ namespace HBA
         Game _g;
         Canvas _canvas;
         GameObject _root;
-        Text _candy,_infoBody,_buyText;
+        Text _candy,_infoBody,_buyText,_header,_morningText;
+        Image _bg;
+        bool _autoClosing;
         Image _buyFace,_buyIcon;
         Button _buy;
         readonly Dictionary<WishData,Card> _nodes=new();
@@ -71,9 +73,9 @@ namespace HBA
             foreach(WishKind k in System.Enum.GetValues(typeof(WishKind))) _icons[k]=k==WishKind.Reward?_candyIcon:Sticker(k);
 
             var bg=Ui.Box(_root.transform,Color.white,"BirthdayNight");
-            bg.sprite=Backdrop();Ui.Stretch(bg.rectTransform,0);bg.raycastTarget=true;
+            bg.sprite=Backdrop();Ui.Stretch(bg.rectTransform,0);bg.raycastTarget=true;_bg=bg;
             var frame=Ui.Rect("DesignFrame",_root.transform,new Vector2(.5f,.5f),Vector2.zero,new Vector2(1920,1080));
-            Label(frame,"Загадай желание",66,TextAnchor.MiddleLeft,Cream,-850,444,1020,100,true,new Vector2(0,.5f));
+            _header=Label(frame,"Загадай желание",66,TextAnchor.MiddleLeft,Cream,-850,444,1300,100,true,new Vector2(0,.5f));
 
             var wallet=Rounded(frame,"CandyPouch",C(0x4B3561),705,447,342,98);
             Icon(wallet.transform,_candyIcon,Color.white,-113,0,80,80,"Candy");
@@ -96,7 +98,7 @@ namespace HBA
             // Minimal footer: description in the middle and nothing competing with the price.
             Rounded(frame,"FooterShadow",C(0x1A162A),0,-389,1772,234);
             var footer=Rounded(frame,"WishDetails",C(0x352947),0,-378,1772,234);
-            _infoBody=Label(footer.transform,"",38,TextAnchor.MiddleCenter,Cream,0,48,1380,102,true);
+            _infoBody=Label(footer.transform,"",36,TextAnchor.MiddleCenter,Cream,0,46,1500,120,true);
 
             _buyFace=Rounded(footer.transform,"BuyWish",Gold,0,-57,296,88);
             _buy=MakeButton(_buyFace);
@@ -105,7 +107,7 @@ namespace HBA
             _buy.onClick.AddListener(()=>{if(_hover)TryBuy(_hover);});
 
             var morning=Rounded(footer.transform,"GoodMorning",C(0x5A4775),680,-57,335,88);
-            Label(morning.transform,"Доброе утро  →",28,TextAnchor.MiddleCenter,Cream,0,0,315,75,true);
+            _morningText=Label(morning.transform,"Доброе утро  →",30,TextAnchor.MiddleCenter,Cream,0,0,315,75,true);
             MakeButton(morning).onClick.AddListener(Close);
         }
 
@@ -154,9 +156,12 @@ namespace HBA
         }
         static Text Label(Transform p,string text,int size,TextAnchor align,Color color,float x,float y,float width,float height,bool bold=false,Vector2? pivot=null)
         {
-            var t=Ui.Label(p,text,size,align,color);Place(t.rectTransform,x,y,width,height,pivot);
-            t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;t.verticalOverflow=VerticalWrapMode.Truncate;
-            t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(14,Mathf.RoundToInt(size*.70f));t.resizeTextMaxSize=size;
+            // пиксельный шрифт (как во всём интерфейсе): надпись живёт в прямоугольнике нужного размера
+            var holder=new GameObject("Label",typeof(RectTransform));holder.transform.SetParent(p,false);
+            Place((RectTransform)holder.transform,x,y,width,height,pivot);
+            var t=Ui.Pixel(holder.transform,text,size,align,color);
+            t.verticalOverflow=VerticalWrapMode.Truncate;
+            int fs=t.fontSize;t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(5,Mathf.RoundToInt(fs*.70f));t.resizeTextMaxSize=fs;
             return t;
         }
         static void Place(RectTransform rt,float x,float y,float w,float h,Vector2? pivot=null)
@@ -168,6 +173,7 @@ namespace HBA
         public NodeState StateOf(WishData w)
         {
             int lvl=Progress.Level(w.kind);
+            if(w.kind==WishKind.LastWish)return lvl>0?NodeState.Maxed:Dread.LastWishVisible?NodeState.Affordable:NodeState.Locked;
             if(w.requires&&Progress.Level(w.requires.kind)<w.requiresLevel)return NodeState.Locked;
             if(lvl>=w.maxLevel)return NodeState.Maxed;
             return Progress.D.candy>=w.CostAt(lvl)?NodeState.Affordable:NodeState.TooExpensive;
@@ -175,17 +181,66 @@ namespace HBA
         public bool TryBuy(WishData w)
         {
             if(!w||StateOf(w)!=NodeState.Affordable)return false;
-            int cost=w.CostAt(Progress.Level(w.kind));
+            int cost=CostOf(w);
             if(!Progress.Spend(cost))return false;
             Progress.LevelUp(w.kind);
+            if(w.kind==WishKind.LastWish)
+            {
+                // всё, что было, отдано. Экран закрывается сам: больше выбирать нечего
+                Progress.D.finaleQueued=true;
+                if(_g.sfx)Sfx.Play2D(_g.sfx.blow,.9f);
+                Soundscape.I?.Sting(.6f,.8f);
+                if(!_autoClosing)StartCoroutine(AutoClose());
+            }
             if(_g.sfx)Sfx.Play2D(_g.sfx.buy,.9f);
             if(_nodes.TryGetValue(w,out var card))card.pulse=1f;
             _g.OnWishBought(w);Refresh();return true;
         }
+        /// <summary>Последнее желание стоит ровно столько, сколько у тебя есть.</summary>
+        public int CostOf(WishData w)=>w.kind==WishKind.LastWish?Progress.D.candy:w.CostAt(Progress.Level(w.kind));
+
+        System.Collections.IEnumerator AutoClose()
+        {
+            _autoClosing=true;
+            yield return new WaitForSecondsRealtime(1.6f);
+            _autoClosing=false;
+            Close();
+        }
+
+        /// <summary>4 желания в первом ряду, остальные по центру во втором. Последнее желание встаёт в конец второго ряда, когда появится.</summary>
+        void Layout()
+        {
+            var shown=new List<WishData>();
+            foreach(var kv in _nodes)
+            {
+                bool on=kv.Key.kind!=WishKind.LastWish||Dread.LastWishVisible||Progress.Level(WishKind.LastWish)>0;
+                kv.Value.root.gameObject.SetActive(on);
+                if(on)shown.Add(kv.Key);
+            }
+            int second=shown.Count-4;
+            int stage=Dread.Stage;
+            for(int i=0;i<shown.Count;i++)
+            {
+                int row=i<4?0:1,col=i<4?i:i-4;
+                float x=(col-(row==0?1.5f:(second-1)*.5f))*420f;
+                var rt=_nodes[shown[i]].root;
+                rt.anchoredPosition=new Vector2(x,row==0?220f:-60f);
+                // поздние стадии: наклейки отклеиваются и съезжают
+                float tilt=stage>=4&&shown[i].kind!=WishKind.LastWish?(((int)shown[i].kind*37)%11-5)*.8f*(stage-3):0;
+                rt.localEulerAngles=new Vector3(0,0,tilt);
+            }
+        }
+
         public void Open()
         {
             IsOpen=true;_hover=null;
-            foreach(var kv in _nodes)if(StateOf(kv.Key)==NodeState.Affordable){_hover=kv.Key;break;}
+            int stage=Dread.Stage;
+            _header.text=Dread.WishHeader(stage);
+            _morningText.text=stage>=5?"Утро  →":"Доброе утро  →";
+            _bg.color=Color.Lerp(Color.white,new Color(.55f,.38f,.5f),Dread.T);
+            Layout();
+            if(Dread.LastWishVisible)foreach(var kv in _nodes)if(kv.Key.kind==WishKind.LastWish&&StateOf(kv.Key)==NodeState.Affordable)_hover=kv.Key;
+            if(!_hover)foreach(var kv in _nodes)if(StateOf(kv.Key)==NodeState.Affordable){_hover=kv.Key;break;}
             if(!_hover)foreach(var kv in _nodes)if(StateOf(kv.Key)!=NodeState.Locked){_hover=kv.Key;break;}
             if(!_hover)foreach(var kv in _nodes){_hover=kv.Key;break;}
             _root.SetActive(true);PlayerMotor.LockCursor(false);Refresh();
@@ -221,7 +276,9 @@ namespace HBA
                 var w=kv.Key;var n=kv.Value;int lvl=Progress.Level(w.kind);var state=StateOf(w);
                 n.rim.color=w==_hover?Gold:C(0x725779);
                 n.paper.color=state==NodeState.Locked?C(0xE8DDF0):Cream;
-                n.icon.color=state==NodeState.Locked?new Color(.83f,.83f,.88f,1):Color.white;
+                Color clean=state==NodeState.Locked?new Color(.83f,.83f,.88f,1):Color.white;
+                n.icon.color=Color.Lerp(clean,new Color(.62f,.55f,.6f,1),w.kind==WishKind.LastWish?0:Dread.T*.6f);
+                if(w.kind==WishKind.LastWish)n.paper.color=C(0x2A2230);
                 n.fill.fillAmount=w.maxLevel>0?Mathf.Clamp01((float)lvl/w.maxLevel):0;
                 n.fill.color=state==NodeState.Maxed?C(0x78BD8A):C(0x9C78C2);
                 n.badge.gameObject.SetActive(state==NodeState.Locked||state==NodeState.Maxed);
@@ -234,13 +291,14 @@ namespace HBA
                 _buyIcon.sprite=_lockIcon;_buyIcon.color=Cream;_buyText.text="";return;
             }
             int level=Progress.Level(h.kind);var current=StateOf(h);
-            _infoBody.text=string.IsNullOrWhiteSpace(h.description)?h.title:h.description;
+            int st=Dread.Stage;
+            _infoBody.text=$"<color=#ffd9ec>{Dread.WishTitle(h,st)}</color>\n{Dread.WishText(h,st)}";
             bool affordable=current==NodeState.Affordable;
             _buy.interactable=affordable;_buyFace.color=affordable?Gold:current==NodeState.TooExpensive?C(0xA96985):C(0x806C99);
             _buyText.color=affordable?Ink:Cream;
             _buyIcon.sprite=current==NodeState.Locked?_lockIcon:current==NodeState.Maxed?_checkIcon:_candyIcon;
             _buyIcon.color=current==NodeState.Locked||current==NodeState.Maxed?Cream:Color.white;
-            _buyText.text=current==NodeState.Maxed?"":h.CostAt(level).ToString();
+            _buyText.text=current==NodeState.Maxed?"":CostOf(h).ToString();
             Place(_buyIcon.rectTransform,current==NodeState.Maxed?0:-73,0,64,64);
         }
 
@@ -368,6 +426,13 @@ namespace HBA
                         if(y>-.17f){P(0x795570,Ring(x,y,0,-.17f,.66f,.21f));P(0xF48B9D,Ring(x,y,0,-.17f,.78f,.07f));P(0xFFD778,Ring(x,y,0,-.17f,.64f,.07f));P(0x91D7CB,Ring(x,y,0,-.17f,.50f,.07f));}
                         Stroke(0xEFA9BD,-.66f,-.63f,-.66f,-.14f,.18f);Stroke(0xEFA9BD,.66f,-.63f,.66f,-.14f,.18f);
                         P(0xFFEFBC,B(-.66f,-.65f,.24f,.08f));P(0xFFEFBC,B(.66f,-.65f,.24f,.08f));break;
+                    case WishKind.LastWish:
+                        // задутая свеча: тонкий фитиль и дым, больше ничего
+                        Stroke(0xE8E0E6,0,-.62f,0,.18f,.13f);
+                        Stroke(0x2A2230,0,.18f,0,.30f,.025f);
+                        for(int j=0;j<14;j++){float t0=j/14f,t1=(j+1)/14f;
+                            P(0x9C93A6,S(Mathf.Sin(t0*7)*.16f*t0,.32f+t0*.55f,Mathf.Sin(t1*7)*.16f*t1,.32f+t1*.55f,.03f+.02f*t0));}
+                        break;
                     default:P(0xFFACB9,E(0,0,.65f,.65f));break;
                 }
                 if(c.a>0)

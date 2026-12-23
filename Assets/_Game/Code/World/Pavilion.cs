@@ -23,6 +23,15 @@ namespace HBA
             Set(archOnly, arch);
         }
 
+        /// <summary>Финал: двор снова маленький, каким его склеили с самого начала.</summary>
+        public void ApplyFinale()
+        {
+            Set(smallYardOnly, true);
+            Set(wideYardOnly, false);
+            Set(noArchOnly, true);
+            Set(archOnly, false);
+        }
+
         static void Set(GameObject[] arr, bool on)
         {
             if (arr == null) return;

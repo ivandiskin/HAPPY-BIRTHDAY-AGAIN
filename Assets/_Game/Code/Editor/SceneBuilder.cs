@@ -13,7 +13,7 @@ namespace HBA.EditorTools
     /// Начало координат у ног игрока, вперёд по взгляду — +Z, вправо — +X.
     /// Дверь дома за спиной в 1,5 м, круглый торт слева (−2,4; 3), мама (−1; 4), лама (0,5; 3), ствол дерева (2; 3).
     /// Меню: HBA → Собрать всё. Сцена пересоздаётся, ручные правки в ней пропадут.</summary>
-    public static class SceneBuilder
+    public static partial class SceneBuilder
     {
         public const string ScenePath = Root + "/Scenes/Main.unity";
         const string Tex = Root + "/Art/Textures";
@@ -360,6 +360,8 @@ namespace HBA.EditorTools
             game.echo = echo;
             game.bedtime = bedtime;
 
+            BuildHorror(sys, env, game, player, cam, pool, atmo, kit);
+
             atmo.Set(0);
             pav.Apply();
 
@@ -422,7 +424,15 @@ namespace HBA.EditorTools
             arch.Add(glade);
 
             // потолок (над всем двором, включая расширение)
-            Flat("Ceiling", env, XL, XR, ZB, ZF, H, false, ceil, 4f);
+            // потолок одной группой (в финале его снимают целиком) и с люком над двором:
+            // крышка люка на месте, пока глаз не начнёт заглядывать (Unraveling)
+            _ceilingAll = Empty("CeilingAll", env);
+            var ca = _ceilingAll.transform;
+            Flat("Ceiling", ca, XL, XR, ZB, HoleZ0, H, false, ceil, 4f);
+            Flat("CeilingN", ca, XL, XR, HoleZ1, ZF, H, false, ceil, 4f);
+            Flat("CeilingW", ca, XL, HoleX0, HoleZ0, HoleZ1, H, false, ceil, 4f);
+            Flat("CeilingE", ca, HoleX1, XR, HoleZ0, HoleZ1, H, false, ceil, 4f);
+            _ceilingCover = Flat("CeilingHoleCover", ca, HoleX0, HoleX1, HoleZ0, HoleZ1, H, false, ceil, 4f);
             wide.Add(Flat("CeilingExt", env, XR, XWide, ZB, ZF, H, false, ceil, 4f));
             // плинтус по низу стен — «где стена встречается с полом»
             foreach (var (a, b) in new[] { (new Vector3(XL, 0, ZB), new Vector3(XL, 0, ZF)), (new Vector3(XL, 0, ZB), new Vector3(XR, 0, ZB)) })

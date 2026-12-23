@@ -47,13 +47,41 @@ namespace HBA
         public void Say(string line, float seconds)
         {
             var g = Game.I;
-            if (g && g.Hud) g.Hud.Subtitle("Мама", line, seconds);
+            if (string.IsNullOrEmpty(line)) return;
+            if (g && g.Hud) g.Hud.Subtitle(Dread.MomName(_stage), line, seconds);
+        }
+
+        // ---------------- распад ----------------
+        int _stage;
+        float _twitch;
+        /// <summary>Сцена «тишины»: голову и руки ведёт режиссёр.</summary>
+        public bool Frozen { get; set; }
+
+        /// <summary>Чем дальше, тем меньше мама машет и тем дальше поворачивается голова — за пределы, где шее положено остановиться.</summary>
+        public void Unsettle(int stage)
+        {
+            _stage = stage;
+            headTurn = stage >= 5 ? 175f : stage >= 3 ? 110f : 70f;
+        }
+
+        public bool WavesToday => _stage < 4;
+
+        /// <summary>Голова поворачивается к игроку без ограничений (используется, когда всё остальное замерло).</summary>
+        public void StareAtPlayer(float dt)
+        {
+            var g = Game.I;
+            if (!head || !g || !g.player) return;
+            Vector3 to = transform.InverseTransformPoint(g.player.cam.transform.position) - transform.InverseTransformPoint(head.position);
+            float yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            float pitch = Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, -25f, 25f);
+            head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(pitch, yaw, 0) * _headBase, 1f - Mathf.Exp(-3f * dt));
         }
 
         void LateUpdate()
         {
             float dt = Time.deltaTime;
             var g = Game.I;
+            if (Frozen) return;
             // голова — за игроком (или за камерой сцены у кровати)
             if (head && g && g.player)
             {
@@ -64,6 +92,17 @@ namespace HBA
                     float yaw = Mathf.Clamp(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -headTurn, headTurn);
                     float pitch = Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, -25f, 25f);
                     var want = Quaternion.Euler(pitch, yaw, 0) * _headBase;
+                    // поздние стадии: редкий резкий рывок головы, будто кадр пропущен
+                    if (_stage >= 3)
+                    {
+                        _twitch -= dt;
+                        if (_twitch <= 0)
+                        {
+                            _twitch = Random.Range(2.5f, 7f) * (_stage >= 5 ? 0.5f : 1f);
+                            want *= Quaternion.Euler(Random.Range(-8f, 8f), 0, Random.Range(-25f, 25f));
+                            head.localRotation = want;
+                        }
+                    }
                     head.localRotation = Quaternion.Slerp(head.localRotation, want, 1f - Mathf.Exp(-9f * dt));
                 }
             }

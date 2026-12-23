@@ -49,12 +49,23 @@ namespace HBA
             _scale = transform.localScale;
         }
 
+        /// <summary>Выглядит не как конфета (зуб, пластырь, моль). Стоит столько же.</summary>
+        public bool IsRemnant { get; private set; }
+
+        public void ShowRemnant(GameObject model)
+        {
+            if (!_visualMesh || !_visualRenderer || !model) return;
+            CandyVisual.SetRemnant(_visualMesh, _visualRenderer, model);
+            IsRemnant = true;
+        }
+
         public void Launch(CandyPool pool, Vector3 pos, Vector3 velocity, int value, bool gold = false)
         {
             _pool = pool;
             Value = value;
             IsGold = gold;
             _nextSpark = .3f;
+            IsRemnant = false;
             if (_visualMesh && _visualRenderer)
                 CandyVisual.SetVariant(_visualMesh, _visualRenderer,
                     IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));

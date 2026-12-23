@@ -14,14 +14,22 @@ namespace HBA.EditorTools
 
         public static void Install()
         {
-            var shader = Shader.Find("HBA/EchoMask");
-            if (shader == null) { Debug.LogError("[HBA] шейдер HBA/EchoMask не найден"); return; }
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(BuildKit.GenMats + "/EchoMask.mat");
+            InstallPass("HBA/EchoMask", "EchoMask", FeatureName, ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Color);
+            // приставочный проход последним: зерно, дизеринг и низкое разрешение поверх всего, включая маску
+            InstallPass("HBA/PsxPost", "PsxPost", "HBA PsxPost", ScriptableRenderPassInput.Color);
+            AssetDatabase.SaveAssets();
+        }
+
+        static void InstallPass(string shaderName, string matName, string featureName, ScriptableRenderPassInput input)
+        {
+            var shader = Shader.Find(shaderName);
+            if (shader == null) { Debug.LogError("[HBA] шейдер " + shaderName + " не найден"); return; }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(BuildKit.GenMats + "/" + matName + ".mat");
             if (mat == null)
             {
                 BuildKit.EnsureFolder(BuildKit.GenMats);
                 mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, BuildKit.GenMats + "/EchoMask.mat");
+                AssetDatabase.CreateAsset(mat, BuildKit.GenMats + "/" + matName + ".mat");
             }
             mat.shader = shader;
 
@@ -29,11 +37,11 @@ namespace HBA.EditorTools
             {
                 var data = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(path);
                 if (data == null) continue;
-                var feat = data.rendererFeatures.OfType<FullScreenPassRendererFeature>().FirstOrDefault(f => f && f.name == FeatureName);
+                var feat = data.rendererFeatures.OfType<FullScreenPassRendererFeature>().FirstOrDefault(f => f && f.name == featureName);
                 if (feat == null)
                 {
                     feat = ScriptableObject.CreateInstance<FullScreenPassRendererFeature>();
-                    feat.name = FeatureName;
+                    feat.name = featureName;
                     AssetDatabase.AddObjectToAsset(feat, data);
                     data.rendererFeatures.Add(feat);
                     AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feat, out _, out long localId);
@@ -46,12 +54,11 @@ namespace HBA.EditorTools
                 feat.passMaterial = mat;
                 feat.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.AfterRenderingPostProcessing;
                 feat.fetchColorBuffer = true;
-                feat.requirements = ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Color;
+                feat.requirements = input;
                 feat.SetActive(true);
                 EditorUtility.SetDirty(feat);
                 EditorUtility.SetDirty(data);
             }
-            AssetDatabase.SaveAssets();
         }
     }
 }
