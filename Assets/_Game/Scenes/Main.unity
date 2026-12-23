@@ -7633,6 +7633,9 @@ MonoBehaviour:
   rigOffset: {x: 0, y: -1.4544, z: 0.21}
   rigScale: 0.8
   contactSample: 0.52
+  nightWristCenter: {x: 0, y: -0.245, z: 0.53}
+  nightWristSpacing: 0.168
+  bindTransitionSpeed: 3.4
 --- !u!1 &573799527
 GameObject:
   m_ObjectHideFlags: 0
@@ -9039,6 +9042,8 @@ MonoBehaviour:
   hidden: {x: 0, y: -0.7, z: -0.1}
   outTime: 0.1
   backTime: 0.22
+  batOutTime: 0.16
+  batBackTime: 0.29
 --- !u!114 &741869674
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9056,6 +9061,8 @@ MonoBehaviour:
   lookSensitivity: 0.09
   interactDistance: 2.4
   standHeight: 1.6
+  moveAcceleration: 16
+  moveDeceleration: 23
 --- !u!143 &741869675
 CharacterController:
   m_ObjectHideFlags: 0
@@ -21122,6 +21129,63 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1804411524}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1880794525
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -4.35
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -1.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.826332
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.56318337
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2746435075819262229, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3483865282522389552, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
+      propertyPath: m_Name
+      value: GardenShed
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6f3c5a4125a70784d843c36b3b44ea59, type: 3}
 --- !u!1 &1905201674
 GameObject:
   m_ObjectHideFlags: 0
@@ -41153,3 +41217,4 @@ SceneRoots:
   - {fileID: 1912454639}
   - {fileID: 427345932}
   - {fileID: 3436014467868915772}
+  - {fileID: 1880794525}
