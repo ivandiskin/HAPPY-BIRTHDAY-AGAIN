@@ -12,14 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0531bf1ce7411a44e970b5ab8352d784, type: 3}
   m_Name: Balance
   m_EditorClassIdentifier: Assembly-CSharp::HBA.Balance
-  startCandles: 2
+  startCandles: 1
   secondsPerCandle: 20
   startTimerAfter: 12
   baseHits: 4
   candyPerPinata: 10
   respawnDelay: 1.5
   bigPinataWeight: 4
-  spillShare: 0.3
   maxCandyObjects: 16
   walkSpeed: 3.6
   punchInterval: 0.48

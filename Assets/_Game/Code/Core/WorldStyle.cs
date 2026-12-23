@@ -10,8 +10,8 @@ namespace HBA
     {
         public static WorldStyle Instance { get; private set; }
         public static readonly string[] Names = { "Original", "Flat", "Soft", "Toon" };
-        public int Mode { get; private set; } = 2;
-        public bool Outline { get; private set; } = true;
+        public int Mode { get; private set; } = 3;
+        public bool Outline { get; private set; } = false;
         public float OutlineWidth { get; private set; } = 1.25f;
         public float OutlineStrength { get; private set; } = 0.88f;
         Shader _shader;
@@ -71,8 +71,8 @@ namespace HBA
 
         public void ResetLook()
         {
-            SetMode(2);
-            SetOutline(true, 1.25f, 0.88f);
+            SetMode(3);
+            SetOutline(false, 1.25f, 0.88f);
         }
 
         void ApplyGlobals()

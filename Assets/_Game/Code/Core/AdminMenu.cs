@@ -385,7 +385,6 @@ namespace HBA
             b.candyPerPinata = IntRow("Конфет / пиньяту", b.candyPerPinata, 0, 250);
             b.respawnDelay = FloatRow("КД появления", b.respawnDelay, 0.05f, 10f, 0.05f, 2);
             b.bigPinataWeight = FloatRow("Большая: множитель", b.bigPinataWeight, 1f, 15f, 0.25f, 2);
-            b.spillShare = FloatRow("Конфеты до слома", b.spillShare, 0f, 1f, 0.05f, 2);
             b.maxCandyObjects = IntRow("Лимит объектов", b.maxCandyObjects, 1, 80);
             b.rewardPerLevel = FloatRow("Бонус награды / lvl", b.rewardPerLevel, 0f, 2f, 0.05f, 2);
 

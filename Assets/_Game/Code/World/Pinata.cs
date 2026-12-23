@@ -35,7 +35,7 @@ namespace HBA
         float _rope, _ropeTarget;
         Vector2 _tilt, _tiltVel;
         float _yaw, _yawVel, _faceYaw, _squash;
-        int _stage, _candyBase, _spillLeft;
+        int _stage, _candyBase;
         Vector3 _visualScale;
         Pose[] _pieceRest;
         Vector3[] _pieceScale;
@@ -68,8 +68,7 @@ namespace HBA
             _ropeTarget = ropeLength;
             _rope = 0.05f;
             MaxHp = Hp = hp * weight;
-            _candyBase = Mathf.Max(1, Mathf.RoundToInt(candy * weight));
-            _spillLeft = _candyBase;
+            _candyBase = Mathf.Max(0, Mathf.RoundToInt(candy * weight));
             Guest = guest;
             Broken = false;
             _stage = 0;
@@ -211,12 +210,6 @@ namespace HBA
                 if (damageStages[_stage]) damageStages[_stage].SetActive(true);
                 _stage++;
                 if (g && g.sfx) Sfx.Play(g.sfx.crunch, hit.point, 0.7f);
-                if (g)
-                {
-                    int spill = Mathf.Min(_spillLeft, Mathf.RoundToInt(_candyBase * g.balance.spillShare / stages));
-                    _spillLeft -= spill;
-                    g.candy.Burst(Center, g.ScaleCandy(spill), 6, 2.5f, -hit.direction * 0.5f);
-                }
             }
         }
 
@@ -226,7 +219,6 @@ namespace HBA
             var g = Game.I;
             var b = g ? g.balance : null;
             HitStop.Do(b ? b.breakHitStop : 0.1f);
-            yield return new WaitForSecondsRealtime(0.06f);
             if (g && g.sfx)
             {
                 Sfx.Play(g.sfx.breakBurst, Center, 1f, 1f, 0.05f);
@@ -248,12 +240,14 @@ namespace HBA
                 rb.linearVelocity = away * UnityEngine.Random.Range(2.5f, 4.5f);
                 rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 10f;
             }
+            // Award the entire reward once at destruction, before the first yield.
+            // The day may end in this frame and cancel the visual cleanup coroutine.
             if (g)
             {
-                g.candy.Burst(c0, g.ScaleCandy(_spillLeft), g.balance.maxCandyObjects, 3.8f, hit.direction * 0.3f);
+                g.candy.Burst(c0, g.ScaleCandy(_candyBase), g.balance.maxCandyObjects, 3.8f, hit.direction * 0.3f);
                 g.OnPinataBroken(this, c0);
             }
-            _spillLeft = 0;
+            _candyBase = 0;
             BrokeApart?.Invoke(this);
 
             yield return new WaitForSeconds(2.4f);

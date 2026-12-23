@@ -410,8 +410,8 @@ namespace HBA
             switch(w.kind)
             {
                 case WishKind.Candle:
-                    a=$"{b.startCandles+level} свечи";
-                    bv=$"{b.startCandles+next} свечи (+{b.secondsPerCandle:0.#}с)";
+                    a=$"{(b.startCandles+level)*b.secondsPerCandle:0.#} с";
+                    bv=$"{(b.startCandles+next)*b.secondsPerCandle:0.#} с (+{b.secondsPerCandle:0.#}с)";
                     break;
                 case WishKind.Strength:
                     a=$"{Mathf.Max(1,b.baseHits-level)} удара";

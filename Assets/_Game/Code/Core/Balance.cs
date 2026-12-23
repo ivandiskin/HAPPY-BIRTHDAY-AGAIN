@@ -8,8 +8,8 @@ namespace HBA
     {
         [Header("Время (большой торт)")]
         [Tooltip("Свечей на торте в первый день.")]
-        public int startCandles = 2;
-        [Tooltip("Секунд на одну свечу. 2 свечи × 20 с = 40 с дня.")]
+        public int startCandles = 1;
+        [Tooltip("Секунд на одну свечу. 1 свеча × 20 с = 20 с первого дня.")]
         public float secondsPerCandle = 20f;
         [Tooltip("Отсчёт начинается с первого удара. Если игрок не бьёт — всё равно начнётся через столько секунд.")]
         public float startTimerAfter = 12f;
@@ -22,7 +22,6 @@ namespace HBA
         public float respawnDelay = 1.5f;
         [Tooltip("Большая пиньята за аркой: во сколько раз крепче и богаче.")]
         public float bigPinataWeight = 4f;
-        [Range(0, 1)] public float spillShare = 0.3f;
         public int maxCandyObjects = 16;
 
         [Header("Игрок")]

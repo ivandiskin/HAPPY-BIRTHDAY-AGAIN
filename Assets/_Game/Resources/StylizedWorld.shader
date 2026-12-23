@@ -26,7 +26,11 @@ Shader "HBA/StylizedWorld"
             #pragma shader_feature_local_fragment _EMISSION
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
@@ -50,6 +54,7 @@ Shader "HBA/StylizedWorld"
               float2 uv : TEXCOORD0;
               half3 normalWS : TEXCOORD1;
               half fog : TEXCOORD2;
+              float3 positionWS : TEXCOORD3;
               UNITY_VERTEX_OUTPUT_STEREO
             };
             Varyings vert(Attributes v)
@@ -57,12 +62,46 @@ Shader "HBA/StylizedWorld"
               Varyings o;
               UNITY_SETUP_INSTANCE_ID(v);
               UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-              o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+              o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+              o.positionCS = TransformWorldToHClip(o.positionWS);
               o.normalWS = TransformObjectToWorldNormal(v.normalOS);
               o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
               o.fog = ComputeFogFactor(o.positionCS.z);
               return o;
             }
+            // Use native URP light colors, direction and attenuation only. Do NOT sample shadow maps.
+            // Spot and doorway light stay localized at night instead of tinting the entire yard.
+            half3 NightLight(Varyings i, half3 normal)
+            {
+                half3 lightSum = half3(0.004, 0.007, 0.018);
+                // A little blue fill near the camera keeps the first-person silhouette readable.
+                half nearFill = 1 - smoothstep(0.6, 1.3, distance(i.positionWS, GetCameraPositionWS()));
+                lightSum += nearFill * half3(0.008, 0.012, 0.024);
+                Light main = GetMainLight();
+                lightSum += main.color * main.distanceAttenuation * saturate(dot(normal, main.direction)) * 0.38;
+                #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    InputData inputData = (InputData)0;
+                    inputData.positionWS = i.positionWS;
+                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    uint pixelLightCount = GetAdditionalLightsCount();
+                    #if USE_CLUSTER_LIGHT_LOOP
+                    [loop] for(uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                    {
+                        CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                        Light l = GetAdditionalLight(lightIndex, i.positionWS);
+                        lightSum += l.color * l.distanceAttenuation * saturate(dot(normal,l.direction)) * 0.72;
+                    }
+                    #endif
+                    LIGHT_LOOP_BEGIN(pixelLightCount)
+                        Light l = GetAdditionalLight(lightIndex, i.positionWS);
+                        // Soft diffuse illumination: no contact or projected shadows.
+                        half ndl = saturate(dot(normal,l.direction));
+                        lightSum += l.color * l.distanceAttenuation * ndl * 0.72;
+                    LIGHT_LOOP_END
+                #endif
+                return max(lightSum, 0);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
               UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -87,8 +126,8 @@ Shader "HBA/StylizedWorld"
                 rgb = lerp(luminance.xxx, rgb, 1.12) * band;
                 rgb *= lerp(half3(0.90,0.95,1.08), half3(1.08,1.02,0.91), facing);
               }
-              // Night remains a readable, cool horror palette even without physical lighting.
-              rgb *= lerp(half3(1,1,1), half3(0.14,0.20,0.38), saturate(_HBAStyleNight));
+              half night = smoothstep(0.15, 1.0, _HBAStyleNight);
+              if (night > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n), night);
               #if defined(_EMISSION)
                 rgb += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
               #endif
