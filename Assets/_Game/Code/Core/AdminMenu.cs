@@ -332,8 +332,8 @@ namespace HBA
             b.breakHitStop = FloatRow("Stop при сломе", b.breakHitStop, 0f, 0.4f, 0.01f, 2);
             b.hitShake = FloatRow("Shake при ударе", b.hitShake, 0f, 1f, 0.01f, 2);
             b.breakShake = FloatRow("Shake при сломе", b.breakShake, 0f, 2f, 0.05f);
-            b.knockback = FloatRow("Отдача", b.knockback, 0f, 200f, 5f, 0);
-            b.scrapsPerHit = IntRow("Обрывков за удар", b.scrapsPerHit, 0, 60);
+            b.knockSpeed = FloatRow("Отдача, м/с", b.knockSpeed, 0f, 5f, 0.1f, 1);
+            b.comboInterval = FloatRow("Темп серии", b.comboInterval, 0.5f, 1f, 0.02f, 2);
             Section("Движение и сбор");
             b.walkSpeed = FloatRow("Скорость", b.walkSpeed, 0.5f, 12f, 0.1f);
             if (_g.player) { _g.player.moveAcceleration = FloatRow("Разгон", _g.player.moveAcceleration, 3f, 60f, 1f); _g.player.moveDeceleration = FloatRow("Торможение", _g.player.moveDeceleration, 3f, 80f, 1f); }
@@ -483,6 +483,14 @@ namespace HBA
             WishKind.YardRight => "Правый двор",
             WishKind.Arch => "Арка",
             WishKind.SleepMask => "Маска сна",
+            WishKind.Speed => "Скорость рук",
+            WishKind.Heavy => "Тяжёлый удар",
+            WishKind.Counter => "Встречный удар",
+            WishKind.GoldWrap => "Золотая обёртка",
+            WishKind.Wax => "Толстый воск",
+            WishKind.ExtraTime => "Время за ламу",
+            WishKind.Respawn => "Скорость новых лам",
+            WishKind.Festive => "Праздничная лама",
             _ => kind.ToString()
         };
     }

@@ -51,7 +51,11 @@ namespace HBA
         {
             Init();
             var g = Game.I;
-            if (g && g.sfx && door) Sfx.Play(g.sfx.creak, door.position, 0.8f, 0.9f);
+            if (g && g.sfx && door)
+            {
+                Sfx.Play(g.sfx.thud, door.position, 0.3f, 1.5f); // щёлкнул засов
+                Sfx.PlayDelayed(g.sfx.creak, door.position, 0.08f, 0.8f, 0.9f);
+            }
             if (doorBlocker) doorBlocker.enabled = false;
             Quaternion open = _doorClosed * Quaternion.Euler(0, openAngle, 0);
             for (float t = 0; t < 1.3f; t += Time.deltaTime)
@@ -60,6 +64,7 @@ namespace HBA
                 yield return null;
             }
             if (door) door.localRotation = open;
+            if (g && g.sfx && door) Sfx.Play(g.sfx.thud, door.position, 0.45f, 0.75f); // дверь упёрлась в стену
         }
     }
 }

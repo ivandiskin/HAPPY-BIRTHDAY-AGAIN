@@ -17,7 +17,8 @@ namespace HBA
         CharacterController _playerController;
         CandyPool _pool;
         float _age, _sinkT;
-        bool _flying, _sinking;
+        bool _flying, _sinking, _landed;
+        static float _lastLandAt;
         float _flySpeed;
         public const float BaseSizeMultiplier = 1.25f;
         Vector3 _scale, _launchScale;
@@ -59,7 +60,7 @@ namespace HBA
                 CandyVisual.SetVariant(_visualMesh, _visualRenderer,
                     IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
             _age = 0;
-            _flying = _sinking = false;
+            _flying = _sinking = _landed = false;
             _flySpeed = 2f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
             transform.localScale = _launchScale;
@@ -99,6 +100,18 @@ namespace HBA
         void FixedUpdate()
         {
             if (!_flying && !_sinking) IgnorePlayerCollision();
+        }
+
+        /// <summary>Первое касание земли — еле слышный стук, один на всю россыпь раз в 60 мс.</summary>
+        void OnCollisionEnter(Collision c)
+        {
+            if (_landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
+            _landed = true;
+            float now = Time.unscaledTime, speed = c.relativeVelocity.magnitude;
+            if (speed < 1f || Mathf.Abs(now - _lastLandAt) < 0.06f) return;
+            _lastLandAt = now;
+            var g = Game.I;
+            if (g && g.sfx) Sfx.Play(g.sfx.thud, transform.position, Mathf.Lerp(0.05f, 0.12f, speed / 6f), 1.8f, 0.15f);
         }
 
         void DisablePhysicsForAnimation()

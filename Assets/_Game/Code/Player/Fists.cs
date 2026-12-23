@@ -29,7 +29,20 @@ namespace HBA
         [Header("Wooden Bat Timing")] public float batOutTime=.16f, batBackTime=.29f;
 
         public bool Visible { get; private set; } = true;
-        public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f, (BatEquipped&&psxView?batOutTime+batBackTime:outTime+backTime) + 0.03f);
+        /// <summary>Попаданий подряд. Промах или долгая пауза обнуляют.</summary>
+        public int Combo { get; private set; }
+        /// <summary>Серия и навык «Быстрые руки» ускоряют удары: 1 — обычный темп, меньше — быстрее.</summary>
+        float Tempo
+        {
+            get
+            {
+                var g = Game.I;
+                var b = g ? g.balance : null;
+                return b ? Mathf.Lerp(1f, b.comboInterval, Combo / (float)Mathf.Max(1, b.comboFull)) * g.PunchTempo : 1f;
+            }
+        }
+        public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f,
+            (BatEquipped && psxView ? batOutTime + batBackTime : outTime + backTime) + 0.03f) * Tempo;
         public bool Ready => Visible && CanPunch && !AdminMenu.BlocksInput && _t[0] >= 1f && _t[1] >= 1f && Time.time - _last >= EffectiveCooldown;
 
         static bool CanPunch => Game.I && (Game.I.Phase == Phase.Day || Game.I.Phase == Phase.Morning);
@@ -38,6 +51,8 @@ namespace HBA
         readonly bool[] _struck = { true, true };
         int _next;                             // какая рука бьёт следующей (0 — левая)
         float _last = -10f, _show = 1f, _bob;
+        const float BufferTime = 0.16f;        // клик чуть раньше готовности не теряется
+        float _buffered = -10f, _rate = 1f, _lastHit = -10f;
         readonly RaycastHit[] _hits = new RaycastHit[12];
 
         public void Show(bool on) => Visible = on;
@@ -61,12 +76,25 @@ namespace HBA
         {
             var g = Game.I;
             if (!Visible || g == null || (g.Phase != Phase.Day && g.Phase != Phase.Morning)) return;
-            if (!Ready) return;
+            if (!Ready) { _buffered = Time.time; return; }
+            _buffered = -10f;
             _last = Time.time;
+            _rate = Tempo;
             _attackWithBat=BatEquipped && psxView;
             int side=_attackWithBat?1:_next;
             _t[side]=0f;_struck[side]=false;_activePunchSide=side;
             if(!_attackWithBat)_next=1-_next;
+
+            // Замах: свист и лёгкий подворот камеры сразу по клику — ответ на ввод без задержки.
+            float s = side == 0 ? -1f : 1f;
+            if (g.sfx)
+            {
+                var swing = _attackWithBat ? g.sfx.swingBat : g.sfx.swingFist;
+                if (swing != null && swing.Length > 0)
+                    Sfx.Play(swing, cam.position + cam.forward * 0.5f, _attackWithBat ? 0.5f : 0.34f, 1f + 0.02f * Mathf.Min(Combo, 8), 0.06f);
+            }
+            CameraShake.Kick(0.25f, -s * 0.35f, s * (_attackWithBat ? 0.9f : 0.5f), 0.5f);
+            if (psxView) psxView.Kick(new Vector3(0f, 0f, 0.025f), new Vector3(1f, 0f, -s * 1.2f));
         }
 
         void Update()
@@ -74,6 +102,8 @@ namespace HBA
             float dt = Time.deltaTime;
             _show = Mathf.MoveTowards(_show, Visible ? 1f : 0f, dt * 4f);
             var g = Game.I;
+            if (Combo > 0 && Time.time - _lastHit > (g && g.balance ? g.balance.comboWindow : 1.7f)) Combo = 0;
+            if (Time.time - _buffered <= BufferTime && Ready) RequestPunch();
             bool moving = g && g.player && g.player.Moving;
             _bob += dt * (moving ? 9f : 1.6f);
             if (!CanPunch)
@@ -82,8 +112,8 @@ namespace HBA
                 _t[0] = _t[1] = 1f;
                 _struck[0] = _struck[1] = true;
             }
-            float activeOut=_attackWithBat?batOutTime:outTime;
-            float activeBack=_attackWithBat?batBackTime:backTime;
+            float activeOut=(_attackWithBat?batOutTime:outTime)*_rate;
+            float activeBack=(_attackWithBat?batBackTime:backTime)*_rate;
             float total = activeOut + activeBack;
             for (int i = 0; i < 2; i++)
             {
@@ -121,27 +151,44 @@ namespace HBA
         {
             var g = Game.I;
             if (g == null) return;
-            var ray = new Ray(cam.position, cam.forward);
-            int n = Physics.SphereCastNonAlloc(ray, radius, _hits, g.balance.punchReach, ~(1 << 2), QueryTriggerInteraction.Ignore);
-            IHittable best = null;
-            RaycastHit bestHit = default;
-            float bestDist = float.MaxValue;
-            for (int j = 0; j < n; j++)
-            {
-                var h = _hits[j];
-                var target = h.collider.GetComponentInParent<IHittable>();
-                if (target == null) continue;
-                if (h.distance < bestDist) { best = target; bestHit = h; bestDist = h.distance; }
-            }
+            // Сначала честный удар, потом прощающий: цель качается, обидных промахов быть не должно.
+            var best = Find(radius, g.balance.punchReach, out var bestHit, out float bestDist)
+                ?? Find(radius * 1.7f, g.balance.punchReach + 0.25f, out bestHit, out bestDist);
+            float s = i == 0 ? -1f : 1f;
             if (best == null)
             {
-                if (g.sfx) Sfx.Play(g.sfx.miss, cam.position + cam.forward, 0.35f);
+                Combo = 0;
+                if (g.sfx && (g.sfx.swingFist == null || g.sfx.swingFist.Length == 0))
+                    Sfx.Play(g.sfx.miss, cam.position + cam.forward, 0.35f);
+                if (psxView) psxView.Kick(new Vector3(-s * 0.012f, -0.01f, 0.03f), new Vector3(2f, 0f, -s * 1.5f));
                 return;
             }
+            Combo++;
+            _lastHit = Time.time;
+            bool heavy = g.balance.heavyEvery > 0 && Combo % g.balance.heavyEvery == 0;
             Vector3 point = bestHit.point == Vector3.zero ? cam.position + cam.forward * bestDist : bestHit.point;
             Vector3 dir = cam.forward + cam.right * (i == 0 ? 0.25f : -0.25f);
-            best.OnBatHit(new BatHit { point = point, direction = dir.normalized, damage = g.Damage, heavy = false });
+            best.OnBatHit(new BatHit { point = point, direction = dir.normalized, damage = g.Damage * (heavy ? g.HeavyDamage : 1f), heavy = heavy, bat = _attackWithBat, combo = Combo, side = s });
+            float power = heavy || _attackWithBat ? 1.5f : 1f;
+            if (psxView) psxView.Kick(new Vector3(-s * 0.008f, 0.006f, -0.045f) * power, new Vector3(-2.2f, s * 1.2f, s * 1.5f) * power);
             if (g.echo) g.echo.Emit(point, 2.2f);
+        }
+
+        IHittable Find(float r, float reach, out RaycastHit hit, out float dist)
+        {
+            int n = Physics.SphereCastNonAlloc(new Ray(cam.position, cam.forward), r, _hits, reach, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            IHittable best = null;
+            hit = default;
+            dist = float.MaxValue;
+            for (int j = 0; j < n; j++)
+            {
+                var target = _hits[j].collider.GetComponentInParent<IHittable>();
+                if (target == null || _hits[j].distance >= dist) continue;
+                best = target;
+                hit = _hits[j];
+                dist = hit.distance;
+            }
+            return best;
         }
     }
 }

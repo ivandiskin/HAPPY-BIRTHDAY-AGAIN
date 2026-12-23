@@ -27,6 +27,32 @@ namespace HBA
         Material fallbackRopeMaterial;
         Transform leftUpper, leftFore, leftHand, rightUpper, rightFore, rightHand;
 
+        // Отдача: пружина двигает весь вид от первого лица. Реальное время — руки дрожат и в стоп-кадре.
+        const float KickOmega = 30f, KickZeta = 0.5f, KickImpulse = KickOmega / 0.546f;
+        Vector3 kickPos, kickPosVel, kickRot, kickRotVel;
+
+        /// <summary>Толкнуть руки: смещение в метрах и поворот в градусах в пике.</summary>
+        public void Kick(Vector3 offset, Vector3 euler)
+        {
+            kickPosVel += offset * KickImpulse;
+            kickRotVel += euler * KickImpulse;
+        }
+
+        void StepKick()
+        {
+            if (HitStop.Paused) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.008f));
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                kickPosVel += (-KickOmega * KickOmega * kickPos - 2f * KickZeta * KickOmega * kickPosVel) * h;
+                kickPos += kickPosVel * h;
+                kickRotVel += (-KickOmega * KickOmega * kickRot - 2f * KickZeta * KickOmega * kickRotVel) * h;
+                kickRot += kickRotVel * h;
+            }
+        }
+
         public bool IsReady => rig && guardIdle && jabLeft && jabRight;
         public bool NightBound => rope && rope.activeSelf && boundWeight > .90f;
 
@@ -66,8 +92,8 @@ namespace HBA
                 var clip = activeSide == 0 ? jabLeft : jabRight;
                 float elapsed = attackPhase * (outTime + backTime);
                 float normalized = elapsed < outTime
-                    ? Mathf.Lerp(0f, contactSample, Mathf.Clamp01(elapsed / Mathf.Max(outTime, 0.001f)))
-                    : Mathf.Lerp(contactSample, 1f, Mathf.Clamp01((elapsed - outTime) / Mathf.Max(backTime, 0.001f)));
+                    ? Mathf.Lerp(0f, contactSample, Mathf.Pow(Mathf.Clamp01(elapsed / Mathf.Max(outTime, 0.001f)), 1.5f))
+                    : Mathf.Lerp(contactSample, 1f, Mathf.Pow(Mathf.Clamp01((elapsed - outTime) / Mathf.Max(backTime, 0.001f)), 1.25f));
                 clip.SampleAnimation(rig, normalized * clip.length);
                 // The guard clips begin and end in the same stance, so recovery returns to a stable idle.
                 idleClock = 0f;
@@ -82,8 +108,10 @@ namespace HBA
             float amount = moving ? 0.012f : 0.003f;
             var bob = new Vector3(Mathf.Sin(bobClock) * amount,
                 -Mathf.Abs(Mathf.Sin(bobClock)) * amount, 0f);
+            StepKick();
             transform.localPosition = Vector3.Lerp(new Vector3(0f, -0.65f, 0f), bob,
-                Ease.OutCubic(Mathf.Clamp01(visibility)));
+                Ease.OutCubic(Mathf.Clamp01(visibility))) + kickPos;
+            transform.localRotation = Quaternion.Euler(kickRot);
 
             // A late visual override of the original guard pose moves the *actual* wrist bones.
             // Sampling the guard/jabs every frame restores the unmodified authored rig in daylight.

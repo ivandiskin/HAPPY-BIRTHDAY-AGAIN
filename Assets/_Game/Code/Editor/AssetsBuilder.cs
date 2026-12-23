@@ -119,28 +119,96 @@ namespace HBA.EditorTools
         static AudioClip[] Clips(params string[] names) =>
             names.Select(n => AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/{n}.wav")).Where(c => c).ToArray();
 
-        static void BuildAudio()
+        /// <summary>Подхватить новые WAV из Audio: настройки импорта + все слоты банка заново. Остальную сборку не трогает.</summary>
+        [MenuItem("HBA/Обновить звуки")]
+        public static void RefreshAudio()
+        {
+            AssetDatabase.Refresh();
+            ImportAudio();
+            BuildAudio(true);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[HBA] Звуки обновлены");
+        }
+
+        /// <summary>Без force заполняет только пустые слоты: настроенное руками сохраняется.
+        /// С force берёт файлы заново, но слот без файлов не обнуляет.</summary>
+        static void BuildAudio(bool force = false)
         {
             var a = LoadOrCreate<AudioBank>($"{Data}/AudioBank.asset");
-            if (a.hit != null && a.hit.Length > 0) return; // уже настроено руками
-            a.hit = Clips("hit_1", "hit_2", "hit_3", "hit_4");
-            a.hitHeavy = Clips("hit_heavy_1", "hit_heavy_2");
-            a.miss = Clips("miss_1", "miss_2", "miss_3");
-            a.crunch = Clips("crunch_1", "crunch_2", "crunch_3");
-            a.breakBurst = Clips("break_burst");
-            a.candy = Clips("candy_1", "candy_2", "candy_3");
-            a.pickup = Clips("pickup");
-            a.creak = Clips("creak");
-            a.blow = Clips("blow");
-            a.candleLight = Clips("candle_light");
-            a.thud = Clips("thud_1", "thud_2");
-            a.squeak = Clips("squeak");
-            a.buy = Clips("buy");
-            a.nudge = Clips("nudge");
-            a.pop = Clips("balloon_pop");
-            a.horn = Clips("horn");
-            a.nightTone = AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/room_tone.wav");
+            void Set(ref AudioClip[] slot, params string[] names)
+            {
+                if (!force && slot != null && slot.Any(c => c)) return;
+                var clips = Clips(names);
+                if (clips.Length > 0) slot = clips;
+                else Debug.LogWarning($"[HBA] Нет звуков: {string.Join(", ", names)}");
+            }
+            void SetOne(ref AudioClip slot, string name)
+            {
+                if (!force && slot) return;
+                var clip = Clips(name).FirstOrDefault();
+                if (clip) slot = clip;
+                else Debug.LogWarning($"[HBA] Нет звука: {name}");
+            }
+            Set(ref a.hit, "hit_1", "hit_2", "hit_3", "hit_4");
+            Set(ref a.hitHeavy, "hit_heavy_1", "hit_heavy_2", "hit_heavy_3");
+            Set(ref a.miss, "miss_1", "miss_2", "miss_3");
+            Set(ref a.crunch, "crunch_1", "crunch_2", "crunch_3");
+            Set(ref a.breakBurst, "break_burst");
+            Set(ref a.candy, "candy_1", "candy_2", "candy_3");
+            Set(ref a.pickup, "pickup");
+            Set(ref a.creak, "creak");
+            Set(ref a.blow, "blow");
+            Set(ref a.candleLight, "candle_light");
+            Set(ref a.thud, "thud_1", "thud_2");
+            Set(ref a.squeak, "squeak");
+            Set(ref a.buy, "buy");
+            Set(ref a.nudge, "nudge");
+            Set(ref a.pop, "balloon_pop");
+            Set(ref a.horn, "horn");
+            // удары: слои
+            Set(ref a.swingFist, "swing_fist_1", "swing_fist_2", "swing_fist_3");
+            Set(ref a.swingBat, "swing_bat_1", "swing_bat_2", "swing_bat_3");
+            Set(ref a.hitBat, "hit_bat_1", "hit_bat_2", "hit_bat_3", "hit_bat_4");
+            Set(ref a.thump, "thump_1", "thump_2", "thump_3");
+            Set(ref a.rattle, "rattle_1", "rattle_2", "rattle_3", "rattle_4");
+            Set(ref a.ropeStrain, "rope_strain_1", "rope_strain_2", "rope_strain_3");
+            // разлом: слои
+            Set(ref a.breakBoom, "break_boom_1", "break_boom_2");
+            Set(ref a.candySpill, "candy_spill_1", "candy_spill_2");
+            Set(ref a.cheer, "cheer_1", "cheer_2");
+            // мир и интерфейс
+            Set(ref a.stepGrass, "step_grass_1", "step_grass_2", "step_grass_3", "step_grass_4", "step_grass_5");
+            Set(ref a.stepWood, "step_wood_1", "step_wood_2", "step_wood_3", "step_wood_4");
+            Set(ref a.uiHover, "ui_hover_1");
+            Set(ref a.uiClick, "ui_click_1", "ui_click_2");
+            Set(ref a.candleOut, "candle_out_1", "candle_out_2");
+            Set(ref a.tick, "tick_1", "tick_2");
+            SetOne(ref a.nightTone, "room_tone");
+            SetOne(ref a.dayTone, "day_ambience");
             EditorUtility.SetDirty(a);
+        }
+
+        /// <summary>Эффекты распакованы в памяти и загружены заранее (удар без задержки), длинные фоны лежат сжатыми.</summary>
+        static void ImportAudio()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { Root + "/Audio" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (AssetImporter.GetAtPath(path) is not AudioImporter imp) continue;
+                string file = System.IO.Path.GetFileNameWithoutExtension(path);
+                bool bed = file == "day_ambience" || file == "room_tone";
+                bool small = new System.IO.FileInfo(path).Length < 400 * 1024;
+                var was = imp.defaultSampleSettings;
+                var now = was;
+                now.loadType = bed ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                now.compressionFormat = bed ? AudioCompressionFormat.Vorbis : small ? AudioCompressionFormat.PCM : AudioCompressionFormat.ADPCM;
+                now.quality = bed ? 0.6f : 1f;
+                now.preloadAudioData = true;
+                if (now.loadType == was.loadType && now.compressionFormat == was.compressionFormat
+                    && Mathf.Approximately(now.quality, was.quality) && now.preloadAudioData == was.preloadAudioData) continue;
+                imp.defaultSampleSettings = now;
+                imp.SaveAndReimport();
+            }
         }
 
         public static WishData[] LoadWishes() =>
@@ -154,38 +222,70 @@ namespace HBA.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        static void BuildWishes()
+        /// <summary>Переписать все навыки значениями отсюда (ручные правки в ассетах пропадут) и раздать их открытой сцене.</summary>
+        [MenuItem("HBA/Обновить дерево навыков")]
+        public static void RefreshWishes()
         {
-            WishData W(string file, WishKind k, string title, string desc, int cost, float growth, int max, Vector2 pos, WishData req = null)
+            BuildWishes(true);
+            AssetDatabase.SaveAssets();
+            var game = UnityEngine.Object.FindFirstObjectByType<Game>();
+            if (!game || EditorApplication.isPlaying) return;
+            game.wishes = LoadWishes();
+            EditorUtility.SetDirty(game);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
+        }
+
+        static void BuildWishes(bool force = false)
+        {
+            WishData W(string file, WishKind k, WishBranch branch, float x, int tier, int cost, float growth, int max,
+                string title, string desc, WishData req = null)
             {
                 string path = $"{Data}/Wishes/{file}.asset";
                 bool fresh = AssetDatabase.LoadAssetAtPath<WishData>(path) == null;
                 var w = LoadOrCreate<WishData>(path);
-                if (fresh || (string.IsNullOrWhiteSpace(w.title) && string.IsNullOrWhiteSpace(w.description)))
+                if (force || fresh || (string.IsNullOrWhiteSpace(w.title) && string.IsNullOrWhiteSpace(w.description)))
                 {
-                    w.kind = k; w.title = title; w.description = desc; w.baseCost = cost; w.costGrowth = growth;
-                    w.maxLevel = max; w.treePos = pos; w.requires = req; w.requiresLevel = 1;
+                    w.kind = k; w.branch = branch; w.title = title; w.description = desc; w.baseCost = cost; w.costGrowth = growth;
+                    w.maxLevel = max; w.treePos = new Vector2(x, tier); w.requires = req; w.requiresLevel = 1;
                     EditorUtility.SetDirty(w);
                 }
                 return w;
             }
-            // нижний ярус торта: базовые направления (цены — гипотеза v0.1 из дока)
-            W("01_Candle", WishKind.Candle, "Ещё одна свеча",
-                "С завтрашнего утра на большом торте на одну свечу больше. День длиннее на 20 секунд.", 35, 1.55f, 8, new Vector2(-1.5f, 0));
-            W("02_Strength", WishKind.Strength, "Кулаки покрепче",
-                "Ламе хватает на один удар меньше.", 25, 1.9f, 3, new Vector2(-0.5f, 0));
-            W("03_Reach", WishKind.Reach, "Конфеты сами идут",
-                "Конфеты притягиваются издалека. На последнем уровне — со всего двора.", 30, 1.6f, 4, new Vector2(0.5f, 0));
-            var reward = W("04_Reward", WishKind.Reward, "Конфет побольше",
-                "Из каждой пиньяты сыплется на пятую часть больше конфет.", 40, 1.6f, 6, new Vector2(1.5f, 0));
-            // средний ярус: двор и способ игры
-            var wide = W("05_YardRight", WishKind.YardRight, "Двор пошире",
-                "Правая стена отодвинется. Там, где была нарисована крона, вырастет настоящее дерево со второй ламой.", 90, 1f, 1, new Vector2(-0.75f, 1));
-            W("06_SleepMask", WishKind.SleepMask, "Маска сна",
-                "Надень и не смотри [Q]. Всё станет чёрным — только шаги и удары на миг рисуют мир. Конфет вдвое больше.", 160, 1f, 1, new Vector2(0.75f, 1), reward);
-            // верхний ярус
-            W("07_Arch", WishKind.Arch, "Радужная арка",
-                "В дальней стене откроется арка. За ней поляна с одной большой пиньятой. Хватит ли свечей?", 220, 1f, 1, new Vector2(0, 2), wide);
+            // Цены подобраны по доходу: в первую ночь хватает на один навык, дальше один-три за ночь.
+            const WishBranch H = WishBranch.Hands, C = WishBranch.Candy, T = WishBranch.Time, Y = WishBranch.Yard;
+            var strength = W("02_Strength", WishKind.Strength, H, -3f, 0, 10, 2.2f, 3, "Кулаки покрепче",
+                "На первом уровне появляется деревянная дубинка. Каждый уровень — на один удар меньше.");
+            var speed = W("08_Speed", WishKind.Speed, H, -3.5f, 1, 28, 1.6f, 3, "Быстрые руки",
+                "Бьёшь чаще. Серия без промахов разгоняет ещё сильнее.", strength);
+            W("09_Heavy", WishKind.Heavy, H, -3.5f, 2, 80, 1.8f, 2, "Тяжёлая рука",
+                "Каждый четвёртый удар серии бьёт гораздо больнее. Не промахивайся!", speed);
+            W("10_Counter", WishKind.Counter, H, -2.5f, 1, 35, 1.7f, 2, "Навстречу",
+                "Подлови ламу, когда она летит на тебя: такой удар сильнее.", strength);
+
+            var reward = W("04_Reward", WishKind.Reward, C, -1f, 0, 14, 1.75f, 6, "Конфет побольше",
+                "Из каждой пиньяты сыплется на пятую часть больше конфет.");
+            W("03_Reach", WishKind.Reach, C, -1.5f, 1, 18, 1.6f, 4, "Конфеты сами идут",
+                "Конфеты притягиваются издалека. На последнем уровне — со всего двора.", reward);
+            var gold = W("11_GoldWrap", WishKind.GoldWrap, C, -0.5f, 1, 40, 1.7f, 3, "Золотая обёртка",
+                "Иногда из ламы выпадает лишняя золотая конфета. Она стоит пяти обычных.", reward);
+            W("06_SleepMask", WishKind.SleepMask, C, -0.5f, 2, 180, 1f, 1, "Маска сна",
+                "Надень и не смотри [Q]. Всё станет чёрным — только шаги и удары на миг рисуют мир. Конфет вдвое больше.", gold);
+
+            var candle = W("01_Candle", WishKind.Candle, T, 1f, 0, 14, 1.8f, 8, "Ещё одна свеча",
+                "С завтрашнего утра на большом торте на одну свечу больше — день длиннее.");
+            var wax = W("12_Wax", WishKind.Wax, T, 1f, 1, 50, 1.8f, 3, "Толстый воск",
+                "Каждая свеча на торте горит дольше.", candle);
+            W("13_ExtraTime", WishKind.ExtraTime, T, 1f, 2, 110, 2f, 2, "Ещё чуть-чуть",
+                "Разбитая лама возвращает свече немного времени. За день — не больше одной целой свечи.", wax);
+
+            var wide = W("05_YardRight", WishKind.YardRight, Y, 3f, 0, 60, 1f, 1, "Двор пошире",
+                "Правая стена отодвинется. Там, где была нарисована крона, вырастет настоящее дерево со второй ламой.");
+            var respawn = W("14_Respawn", WishKind.Respawn, Y, 2.5f, 1, 70, 1.8f, 3, "Ламы торопятся",
+                "Новая лама спускается на ветку быстрее.", wide);
+            W("15_Festive", WishKind.Festive, Y, 2.5f, 2, 120, 1.7f, 3, "Праздничная лама",
+                "Иногда вместо обычной ламы приходит золотая. Конфет в ней втрое больше.", respawn);
+            W("07_Arch", WishKind.Arch, Y, 3.5f, 1, 220, 1f, 1, "Радужная арка",
+                "В дальней стене откроется арка. За ней поляна с одной большой пиньятой. Хватит ли свечей?", wide);
         }
     }
 }

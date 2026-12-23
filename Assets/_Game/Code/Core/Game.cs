@@ -55,6 +55,17 @@ namespace HBA
         public float CandyMultiplier => (1f + balance.rewardPerLevel * Progress.Level(WishKind.Reward)) * (echo && echo.On ? balance.maskMultiplier : 1f);
         public int ScaleCandy(int n) => n <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(n * CandyMultiplier));
 
+        // ---------- навыки ----------
+        public float PunchTempo => 1f - balance.speedPerLevel * Progress.Level(WishKind.Speed);
+        public float HeavyDamage => 1f + balance.heavyPerLevel * Progress.Level(WishKind.Heavy);
+        public float CounterDamage => balance.counterDamage + balance.counterPerLevel * Progress.Level(WishKind.Counter);
+        public float GoldBonusChance => balance.goldChancePerLevel * Progress.Level(WishKind.GoldWrap);
+        public float SecondsPerCandle => balance.secondsPerCandle + balance.waxPerLevel * Progress.Level(WishKind.Wax);
+        public float SecondsPerBreak => balance.timePerBreak * Progress.Level(WishKind.ExtraTime);
+        /// <summary>Доля обычного ожидания новой ламы: уборка кусков и пауза перед спуском.</summary>
+        public float RespawnFactor => Mathf.Max(0.1f, 1f - balance.respawnPerLevel * Progress.Level(WishKind.Respawn));
+        public float FestiveChance => balance.festivePerLevel * Progress.Level(WishKind.Festive);
+
         bool _sleepRequested, _wishesDone, _firstHit;
         int _boughtTonight;
 
@@ -146,7 +157,7 @@ namespace HBA
             // отсчёт — с первого попадания (или сам, если игрок долго не бьёт)
             float wait = 0;
             while (!_firstHit && wait < balance.startTimerAfter) { wait += Time.deltaTime; yield return null; }
-            cake.StartBurning(balance.secondsPerCandle);
+            cake.StartBurning(SecondsPerCandle);
             bool dimmed = false;
             while (!cake.BurnedOut)
             {
@@ -245,6 +256,10 @@ namespace HBA
 
         public void OnPinataHit(Pinata p) => _firstHit = true;
         public void OnCandyCollected(int value) { }
-        public void OnPinataBroken(Pinata p, Vector3 at) => Progress.D.broken++;
+        public void OnPinataBroken(Pinata p, Vector3 at)
+        {
+            Progress.D.broken++;
+            if (cake) cake.AddTime(SecondsPerBreak);
+        }
     }
 }

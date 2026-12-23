@@ -20,6 +20,7 @@ MonoBehaviour:
   hitHeavy:
   - {fileID: 8300000, guid: 2570cf1012f769347aeec818c9e5c5aa, type: 3}
   - {fileID: 8300000, guid: 03a8e866d9dae704a8ab0ef7e0f62f34, type: 3}
+  - {fileID: 8300000, guid: 03af27d2c0a55454b915ae5b0a28e172, type: 3}
   miss:
   - {fileID: 8300000, guid: d25ebab2ac95e614ab74d810090ef44f, type: 3}
   - {fileID: 8300000, guid: a13b73ea438804d4995d7412c0bba260, type: 3}
@@ -56,3 +57,61 @@ MonoBehaviour:
   horn:
   - {fileID: 8300000, guid: e96d1db14bbee1040965121abdcaed65, type: 3}
   nightTone: {fileID: 8300000, guid: b317a68840d80984abc1eb658d9c2f87, type: 3}
+  swingFist:
+  - {fileID: 8300000, guid: b575955235e11a34aaa920144d182120, type: 3}
+  - {fileID: 8300000, guid: 9f01b763ea5ae554da17f9c211186052, type: 3}
+  - {fileID: 8300000, guid: 0d822cf5d1c8ca84c8834b7516247cbe, type: 3}
+  swingBat:
+  - {fileID: 8300000, guid: 297f018689c2e1c4b9b9456ad7c2c23f, type: 3}
+  - {fileID: 8300000, guid: 626b2650b958f84488f2fb0b97b8a202, type: 3}
+  - {fileID: 8300000, guid: 042e38b5793fb0d4eb276aa1f12248f0, type: 3}
+  hitBat:
+  - {fileID: 8300000, guid: b39e4bdf2a3353646acf7d5186c7d85b, type: 3}
+  - {fileID: 8300000, guid: be3742abe2ee3564aa2ae896285e8450, type: 3}
+  - {fileID: 8300000, guid: 870c8b4223feec842bd7b1321fedbfc3, type: 3}
+  - {fileID: 8300000, guid: 66ecc1181b1c43b458926a63cd495f08, type: 3}
+  thump:
+  - {fileID: 8300000, guid: 02400d2c06c858d46849ff5d607dd7fe, type: 3}
+  - {fileID: 8300000, guid: 31f5895fc12d6f9499ab8d0d67a237ed, type: 3}
+  - {fileID: 8300000, guid: ed840e7c4e4de1b4a8c34b80501a36ce, type: 3}
+  rattle:
+  - {fileID: 8300000, guid: d8255242dad19154dbb8389f6b23e53a, type: 3}
+  - {fileID: 8300000, guid: 8925e6a41cec30b4891c193ab1203062, type: 3}
+  - {fileID: 8300000, guid: 6007da22d23977b40b509d0f6817b4df, type: 3}
+  - {fileID: 8300000, guid: aa203fe96c1ea1c44bd78a1e028133ff, type: 3}
+  ropeStrain:
+  - {fileID: 8300000, guid: 8fa05898b5979434797345f338c29a14, type: 3}
+  - {fileID: 8300000, guid: f05bb44cd6d543144a1c38b46fc1686b, type: 3}
+  - {fileID: 8300000, guid: 68bc9bfa42d875a4ba97abb209a2ea59, type: 3}
+  breakBoom:
+  - {fileID: 8300000, guid: eafaa6e29b9e45849b508c7c4fd31f42, type: 3}
+  - {fileID: 8300000, guid: 5d8aa22bcd7f9d84cb24b80f6d7842db, type: 3}
+  candySpill:
+  - {fileID: 8300000, guid: 7219c50ccf2267041b3aabb491388c60, type: 3}
+  - {fileID: 8300000, guid: ea7d47e5b259e6941a4818c91b2a1dfc, type: 3}
+  cheer:
+  - {fileID: 8300000, guid: b12d1b9051332c44c80bc3d49c0c9eef, type: 3}
+  - {fileID: 8300000, guid: a272bff32ee781249855d21ae3e13210, type: 3}
+  stepGrass:
+  - {fileID: 8300000, guid: 622d30e2c9f32ef4892bffe42bd19c1c, type: 3}
+  - {fileID: 8300000, guid: 75bf5be446032104ca27ca50442cb2b2, type: 3}
+  - {fileID: 8300000, guid: 00b7d89f22cb96b418d02f44e30771f8, type: 3}
+  - {fileID: 8300000, guid: 266f934b0461bb44483f2dc53ebc2dac, type: 3}
+  - {fileID: 8300000, guid: 5200028a58e2a624c8ef5accc864b2a5, type: 3}
+  stepWood:
+  - {fileID: 8300000, guid: ccae06dea77b7c145a2bf2280156898c, type: 3}
+  - {fileID: 8300000, guid: 4b623ec1f0f4c7a4ab1ff5b87f00f9a1, type: 3}
+  - {fileID: 8300000, guid: 8b0c4338108d1834595ad28678009377, type: 3}
+  - {fileID: 8300000, guid: 2e4f8e353b99f9747858e04722be22b4, type: 3}
+  uiHover:
+  - {fileID: 8300000, guid: 7f1b8074356bcfc4ea48b4706f86d83e, type: 3}
+  uiClick:
+  - {fileID: 8300000, guid: a22392d1cc9058047a4fab603ddfb269, type: 3}
+  - {fileID: 8300000, guid: f7b5f716e70946a40a085001148f7fa8, type: 3}
+  candleOut:
+  - {fileID: 8300000, guid: 4a031bb94d685334c9266bbba5332180, type: 3}
+  - {fileID: 8300000, guid: 48c9ab1580e795943a11c1e3421c4dd4, type: 3}
+  tick:
+  - {fileID: 8300000, guid: de39c621d03b7ba4abc2db47be8d7854, type: 3}
+  - {fileID: 8300000, guid: d368f0fa01482154182619780490702d, type: 3}
+  dayTone: {fileID: 8300000, guid: 5e5d02d632ba9c346aea7b966b1a9a95, type: 3}

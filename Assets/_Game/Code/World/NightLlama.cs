@@ -21,7 +21,7 @@ namespace HBA
 
         PlayerMotor _player;
         Vector3 _anchor, _bodyPos, _bodyPrev;
-        float _yaw;
+        float _yaw, _creakIn;
 
         public void Show(PlayerMotor player, Vector3 start)
         {
@@ -34,11 +34,24 @@ namespace HBA
             start.z = Mathf.Clamp(start.z, Mathf.Max(zLimits.x, doorZ), zLimits.y);
             _anchor = new Vector3(start.x, anchorHeight, start.z);
             _bodyPos = _bodyPrev = _anchor + Vector3.down * ropeLength;
+            _creakIn = Random.Range(1.5f, 3f);
             gameObject.SetActive(true);
             if (body) _yaw = body.eulerAngles.y;
         }
 
         public void Hide() => gameObject.SetActive(false);
+
+        /// <summary>Редкий тихий скрип подвеса: слышно, где она, раньше, чем видно.</summary>
+        void Creak(Game g, float dt)
+        {
+            _creakIn -= dt;
+            if (_creakIn > 0f || !g || !g.sfx) return;
+            _creakIn = Random.Range(4f, 8f);
+            float r = Random.value;
+            var clips = r < 0.6f ? g.sfx.ropeStrain : r < 0.85f ? g.sfx.creak : g.sfx.squeak;
+            if (clips == null || clips.Length == 0) clips = g.sfx.creak;
+            Sfx.Play(clips, _bodyPos + Vector3.up * 0.5f, 0.35f, 0.8f, 0.1f);
+        }
 
         void Update()
         {
@@ -80,6 +93,7 @@ namespace HBA
                 rope.SetPosition(0, _anchor + Vector3.up * 3f);
                 rope.SetPosition(1, _bodyPos);
             }
+            Creak(g, dt);
             if (beam) beam.position = new Vector3(_bodyPos.x, ceiling - 0.02f, _bodyPos.z);
             if (spot)
             {

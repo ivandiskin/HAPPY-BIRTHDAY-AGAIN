@@ -16,7 +16,8 @@ namespace HBA
         Canvas _canvas;
         Text _candy, _prompt, _subtitle, _big, _mask;
         Image _fade, _cross, _candyIcon;
-        float _subtitleUntil, _candyPulse;
+        float _subtitleUntil, _candyPulse, _hitPulse;
+        Color _hitColor = Color.white;
         int _shownCandy = -1;
         GameObject _title;
 
@@ -169,9 +170,19 @@ namespace HBA
             _subtitleUntil = Time.time + seconds;
         }
 
+        /// <summary>Прицел вздрагивает при попадании: сила 0..1.5, встречный удар — золотой.</summary>
+        public void HitPulse(float power, bool counter)
+        {
+            _hitPulse = Mathf.Max(_hitPulse, power);
+            _hitColor = counter ? new Color(1f, 0.82f, 0.25f) : Pink;
+        }
+
         void Update()
         {
             if (_g == null) return;
+            _hitPulse = Mathf.MoveTowards(_hitPulse, 0f, Time.unscaledDeltaTime * 6f);
+            _cross.rectTransform.localScale = Vector3.one * (1f + _hitPulse * 1.1f);
+            _cross.color = Color.Lerp(Color.white, _hitColor, Mathf.Clamp01(_hitPulse * 1.5f));
             var phase = _g.Phase;
             bool play = phase is Phase.Day or Phase.Night or Phase.Morning;
             bool ui = _g.UiBlocksInput;

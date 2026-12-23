@@ -39,6 +39,27 @@ namespace HBA
         [Tooltip("С какого уровня «Сбора» конфеты притягиваются со всей поляны.")]
         public int autoPickupLevel = 4;
 
+        [Tooltip("Быстрые руки: на какую долю короче пауза между ударами за уровень.")]
+        public float speedPerLevel = 0.08f;
+        [Tooltip("Тяжёлая рука: прибавка к урону каждого тяжёлого удара серии за уровень.")]
+        public float heavyPerLevel = 0.5f;
+        [Tooltip("Навстречу: прибавка к урону встречного удара за уровень.")]
+        public float counterPerLevel = 0.35f;
+        [Tooltip("Золотая обёртка: шанс лишней золотой конфеты из ламы за уровень.")]
+        public float goldChancePerLevel = 0.15f;
+        [Tooltip("Сколько стоит лишняя золотая конфета.")]
+        public int goldBonusCandy = 5;
+        [Tooltip("Толстый воск: секунд к каждой свече за уровень.")]
+        public float waxPerLevel = 3f;
+        [Tooltip("Ещё чуть-чуть: секунд за каждую разбитую ламу за уровень. За день — не больше одной свечи.")]
+        public float timePerBreak = 1f;
+        [Tooltip("Ламы торопятся: на какую долю короче ожидание новой ламы за уровень.")]
+        public float respawnPerLevel = 0.25f;
+        [Tooltip("Праздничная лама: шанс за уровень.")]
+        public float festivePerLevel = 0.08f;
+        [Tooltip("Во сколько раз больше конфет в праздничной ламе.")]
+        public int festiveCandy = 3;
+
         [Header("Маска сна")]
         public float maskMultiplier = 2f;
         public float echoSpeed = 9f;
@@ -50,12 +71,31 @@ namespace HBA
         public float stalkerSpeed = 1.1f;
 
         [Header("Сочность удара")]
-        public float hitStop = 0.04f;
+        public float hitStop = 0.05f;
         public float breakHitStop = 0.1f;
-        public float hitShake = 0.16f;
-        public float breakShake = 0.4f;
-        public float knockback = 60f;
-        public int scrapsPerHit = 10;
+        [Tooltip("После разлома: с какой скорости и за сколько секунд время возвращается к обычному.")]
+        [Range(0.1f, 1f)] public float breakSlow = 0.3f;
+        public float breakSlowTime = 0.45f;
+        public float hitShake = 0.22f;
+        public float breakShake = 0.6f;
+        [Tooltip("Скорость, которую удар даёт пиньяте, м/с.")]
+        public float knockSpeed = 1.6f;
+
+        [Header("Серия и встречный удар")]
+        [Tooltip("Сколько секунд живёт серия без нового попадания.")]
+        public float comboWindow = 1.7f;
+        [Tooltip("За сколько попаданий подряд темп дорастает до максимума.")]
+        public int comboFull = 6;
+        [Tooltip("Пауза между ударами на полной серии (доля обычной).")]
+        [Range(0.5f, 1f)] public float comboInterval = 0.74f;
+        [Tooltip("Каждый такой удар серии — тяжёлый (только ощущение, урон тот же).")]
+        public int heavyEvery = 4;
+        [Tooltip("Встречный удар: пиньята летит навстречу быстрее этого, м/с.")]
+        public float counterSpeed = 1.1f;
+        [Tooltip("Урон встречного удара.")]
+        public float counterDamage = 1.25f;
+        [Tooltip("Какую долю награды можно выбить до разлома. Общая сумма не меняется.")]
+        [Range(0f, 0.6f)] public float earlyCandy = 0.4f;
 
         /// <summary>Roll once per pinata, inclusive on both ends. Zero base disables candy.</summary>
         public int RollCandy() => RollCandyReward(candyPerPinata, candyVariance);

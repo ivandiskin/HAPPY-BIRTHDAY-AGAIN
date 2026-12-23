@@ -33,6 +33,7 @@ namespace HBA
         float _pitch, _yVel, _stepAcc, _bob;
         Vector3 _headBase, _planarVelocity;
         float _bobWeight;
+        bool _leftFoot;
         readonly RaycastHit[] _hits = new RaycastHit[10];
 
         void Awake()
@@ -147,6 +148,7 @@ namespace HBA
                 {
                     _stepAcc = 0;
                     if (game && game.echo) game.echo.Emit(transform.position + Vector3.up * 0.1f, 1f);
+                    if (game && game.sfx) Footstep(game);
                 }
             }
             ApplyHead();
@@ -160,6 +162,28 @@ namespace HBA
             }
             if (!BotDriven && mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.isPressed && game && game.fists)
                 game.fists.RequestPunch();
+        }
+
+        /// <summary>Шаг: трава или доски, левая и правая нога чуть в стороны. Ночью — осторожнее и тише.</summary>
+        void Footstep(Game game)
+        {
+            _leftFoot = !_leftFoot;
+            Vector3 foot = transform.position + transform.right * (_leftFoot ? -0.12f : 0.12f);
+            bool wood = OnWood(game);
+            var clips = wood ? game.sfx.stepWood : game.sfx.stepGrass;
+            if (wood && (clips == null || clips.Length == 0)) clips = game.sfx.stepGrass;
+            float quiet = Mathf.Lerp(0.5f, 1f, SpeedMul) * (game.Phase == Phase.Night ? 0.75f : 1f);
+            Sfx.Play(clips, foot, 0.3f * quiet, _leftFoot ? 0.97f : 1.03f, 0.1f);
+        }
+
+        /// <summary>Газон — один большой коллайдер Turf; всё, что принадлежит домику, — дощатый пол.</summary>
+        bool OnWood(Game game)
+        {
+            if (!game.house) return false;
+            if (game.house.PlayerInside(transform.position)) return true;
+            return Physics.Raycast(transform.position + Vector3.up * 0.4f, Vector3.down, out var hit, 0.8f,
+                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                   && hit.collider.transform.IsChildOf(game.house.transform);
         }
 
         Interactable FindInteractable()

@@ -16047,12 +16047,20 @@ MonoBehaviour:
   kit: {fileID: 11400000, guid: b97205478f2dde64287ffc653af76ee8, type: 2}
   sfx: {fileID: 11400000, guid: 1a8df453c4f840446a1d27633b7ae559, type: 2}
   wishes:
-  - {fileID: 11400000, guid: c593117781d0f154c8b86229dcdfd076, type: 2}
+  - {fileID: 11400000, guid: ca3df09dcd20ced4e9c3fe7d2c378c7f, type: 2}
+  - {fileID: 11400000, guid: e981b2db2987591409df7a4c987120fc, type: 2}
   - {fileID: 11400000, guid: 546ac061bb32a5546a5c8afff662da0f, type: 2}
+  - {fileID: 11400000, guid: 732abea44343eed48bd4cbb626853fee, type: 2}
   - {fileID: 11400000, guid: 9d779d3d854d6844e95d60c92f0da5f6, type: 2}
   - {fileID: 11400000, guid: ffdff3d009bf3434db8cdd16b8742a65, type: 2}
-  - {fileID: 11400000, guid: d456ab8983868ed478c2c973981112ec, type: 2}
+  - {fileID: 11400000, guid: 7d64e2dcdbf37ac4b8cf521dd8e49dfd, type: 2}
   - {fileID: 11400000, guid: 26d2ea1f73148c448b295be60472d518, type: 2}
+  - {fileID: 11400000, guid: c593117781d0f154c8b86229dcdfd076, type: 2}
+  - {fileID: 11400000, guid: 8997df40bb89d85449a0ffa6844849d7, type: 2}
+  - {fileID: 11400000, guid: afe2f8f429cf87f4bb671c8075c6a39d, type: 2}
+  - {fileID: 11400000, guid: 0e955a80925e76c4c81c306d39a0033a, type: 2}
+  - {fileID: 11400000, guid: ea832d07654f81a4aabd778e903e4071, type: 2}
+  - {fileID: 11400000, guid: d456ab8983868ed478c2c973981112ec, type: 2}
   - {fileID: 11400000, guid: cdaff75fe78b841428e01174d7e5674d, type: 2}
   player: {fileID: 741869674}
   spawn: {fileID: 596328536}

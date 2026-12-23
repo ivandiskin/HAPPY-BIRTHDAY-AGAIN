@@ -27,7 +27,8 @@ namespace HBA
         public bool BurnedOut => Burning && Burned >= Count;
         public bool OnLastCandle => Burning && Burned == Count - 1;
 
-        float _secondsEach, _t;
+        const float TickFrom = 5f; // последние секунды последней свечи тикают
+        float _secondsEach, _t, _tickAt, _givenBack;
         readonly List<float> _left = new();
         Vector3[] _flameBase;
 
@@ -57,6 +58,7 @@ namespace HBA
             Count = Mathf.Clamp(count, 1, candles.Count);
             Burned = 0;
             Burning = false;
+            _givenBack = 0f;
             _left.Clear();
             for (int i = 0; i < candles.Count; i++)
             {
@@ -75,7 +77,27 @@ namespace HBA
         {
             _secondsEach = Mathf.Max(1f, secondsEach);
             _t = 0;
+            _tickAt = TickFrom;
             Burning = true;
+            // один мягкий «вспых» на весь торт: отсчёт пошёл (чуть позже первого удара, чтобы не слиться с ним)
+            var g = Game.I;
+            if (g && g.sfx) Sfx.PlayDelayed(g.sfx.candleLight, FlamePos(0), 0.25f, 0.45f);
+        }
+
+        /// <summary>Вернуть время горящей свече (навык за разбитую ламу). Свеча не станет длиннее целой,
+        /// а за день вернётся не больше одной свечи — иначе день можно тянуть бесконечно.</summary>
+        public void AddTime(float seconds)
+        {
+            if (!Burning || Burned >= Count) return;
+            float give = Mathf.Min(seconds, _t, _secondsEach - _givenBack);
+            if (give <= 0f) return;
+            _t -= give;
+            _givenBack += give;
+            _tickAt = Mathf.Min(TickFrom, _tickAt + give); // тиканье отъезжает вместе со временем
+            SetLeft(Burned, 1f - _t / _secondsEach);
+            Fx.Sparks(FlamePos(Burned), 8);
+            var g = Game.I;
+            if (g && g.sfx) Sfx.PlayDelayed(g.sfx.candleLight, FlamePos(Burned), 0.4f, 0.3f, 1.15f);
         }
 
         /// <summary>Админ-режим: сжечь все свечи сразу.</summary>
@@ -87,8 +109,32 @@ namespace HBA
                 SetLeft(i, 0f);
                 if (candles[i].flame) candles[i].flame.gameObject.SetActive(false);
             }
+            var g = Game.I;
+            if (g && g.sfx && Burned < Count) Sfx.Play(g.sfx.candleOut, FlamePos(Burned), 0.8f, 0.85f);
             Burned = Count;
             UpdateGlow();
+        }
+
+        Vector3 FlamePos(int i) =>
+            i < candles.Count && candles[i].flame ? candles[i].flame.position : transform.position + Vector3.up;
+
+        /// <summary>Свеча погасла. Последняя — ниже и громче: день кончился.</summary>
+        void OutSound(int i)
+        {
+            var g = Game.I;
+            if (!g || !g.sfx) return;
+            bool last = i == Count - 1;
+            Sfx.Play(g.sfx.candleOut, FlamePos(i), last ? 0.9f : 0.6f, last ? 0.82f : 1f, 0.05f);
+        }
+
+        /// <summary>Тиканье на последней свече: от раза в секунду к двум, чуть выше и громче к концу.</summary>
+        void Tick(float remaining)
+        {
+            if (Burned != Count - 1 || remaining > _tickAt || remaining < 0.15f) return;
+            float k = 1f - Mathf.Clamp01(remaining / TickFrom);
+            _tickAt = remaining - Mathf.Lerp(1f, 0.5f, k);
+            var g = Game.I;
+            if (g && g.sfx) Sfx.Play(g.sfx.tick, FlamePos(Burned), Mathf.Lerp(0.3f, 0.5f, k), Mathf.Lerp(1f, 1.25f, k), 0.01f);
         }
 
         void SetLeft(int i, float left)
@@ -118,6 +164,7 @@ namespace HBA
             _t += Time.deltaTime;
             float left = 1f - _t / _secondsEach;
             SetLeft(Burned, Mathf.Max(0f, left));
+            Tick(_secondsEach - _t);
             if (left <= 0)
             {
                 var c = candles[Burned];
@@ -126,6 +173,7 @@ namespace HBA
                     c.flame.gameObject.SetActive(false);
                     Fx.Smoke(c.flame.position, 6, 0.4f);
                 }
+                OutSound(Burned);
                 Burned++;
                 _t = 0;
                 UpdateGlow();

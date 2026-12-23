@@ -72,7 +72,10 @@ namespace HBA
             if (!s.pinata || !s.hook || g == null) return;
             float rope = Mathf.Max(0.15f, s.hook.position.y - s.centerHeight + s.centerOffset);
             float hp = g.balance.baseHits;          // вес пиньяты домножает прочность и конфеты
-            s.pinata.Hang(s.hook, rope, hp, g.balance.RollCandy(), "", 180f + s.hook.eulerAngles.y);
+            int candy = g.balance.RollCandy();
+            bool festive = Random.value < g.FestiveChance;
+            if (festive) candy = Mathf.RoundToInt(candy * g.balance.festiveCandy);
+            s.pinata.Hang(s.hook, rope, hp, candy, "", 180f + s.hook.eulerAngles.y, festive);
         }
 
         void OnCleared(Pinata p)
@@ -85,7 +88,7 @@ namespace HBA
         IEnumerator Respawn(Spot s)
         {
             var g = Game.I;
-            yield return new WaitForSeconds(g ? g.balance.respawnDelay : 1.5f);
+            yield return new WaitForSeconds(g ? g.balance.respawnDelay * g.RespawnFactor : 1.5f);
             if (_day && g && (g.Phase == Phase.Day || g.Phase == Phase.Morning)) Hang(s);
         }
 

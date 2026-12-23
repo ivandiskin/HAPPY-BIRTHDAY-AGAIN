@@ -28,6 +28,9 @@ namespace HBA
             if (sideCam) sideCam.enabled = true;
             if (playerCam) playerCam.enabled = false;
             if (flame) flame.gameObject.SetActive(true);
+            // красную свечу зажигают, пока экран выходит из темноты
+            var g = Game.I;
+            if (g && g.sfx && flame) Sfx.PlayDelayed(g.sfx.candleLight, flame.position, 0.35f, 0.6f, 0.95f);
         }
 
         public void End()
@@ -50,6 +53,7 @@ namespace HBA
             var g = Game.I;
             Quaternion r0 = hero ? hero.localRotation : Quaternion.identity;
             Vector3 s0 = flame ? flame.localScale : Vector3.one;
+            if (g && g.sfx) Sfx.Play2D(g.sfx.blow, 0.5f); // выдох — вместе с наклоном
             for (float t = 0; t < 0.45f; t += Time.deltaTime)
             {
                 if (hero) hero.localRotation = r0 * Quaternion.Euler(Mathf.Sin(t / 0.45f * Mathf.PI) * 7f, 0, 0);
@@ -63,7 +67,7 @@ namespace HBA
                 flame.localScale = s0;
                 Fx.Smoke(flame.position, 10, 0.35f);
             }
-            if (g && g.sfx) Sfx.Play2D(g.sfx.blow, 0.7f);
+            if (g && g.sfx) Sfx.Play2D(g.sfx.candleOut, 0.75f, 0.9f); // и шипение фитиля следом
         }
     }
 }

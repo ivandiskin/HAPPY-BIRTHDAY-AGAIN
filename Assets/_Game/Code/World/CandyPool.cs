@@ -62,6 +62,12 @@ namespace HBA
             if (dropGold) Spawn(pos, speed, bias, goldValue, true);
         }
 
+        /// <summary>Одна золотая конфета сверх награды (навык «Золотая обёртка»).</summary>
+        public void DropGold(Vector3 pos, int value, float speed, Vector3 bias)
+        {
+            if (value > 0) Spawn(pos, speed, bias, value, true);
+        }
+
         void Spawn(Vector3 pos, float speed, Vector3 bias, int value, bool gold)
         {
             Vector3 v = (Random.insideUnitSphere + Vector3.up * 1.1f + bias).normalized * speed * Random.Range(0.6f, 1.15f);

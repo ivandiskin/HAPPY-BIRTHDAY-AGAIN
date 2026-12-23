@@ -3,34 +3,39 @@ using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Пул источников звука. Не повторяет один и тот же вариант подряд и чуть гуляет по высоте.</summary>
+    /// <summary>Пул источников звука. Не повторяет один и тот же вариант подряд и чуть гуляет по высоте.
+    /// Плюс два тихих фона (день и ночь), которые можно коротко приглушить под сильный удар.</summary>
     public class Sfx : MonoBehaviour
     {
+        const int Voices = 28;
+        const float DayVolume = 0.22f, NightVolume = 0.30f;
+        /// <summary>Лесенка подбора: мажорная пентатоника, полутоны. Восемь шагов, выше +9 не лезет.</summary>
+        static readonly int[] PickupSteps = { 0, 2, 4, 4, 7, 7, 9, 9 };
+
         static Sfx _i;
         readonly List<AudioSource> _pool = new();
-        AudioSource _nightBed;
+        readonly double[] _startAt = new double[Voices]; // когда голос звучит/зазвучит (dsp)
+        AudioSource _nightBed, _dayBed;
+        float _nightVol, _dayVol;                        // громкость фонов без приглушения
+        float _duck, _duckAmount, _duckHold, _duckRelease = 0.3f;
         // Candy uses a separate small 2D voice pool, not the generic spatial impact queue.
         readonly AudioSource[] _candyVoices = new AudioSource[2];
         AudioSource _goldVoice;
         double _lastCandyAt = double.NegativeInfinity;
         double _lastGoldAt = double.NegativeInfinity;
+        int _pickupStep;
         readonly Dictionary<AudioClip[], int> _last = new();
-        int _next;
 
         void Awake()
         {
             _i = this;
-            // A separate 2D bed preserves the authored room-tone loop and never steals a transient voice.
-            _nightBed = gameObject.AddComponent<AudioSource>();
-            _nightBed.playOnAwake = false;
-            _nightBed.loop = true;
-            _nightBed.spatialBlend = 0f;
-            _nightBed.volume = 0f;
-            _nightBed.priority = 180;
+            // Separate 2D beds preserve the authored loops and never steal a transient voice.
+            _nightBed = CreateBed(180);
+            _dayBed = CreateBed(180);
             for (int i = 0; i < _candyVoices.Length; i++)
                 _candyVoices[i] = CreatePickupVoice("CandyPickup" + i);
             _goldVoice = CreatePickupVoice("GoldCandyPickup");
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < Voices; i++)
             {
                 var go = new GameObject("sfx" + i);
                 go.transform.SetParent(transform, false);
@@ -41,7 +46,19 @@ namespace HBA
                 a.maxDistance = 30f;
                 a.rolloffMode = AudioRolloffMode.Linear;
                 _pool.Add(a);
+                _startAt[i] = double.NegativeInfinity;
             }
+        }
+
+        AudioSource CreateBed(int priority)
+        {
+            var a = gameObject.AddComponent<AudioSource>();
+            a.playOnAwake = false;
+            a.loop = true;
+            a.spatialBlend = 0f;
+            a.volume = 0f;
+            a.priority = priority;
+            return a;
         }
 
         AudioSource CreatePickupVoice(string voiceName)
@@ -72,6 +89,7 @@ namespace HBA
             double now = AudioSettings.dspTime;
             AudioSource voice = null;
             AudioClip clip;
+            if (combo <= 0) _pickupStep = 0;
             if (gold)
             {
                 // Distinct reward, but don't pile several long chimes on top of each other.
@@ -85,7 +103,10 @@ namespace HBA
             }
             else
             {
-                if (now - _lastCandyAt < 0.075) return false;
+                // лесенка идёт по слышимым ноткам, а не по конфетам: в залпе ступеньки не проскакивают
+                int step = Mathf.Min(_pickupStep, PickupSteps.Length - 1);
+                float k = step / (PickupSteps.Length - 1f);
+                if (now - _lastCandyAt < Mathf.Lerp(0.075f, 0.095f, k)) return false;
                 foreach (var a in _candyVoices)
                     if (a && !a.isPlaying) { voice = a; break; }
                 if (!voice) return false;
@@ -93,9 +114,9 @@ namespace HBA
                 if (!clip) clip = Choose(bank.pickup);
                 if (!clip) return false;
                 _lastCandyAt = now;
-                // Very small combo lift, no previous 40% squeal/pitch escalation.
-                voice.pitch = 1f + Mathf.Min(Mathf.Max(combo, 0), 4) * 0.022f + Random.Range(-0.02f, 0.02f);
-                voice.volume = 0.72f;
+                _pickupStep++;
+                voice.pitch = Mathf.Pow(2f, PickupSteps[step] / 12f) * (1f + Random.Range(-0.008f, 0.008f));
+                voice.volume = Mathf.Lerp(0.72f, 0.54f, k); // выше — тише, чтобы залп не резал ухо
             }
 
             voice.clip = clip;
@@ -116,20 +137,43 @@ namespace HBA
         void Update()
         {
             var g = Game.I;
-            var clip = g && g.sfx ? g.sfx.nightTone : null;
-            bool night = g && g.Phase == Phase.Night && clip != null;
-            if (night && _nightBed.clip != clip)
+            var bank = g ? g.sfx : null;
+            float dt = Time.unscaledDeltaTime;
+
+            // приглушение: быстро вниз, подержать, плавно назад
+            if (_duckHold > 0f)
             {
-                _nightBed.Stop();
-                _nightBed.clip = clip;
-                _nightBed.volume = 0f;
+                _duckHold -= dt;
+                _duck = Mathf.MoveTowards(_duck, _duckAmount, dt / 0.04f);
             }
-            if (night && !_nightBed.isPlaying) _nightBed.Play();
+            else _duck = Mathf.MoveTowards(_duck, 0f, dt * _duckAmount / _duckRelease);
 
             // 30s seamless authentic room recording; quiet under localized creaks & gameplay.
-            float target = night ? 0.30f : 0f;
-            _nightBed.volume = Mathf.MoveTowards(_nightBed.volume, target, Time.unscaledDeltaTime * 0.22f);
-            if (!night && _nightBed.isPlaying && _nightBed.volume <= 0.0001f) _nightBed.Stop();
+            bool night = g && g.Phase == Phase.Night;
+            UpdateBed(_nightBed, bank ? bank.nightTone : null, ref _nightVol, night ? NightVolume : 0f, dt * 0.22f);
+
+            // дневной двор затихает вместе со светом: на последней свече птиц почти не слышно
+            bool day = g && g.Phase is Phase.Morning or Phase.Day;
+            float hush = g && g.atmosphere ? Mathf.Lerp(1f, 0.3f, Mathf.Clamp01(g.atmosphere.T * 4f)) : 1f;
+            UpdateBed(_dayBed, bank ? bank.dayTone : null, ref _dayVol, day ? DayVolume * hush : 0f, dt * 0.12f);
+        }
+
+        void UpdateBed(AudioSource bed, AudioClip clip, ref float vol, float target, float step)
+        {
+            if (!clip) target = 0f;
+            if (target > 0f)
+            {
+                if (bed.clip != clip)
+                {
+                    bed.Stop();
+                    bed.clip = clip;
+                    vol = 0f;
+                }
+                if (!bed.isPlaying) bed.Play();
+            }
+            vol = Mathf.MoveTowards(vol, target, step);
+            bed.volume = vol * (1f - _duck);
+            if (target <= 0f && bed.isPlaying && vol <= 0.0001f) bed.Stop();
         }
 
         void OnDestroy()
@@ -137,30 +181,79 @@ namespace HBA
             if (_i == this) _i = null;
         }
 
+        /// <summary>Коротко приглушить только фон (день/ночь): amount 0..1, секунды реальные.</summary>
+        public static void Duck(float amount, float hold, float release)
+        {
+            if (_i == null) return;
+            amount = Mathf.Clamp01(amount);
+            if (amount <= 0f || amount < _i._duck || (_i._duckHold > 0f && amount < _i._duckAmount)) return; // слабый удар не перебивает сильный
+            _i._duckAmount = amount;
+            _i._duckHold = Mathf.Max(0.04f, hold);
+            _i._duckRelease = Mathf.Max(0.01f, release);
+        }
+
         public static void Play(AudioClip[] variants, Vector3 pos, float volume = 1f, float pitch = 1f, float jitter = 0.08f)
         {
             if (_i == null) return;
-            Play(_i.Choose(variants), pos, volume, pitch, jitter);
+            _i.Emit(_i.Choose(variants), pos, 0f, volume, pitch, jitter, 0.65f);
         }
 
         public static void Play(AudioClip clip, Vector3 pos, float volume = 1f, float pitch = 1f, float jitter = 0.08f)
         {
-            if (_i == null || clip == null) return;
-            var a = _i._pool[_i._next];
-            _i._next = (_i._next + 1) % _i._pool.Count;
-            a.transform.position = pos;
-            a.pitch = pitch * (1f + Random.Range(-jitter, jitter)) * Mathf.Max(0.2f, Time.timeScale > 0.5f ? 1f : 0.85f);
-            a.volume = volume;
-            a.clip = clip;
-            a.Play();
+            if (_i == null) return;
+            _i.Emit(clip, pos, 0f, volume, pitch, jitter, 0.65f);
+        }
+
+        /// <summary>То же, но через delay реальных секунд (хит-стоп на задержку не влияет). delay ≤ 0 — сразу.</summary>
+        public static void PlayDelayed(AudioClip[] variants, Vector3 pos, float delay, float volume = 1f, float pitch = 1f, float jitter = 0.08f)
+        {
+            if (_i == null) return;
+            _i.Emit(_i.Choose(variants), pos, delay, volume, pitch, jitter, 0.65f);
         }
 
         /// <summary>Звук «в голове» (без положения в мире).</summary>
-        public static void Play2D(AudioClip[] variants, float volume = 1f, float pitch = 1f)
+        public static void Play2D(AudioClip[] variants, float volume = 1f, float pitch = 1f) => Play2D(variants, volume, pitch, 0.04f);
+
+        public static void Play2D(AudioClip[] variants, float volume, float pitch, float jitter)
         {
             if (_i == null) return;
-            var cam = Camera.main;
-            Play(variants, cam ? cam.transform.position : Vector3.zero, volume, pitch, 0.04f);
+            _i.Emit(_i.Choose(variants), Vector3.zero, 0f, volume, pitch, jitter, 0f);
+        }
+
+        void Emit(AudioClip clip, Vector3 pos, float delay, float volume, float pitch, float jitter, float spatial)
+        {
+            if (!clip) return;
+            double now = AudioSettings.dspTime;
+            int v = FreeVoice(now);
+            var a = _pool[v];
+            a.Stop(); // снимает и чужое расписание, если голос украден
+            a.transform.position = pos;
+            a.spatialBlend = spatial;
+            a.pitch = pitch * (1f + Random.Range(-jitter, jitter)) * (Time.timeScale > 0.5f ? 1f : 0.85f);
+            a.volume = volume;
+            a.clip = clip;
+            if (delay > 0f)
+            {
+                _startAt[v] = now + delay;
+                a.PlayScheduled(_startAt[v]);
+            }
+            else
+            {
+                _startAt[v] = now;
+                a.Play();
+            }
+        }
+
+        /// <summary>Свободный голос; если все заняты — самый старый. Ещё не начавшиеся отложенные свободными не считаются.</summary>
+        int FreeVoice(double now)
+        {
+            int oldest = 0;
+            for (int i = 0; i < _pool.Count; i++)
+            {
+                if (!_pool[i].isPlaying && _startAt[i] <= now) return i;
+                if (_startAt[i] < _startAt[oldest]) oldest = i;
+            }
+            return oldest;
         }
     }
 }

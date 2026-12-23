@@ -28,15 +28,33 @@ MonoBehaviour:
   reachPerLevel: 0.3
   rewardPerLevel: 0.2
   autoPickupLevel: 4
+  speedPerLevel: 0.08
+  heavyPerLevel: 0.5
+  counterPerLevel: 0.35
+  goldChancePerLevel: 0.15
+  goldBonusCandy: 5
+  waxPerLevel: 3
+  timePerBreak: 1
+  respawnPerLevel: 0.25
+  festivePerLevel: 0.08
+  festiveCandy: 3
   maskMultiplier: 2
   echoSpeed: 9
   echoLife: 1.7
   stepEchoDistance: 1.2
   stalkerDistance: 2.6
   stalkerSpeed: 1.1
-  hitStop: 0.04
+  hitStop: 0.05
   breakHitStop: 0.1
-  hitShake: 0.16
-  breakShake: 0.4
-  knockback: 60
-  scrapsPerHit: 10
+  breakSlow: 0.3
+  breakSlowTime: 0.45
+  hitShake: 0.22
+  breakShake: 0.6
+  knockSpeed: 1.6
+  comboWindow: 1.7
+  comboFull: 6
+  comboInterval: 0.74
+  heavyEvery: 4
+  counterSpeed: 1.1
+  counterDamage: 1.25
+  earlyCandy: 0.4

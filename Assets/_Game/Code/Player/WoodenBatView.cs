@@ -109,9 +109,9 @@ namespace HBA
             var tip=new GameObject("Warm Swing Trace");tip.layer=gameObject.layer;tip.transform.SetParent(transform,false);
             tip.transform.localPosition=new Vector3(0,.535f,0);
             trail=tip.AddComponent<TrailRenderer>();
-            trail.time=.075f;trail.minVertexDistance=.025f;trail.startWidth=.055f;trail.endWidth=.005f;
+            trail.time=.1f;trail.minVertexDistance=.02f;trail.startWidth=.075f;trail.endWidth=.005f;
             trail.numCapVertices=2;trail.numCornerVertices=2;trail.emitting=false;
-            trail.startColor=new Color(1,.88f,.67f,.25f);trail.endColor=new Color(1,.88f,.67f,0);
+            trail.startColor=new Color(1,.92f,.75f,.42f);trail.endColor=new Color(1,.88f,.67f,0);
             var ts=Shader.Find("Sprites/Default");if(ts){trailMaterial=new Material(ts);trail.sharedMaterial=trailMaterial;}
             else trail.enabled=false;
             model.gameObject.SetActive(false);

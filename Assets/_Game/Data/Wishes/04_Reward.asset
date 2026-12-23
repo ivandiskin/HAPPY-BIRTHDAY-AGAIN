@@ -13,13 +13,14 @@ MonoBehaviour:
   m_Name: 04_Reward
   m_EditorClassIdentifier: Assembly-CSharp::HBA.WishData
   kind: 2
+  branch: 1
   title: "\u041A\u043E\u043D\u0444\u0435\u0442 \u043F\u043E\u0431\u043E\u043B\u044C\u0448\u0435"
   description: "\u0418\u0437 \u043A\u0430\u0436\u0434\u043E\u0439 \u043F\u0438\u043D\u044C\u044F\u0442\u044B
     \u0441\u044B\u043F\u043B\u0435\u0442\u0441\u044F \u043D\u0430 \u043F\u044F\u0442\u0443\u044E
     \u0447\u0430\u0441\u0442\u044C \u0431\u043E\u043B\u044C\u0448\u0435 \u043A\u043E\u043D\u0444\u0435\u0442."
-  baseCost: 40
-  costGrowth: 1.6
+  baseCost: 14
+  costGrowth: 1.75
   maxLevel: 6
   requires: {fileID: 0}
   requiresLevel: 1
-  treePos: {x: 1.5, y: 0}
+  treePos: {x: -1, y: 0}
