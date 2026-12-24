@@ -57,9 +57,9 @@ namespace HBA
         public int HitsNeeded => Mathf.Max(1, balance.baseHits - Progress.Level(WishKind.Strength));
         /// <summary>Прочность ламы = baseHits; урон подобран так, чтобы ударов было HitsNeeded.</summary>
         public float Damage => (float)balance.baseHits / HitsNeeded;
-        public float MagnetRadius => Progress.Level(WishKind.Reach) >= balance.autoPickupLevel
+        public float CandyPickupDistance => Progress.Level(WishKind.Reach) >= balance.autoPickupLevel
             ? 40f
-            : balance.pickupRadius * (1f + balance.reachPerLevel * Progress.Level(WishKind.Reach));
+            : Mathf.Max(balance.pickupRadius, player ? player.interactDistance : 2.8f) * (1f + balance.reachPerLevel * Progress.Level(WishKind.Reach));
         public float CandyMultiplier => (1f + balance.rewardPerLevel * Progress.Level(WishKind.Reward)) * (echo && echo.On ? balance.maskMultiplier : 1f);
         public int ScaleCandy(int n) => n <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(n * CandyMultiplier));
 

@@ -36,7 +36,7 @@ namespace HBA
         public float reachPerLevel = 0.3f;
         [Tooltip("Награда: +доля конфет за уровень.")]
         public float rewardPerLevel = 0.2f;
-        [Tooltip("С какого уровня «Сбора» конфеты притягиваются со всей поляны.")]
+        [Tooltip("С какого уровня «Сбора» можно вручную брать конфеты со всей поляны [E].")]
         public int autoPickupLevel = 4;
 
         [Tooltip("Быстрые руки: на какую долю короче пауза между ударами за уровень.")]

@@ -86,11 +86,6 @@ namespace HBA
             _lastCollect = Time.time;
         }
 
-        public void CollectAll()
-        {
-            for (int i = _live.Count - 1; i >= 0; i--) _live[i].FlyHome();
-        }
-
         /// <summary>Убрать всё с земли без награды (прыжок по дням из F1).</summary>
         public void Clear()
         {

@@ -64,6 +64,10 @@ namespace HBA
             _cc.enabled = false;
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
             _cc.enabled = true;
+            // Disabling the controller can reset ignored pairs: restore once per teleport, not every physics step.
+            if (Game.I && Game.I.candy)
+                foreach (var candy in Game.I.candy.Live)
+                    if (candy) candy.IgnorePlayerCollision();
             _pitch = pitch;
             _yVel = 0;
             _planarVelocity = Vector3.zero;
@@ -222,18 +226,22 @@ namespace HBA
             var pool = Game.I ? Game.I.candy : null;
             if (!pool) return null;
             Candy best = null;
-            float bestOff = candyAimRadius;
+            float bestOffSq = candyAimRadius * candyAimRadius;
+            float range = Game.I ? Game.I.CandyPickupDistance : interactDistance;
+            float rangeSq = range * range;
             foreach (var c in pool.Live)
             {
                 if (!c || !c.CanInteract) continue;
                 Vector3 to = c.transform.position - ray.origin;
+                float distanceSq = to.sqrMagnitude;
+                if (distanceSq > rangeSq) continue;
                 float along = Vector3.Dot(to, ray.direction);
-                if (along < 0.1f || to.magnitude > interactDistance) continue;
-                float off = Vector3.Cross(ray.direction, to).magnitude;
-                if (off >= bestOff) continue;
+                if (along < 0.1f) continue;
+                float offSq = Mathf.Max(0f, distanceSq - along * along);
+                if (offSq >= bestOffSq) continue;
                 if (Blocked(ray.origin, to)) continue;
                 best = c;
-                bestOff = off;
+                bestOffSq = offSq;
                 distance = along;
             }
             return best;

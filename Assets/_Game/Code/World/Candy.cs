@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Одна конфета: вылетает, падает, днём сама летит к игроку, если он рядом (радиус растёт с желанием «Липкие руки»).
-    /// В любое время её можно взять клавишей E, наведя прицел; ночью — только так.</summary>
+    /// <summary>Одна конфета: вылетает, падает и остаётся на земле до ручного взаимодействия.
+    /// В любое время её можно взять только клавишей E, наведя прицел.</summary>
     [RequireComponent(typeof(Rigidbody))]
     public class Candy : Interactable
     {
@@ -19,7 +19,7 @@ namespace HBA
         public override void Interact()
         {
             if (!CanInteract) return;
-            FlyHome();
+            BeginPickup();
             _flySpeed = GrabSpeed;
             Fx.Sparks(transform.position, IsGold ? 6 : 3);
         }
@@ -107,7 +107,7 @@ namespace HBA
             if (IsGold) Fx.Sparks(pos, 5);
         }
 
-        void IgnorePlayerCollision()
+        public void IgnorePlayerCollision()
         {
             var g = Game.I;
             if (!_playerController)
@@ -118,16 +118,11 @@ namespace HBA
             if (!_playerController || !_playerController.enabled || !_playerController.gameObject.activeInHierarchy) return;
 
             // Only ignore the player's controller, not the floor or other level geometry.
-            // IgnoreCollision may be reset when a collider is deactivated (pool reuse / player teleport).
+            // Reapply on Launch and when PlayerMotor.SetPose re-enables its controller.
             foreach (var col in _colliders)
                 if (col && col.enabled && col.gameObject.activeInHierarchy &&
                     !Physics.GetIgnoreCollision(col, _playerController))
                     Physics.IgnoreCollision(col, _playerController, true);
-        }
-
-        void FixedUpdate()
-        {
-            if (!_flying && !_sinking) IgnorePlayerCollision();
         }
 
         /// <summary>Первое касание земли — еле слышный стук, один на всю россыпь раз в 60 мс.</summary>
@@ -150,8 +145,8 @@ namespace HBA
             foreach (var col in _colliders) if (col) col.enabled = false;
         }
 
-        /// <summary>Полететь к игроку: дневной магнит, [E] или конфета, выпавшая за край двора.</summary>
-        public void FlyHome()
+        /// <summary>Анимация начинается только после ручного взаимодействия [E].</summary>
+        void BeginPickup()
         {
             if (_sinking || _flying) return;
             _flying = true;
@@ -190,15 +185,18 @@ namespace HBA
             float focus = Mathf.MoveTowards(_focus, g.player.Focused == this ? 1f : 0f, dt * 8f);
             if (!_flying && focus != _focus) transform.localScale = _launchScale * (1f + 0.35f * focus);
             _focus = focus;
-            // Сами конфеты летят только днём; ночью — только [E].
-            bool collecting = g.Phase is Phase.Day or Phase.Morning;
-            Vector3 target = g.player.transform.position + Vector3.up * 0.9f;
-            Vector3 d = target - transform.position;
-            float dist = d.magnitude;
-            if (!_flying && ((collecting && _age > 0.45f && dist < g.MagnetRadius) || transform.position.y < -5f))
-                FlyHome(); // recover a candy that fell outside the level instead of losing its reward
+            // Вернуть упавшую за край конфету на землю рядом с игроком, но не начислять награду.
+            if (!_flying && transform.position.y < -5f && g.player.transform.position.y > -4f)
+            {
+                _rb.position = g.player.transform.position + Vector3.up * 0.4f;
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+                return;
+            }
             if (_flying)
             {
+                Vector3 d = g.player.transform.position + Vector3.up * 0.9f - transform.position;
+                float dist = d.magnitude;
                 _flySpeed += dt * 22f;
                 transform.position += d.normalized * Mathf.Min(dist, _flySpeed * dt);
                 transform.Rotate(400f * dt, 300f * dt, 0);

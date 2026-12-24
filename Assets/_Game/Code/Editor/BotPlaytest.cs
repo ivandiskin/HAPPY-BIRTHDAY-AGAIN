@@ -252,7 +252,7 @@ namespace HBA.EditorTools
             {
                 WishKind.Candle => g.Candles.ToString(),
                 WishKind.Strength => g.HitsNeeded + "/" + g.Damage,
-                WishKind.Reach => g.MagnetRadius.ToString("0.00"),
+                WishKind.Reach => g.CandyPickupDistance.ToString("0.00"),
                 WishKind.Reward => g.ScaleCandy(100).ToString(),
                 WishKind.SleepMask => EchoMask.Unlocked.ToString(),
                 WishKind.Speed => g.PunchTempo.ToString("0.00"),
@@ -331,6 +331,7 @@ namespace HBA.EditorTools
                 yield return Fight(day == 1);
                 yield return Until(() => g.Phase == Phase.Night, 5);
                 p.BotMove = Vector2.zero;
+                yield return CollectRemaining();
                 yield return Wait(4.5f);
                 int earned = Progress.D.candy - candy0;
                 if (n == 1) yield return WalkHome();
@@ -379,6 +380,7 @@ namespace HBA.EditorTools
             {
                 t += Time.deltaTime; // мир может замереть — это время не считаем
                 if (Progress.D.broken == broken && Progress.D.candy != before) early = true;
+                if (GrabNearestCandy()) { yield return null; continue; }
                 var target = g.spots.Hanging.OrderBy(x => (x.Center - p.transform.position).sqrMagnitude).FirstOrDefault();
                 if (!target) { p.BotMove = Vector2.zero; yield return null; continue; }
                 Vector3 c = target.Center, flat = new(c.x - p.transform.position.x, 0, c.z - p.transform.position.z);
@@ -396,6 +398,34 @@ namespace HBA.EditorTools
             if (shots) Check(!early, "пока лама не разбита, конфеты не начисляются");
         }
 
+        // Bot emulates the same aimed Interact action that the player invokes with E.
+        bool GrabNearestCandy()
+        {
+            Candy c = g.candy.Live.Where(x => x && x.CanInteract)
+                .OrderBy(x => (x.transform.position - p.transform.position).sqrMagnitude).FirstOrDefault();
+            if (!c) return false;
+            Vector3 pos = c.transform.position;
+            if (Vector3.Distance(pos, p.cam.transform.position) > g.CandyPickupDistance * 0.9f)
+                Walk(pos);
+            else
+            {
+                p.BotMove = Vector2.zero;
+                p.LookAt(pos);
+                if (p.Focused is Candy focused && focused.CanInteract) focused.Interact();
+            }
+            return true;
+        }
+
+        IEnumerator CollectRemaining()
+        {
+            float elapsed = 0f;
+            while (g.Phase == Phase.Night && elapsed < 8f && GrabNearestCandy())
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            p.BotMove = Vector2.zero;
+        }
         IEnumerator WalkHome()
         {
             Vector3 door = g.house.door.position;

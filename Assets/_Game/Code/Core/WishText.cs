@@ -25,7 +25,7 @@ namespace HBA
                 case WishKind.Counter: return $"урон ×{Num(b.counterDamage + b.counterPerLevel * level)}";
                 case WishKind.Reward: return level == 0 ? "обычная награда" : $"+{Pct(b.rewardPerLevel * level)} конфет";
                 case WishKind.Reach:
-                    return level >= b.autoPickupLevel ? "со всего двора" : $"с {Num(b.pickupRadius * (1f + b.reachPerLevel * level))} м";
+                    return level >= b.autoPickupLevel ? "со всего двора [E]" : $"с {Num(Mathf.Max(b.pickupRadius, Game.I && Game.I.player ? Game.I.player.interactDistance : 2.8f) * (1f + b.reachPerLevel * level))} м [E]";
                 case WishKind.GoldWrap: return level == 0 ? "нет" : $"шанс {Pct(b.goldChancePerLevel * level)}";
                 case WishKind.SleepMask: return level == 0 ? "нет" : $"конфет ×{Num(b.maskMultiplier)}";
                 case WishKind.Candle:
