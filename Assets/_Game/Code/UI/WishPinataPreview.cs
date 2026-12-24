@@ -21,11 +21,9 @@ namespace HBA
         sealed class Charm
         {
             public WishData wish;
-            public Transform root;
-            public Material mat;
-            public MeshRenderer renderer;
             public Vector3 anchor, normal;
-            public float size, actual, goal, bounce, scale = 1;
+            public float size, actual, goal, bounce;
+            public int side, state;
             public Color color;
             public bool visible;
         }
@@ -38,6 +36,8 @@ namespace HBA
         readonly List<Material> _materials = new();
         readonly List<Material> _paper = new();
         readonly Vector4[] _zones = new Vector4[MaxZones];
+        readonly Vector4[] _marks = new Vector4[MaxZones], _markStyle = new Vector4[MaxZones], _markInfo = new Vector4[MaxZones];
+        Texture2D _glyphAtlas; float _paperScale;
         Game _game;
         RawImage _image;
         Camera _camera;
@@ -56,7 +56,7 @@ namespace HBA
         Func<WishData, WishScreen.NodeState> _state;
         int _stage;
         int _lastWidth, _lastHeight;
-        public static WishPinataPreview Create(Game game, RawImage image, Action<WishData> select, Func<WishData, WishScreen.NodeState> state)
+        public static WishPinataPreview Create(Game game, RawImage image, Action<WishData> select, Func<WishData, WishScreen.NodeState> state, Func<WishKind,float,float,float> glyph)
         {
             if (!game || !game.kit || !game.kit.llama || !game.kit.llama.whole || !game.kit.wishMural) return null;
             var source = game.kit.llama.whole.GetComponentInChildren<MeshFilter>(true);
@@ -67,8 +67,24 @@ namespace HBA
             root.transform.position = Origin;
             var p = root.AddComponent<WishPinataPreview>();
             p._game=game; p._image=image; p._select=select; p._state=state; p._shader=shader;
-            try { p.Build(source); return p; }
+            try { p._glyphAtlas=p.BuildAtlas(glyph); p.Build(source); return p; }
             catch (Exception e) { Debug.LogWarning("[HBA] Wish preview unavailable: "+e.Message); Destroy(root); return null; }
+        }
+        // A single 4x4 mask atlas, using the same handmade semantic drawings as the original UI.
+        Texture2D BuildAtlas(Func<WishKind,float,float,float> glyph)
+        {
+            const int tile=80,n=tile*4;
+            var tex=new Texture2D(n,n,TextureFormat.RGBA32,false,true)
+                {name="Paper wish print masks",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
+            var px=new Color32[n*n];
+            for(int k=0;k<MaxZones;k++)
+                for(int y=0;y<tile;y++)for(int x=0;x<tile;x++)
+                {
+                    float u=(x+.5f)/tile*2-1,v=(y+.5f)/tile*2-1;
+                    byte m=(byte)Mathf.RoundToInt(Mathf.Clamp01(glyph((WishKind)k,u,v))*255);
+                    px[(k%4*tile+x)+(k/4*tile+y)*n]=new Color32(m,m,m,255);
+                }
+            tex.SetPixels32(px);tex.Apply(false,true);return tex;
         }
         GameObject Part(string name,Transform parent)
         {
@@ -97,7 +113,7 @@ namespace HBA
             _longX=_bounds.size.x>=_bounds.size.z;
             _baseYaw=_longX?0:90;
             _mesh=Part("Intact paper model",_turn).transform;
-            float k=ModelHeight/Mathf.Max(.001f,_bounds.size.y);
+            float k=ModelHeight/Mathf.Max(.001f,_bounds.size.y);_paperScale=k;
             _mesh.localScale=Vector3.one*k; _mesh.localPosition=-_bounds.center*k;
             _mesh.gameObject.AddComponent<MeshFilter>().sharedMesh=source.sharedMesh;
             var art=_mesh.gameObject.AddComponent<MeshRenderer>(); art.shadowCastingMode=ShadowCastingMode.Off;art.receiveShadows=false;
@@ -105,7 +121,8 @@ namespace HBA
             var mats=new Material[originals.Length];
             for(int i=0;i<mats.Length;i++)
             {
-                mats[i]=Make("Wish paper "+i,originals[i]); mats[i].SetFloat("_Mode",1);
+                mats[i]=Make("Wish paper "+i,originals[i]); mats[i].SetFloat("_Mode",1); mats[i].SetTexture("_WishAtlas",_glyphAtlas);
+                mats[i].SetFloat("_PaperScale",_paperScale);mats[i].SetFloat("_LongX",_longX?1:0);
                 mats[i].SetVector("_BoundsCenter",_bounds.center);
                 mats[i].SetVector("_BoundsInvSize",new Vector4(1/Mathf.Max(.001f,_bounds.size.x),1/Mathf.Max(.001f,_bounds.size.y),1/Mathf.Max(.001f,_bounds.size.z),0));
                 _paper.Add(mats[i]);
@@ -169,7 +186,14 @@ namespace HBA
             {
                 float min=1;
                 foreach(var s in used)min=Mathf.Min(min,Vector2.Distance(s.uv,samples[i].uv));
-                float q=-Vector2.Distance(preferred,samples[i].uv)*.65f+Mathf.Min(.27f,min);
+                int support=0;
+                foreach(var other in samples)
+                {
+                    Vector2 delta=other.uv-samples[i].uv;
+                    if(Mathf.Abs(delta.x)<.077f&&Mathf.Abs(delta.y)<.077f)support++;
+                }
+                // Prefer centres of broad paper surfaces over the silhouette or thin ears/legs.
+                float q=-Vector2.Distance(preferred,samples[i].uv)*.85f+Mathf.Min(.26f,min)+.025f*Mathf.Min(9,support);
                 if(min<.16f)q-=1.1f;
                 if(q>score){score=q;best=i;}
             }
@@ -184,7 +208,7 @@ namespace HBA
             // First four root wishes on the starting flank; deeper wishes arranged on both flanks.
             WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.YardRight,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
               WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.LastWish};
-            Vector2[] layout={new(0,-.01f),new(-.25f,.01f),new(.27f,.015f),new(.02f,-.20f),new(-.27f,-.32f),new(.29f,-.31f),new(-.30f,.24f),new(.22f,.15f)};
+            Vector2[] layout={new(0,.015f),new(-.17f,.015f),new(.25f,.025f),new(-.10f,-.20f),new(-.21f,-.32f),new(.29f,-.30f),new(-.30f,.24f),new(.16f,-.105f)};
             // Camera is on -Z. With +90 yaw, local +X points toward it.
             int front=_longX?-1:1;
             List<Sample> a=FindSamples(front),b=FindSamples(-front),ua=new(),ub=new();
@@ -193,25 +217,11 @@ namespace HBA
                 WishData wish=Array.Find(_game.wishes,w=>w && w.kind==order[i]); if(!wish)continue;
                 bool face=i<8;int side=face?front:-front;
                 Sample sample=Pick(face?a:b,face?ua:ub,layout[i%8],side);
-                Transform root=Part("Candy wish: "+wish.kind,_turn).transform;
-                Vector3 anchor=_turn.InverseTransformPoint(_mesh.TransformPoint(sample.p));
-                Vector3 outward=_turn.InverseTransformDirection(_mesh.TransformDirection(sample.n)).normalized;
-                // A candy is pinned into the fringe by its flat back, and is not a pickup.
-                root.localPosition=anchor+outward*.055f;
-                root.localRotation=Quaternion.FromToRotation(Vector3.back,outward)*Quaternion.Euler(0,0,(i%3-1)*13);
-                int variant=i==0?5:(i+1)%CandyVisual.NormalCount;
-                var candy=CandyVisual.CreatePreview(root,variant);if(!candy)continue;
-                var render=candy.GetComponent<MeshRenderer>();var mesh=candy.GetComponent<MeshFilter>().sharedMesh;
-                if(!mesh || !render)continue;
-                // Strip the pickup halo; this preview has its own material and colour states.
-                foreach(Transform child in candy.transform)child.gameObject.SetActive(false);
-                float desired=i==0?.43f:wish.maxLevel<=1?.36f:.33f;
-                float size=desired/Mathf.Max(.001f,Mathf.Max(mesh.bounds.size.x,Mathf.Max(mesh.bounds.size.y,mesh.bounds.size.z)));
-                candy.transform.localScale=Vector3.one*size;
-                candy.transform.localPosition=-mesh.bounds.center*size;
-                var mat=Make("Candy jewel "+wish.kind,render.sharedMaterial);mat.SetFloat("_Mode",0);render.sharedMaterial=mat;
-                // A clicked charm is picked using its visible projected mesh bounds; no extra scene colliders.
-                var c=new Charm{wish=wish,root=root,renderer=render,mat=mat,anchor=sample.p,normal=outward,size=desired,color=Palette[i%Palette.Length],visible=true};
+                // The wish is a projected ink/paper motif on the original fringe mesh.
+                // No floating models, sprites, pick-up objects, or decoration colliders.
+                Vector3 outward=(_longX?Vector3.forward:Vector3.right)*side;
+                int slot=i%8; float desired=i==0?.49f:(slot==3||slot==4||slot==5||slot==6)?.32f:slot==2?.43f:.37f;
+                var c=new Charm{wish=wish,anchor=sample.p,normal=outward,side=side,size=desired,color=Palette[i%Palette.Length],visible=true,state=1};
                 _charms.Add(c);
             }
             if(_charms.Count==0)throw new InvalidOperationException("No wish charms");
@@ -266,15 +276,12 @@ namespace HBA
             foreach(var c in _charms)
             {
                 c.visible=c.wish.kind!=WishKind.LastWish||Dread.LastWishVisible||Progress.Level(WishKind.LastWish)>0;
-                c.root.gameObject.SetActive(c.visible);
+
                 int level=Progress.Level(c.wish.kind);
                 c.goal=level<=0?0:Mathf.Lerp(.56f,1,level/(float)Mathf.Max(1,c.wish.maxLevel));
                 if(instant)c.actual=c.goal;
                 var state=_state(c.wish);
-                var locked=state==WishScreen.NodeState.Locked;var maxed=state==WishScreen.NodeState.Maxed;
-                Color tint=locked?new Color(.49f,.45f,.53f):state==WishScreen.NodeState.TooExpensive?Color.Lerp(c.color,new Color(.69f,.65f,.72f),.5f):c.color;
-                c.mat.SetColor("_Tint",tint);c.mat.SetFloat("_Desaturate",locked?.86f:state==WishScreen.NodeState.TooExpensive?.42f:0);
-                c.mat.SetFloat("_Selected",c.wish==selected?1:0);c.mat.SetFloat("_Bought",maxed?1:level>0?.5f:0);
+                c.state=!c.visible?0:state==WishScreen.NodeState.Locked?1:state==WishScreen.NodeState.TooExpensive?2:state==WishScreen.NodeState.Maxed?4:3;
             }
             ApplyZones(true);
         }
@@ -288,9 +295,14 @@ namespace HBA
                 var c=_charms[i];float prev=c.actual;c.actual=Mathf.MoveTowards(c.actual,c.goal,dt*1.25f);dirty|=Mathf.Abs(prev-c.actual)>.0001f;
                 Vector3 pos=c.anchor-_bounds.center;
                 _zones[i]=new Vector4(pos.x/Mathf.Max(.001f,_bounds.size.x),pos.y/Mathf.Max(.001f,_bounds.size.y),pos.z/Mathf.Max(.001f,_bounds.size.z),c.visible?c.actual:0);
+                float previousBounce=c.bounce;c.bounce=Mathf.MoveTowards(c.bounce,0,dt*2.25f);dirty|=Mathf.Abs(previousBounce-c.bounce)>.0001f;
+                _marks[i]=new Vector4(c.anchor.x,c.anchor.y,c.anchor.z,c.size*.5f);
+                Color tint=QualitySettings.activeColorSpace==ColorSpace.Linear?c.color.linear:c.color;
+                _markStyle[i]=new Vector4(tint.r,tint.g,tint.b,c.state);
+                _markInfo[i]=new Vector4(c.side,(int)c.wish.kind,c.wish==_selected?1:0,c.bounce);
             }
             if(!dirty)return;
-            foreach(var m in _paper){m.SetInt("_ZoneCount",_charms.Count);m.SetVectorArray("_Zones",_zones);}
+            foreach(var m in _paper){m.SetInt("_ZoneCount",_charms.Count);m.SetVectorArray("_Zones",_zones);m.SetVectorArray("_Marks",_marks);m.SetVectorArray("_MarkStyle",_markStyle);m.SetVectorArray("_MarkInfo",_markInfo);}
         }
         public void Tick(bool inputAllowed)
         {
@@ -325,13 +337,6 @@ namespace HBA
             // Lift slightly when close so the model never covers the purchase interface.
             _turn.localPosition=new Vector3(0,.35f+Mathf.Max(0,_zoom-1)*.62f,0);
             _turn.localRotation=Quaternion.Euler(_pitch,_yaw,0);UpdateThread();
-            foreach(var c in _charms)
-            {
-                c.bounce=Mathf.MoveTowards(c.bounce,0,dt*2.25f);
-                float target=(c.wish==_selected?1.17f:1f)*(1+Mathf.Sin(c.bounce*Mathf.PI)*.24f);
-                c.scale=Mathf.Lerp(c.scale,target,1-Mathf.Exp(-dt*18));
-                c.root.localScale=Vector3.one*c.scale;
-            }
             ApplyZones(false);
             if(inputAllowed && mouse!=null && !_drag && mouse.leftButton.wasPressedThisFrame)
             {
@@ -347,18 +352,21 @@ namespace HBA
             Vector2 uv=new Vector2(Mathf.InverseLerp(r.xMin,r.xMax,pt.x),Mathf.InverseLerp(r.yMin,r.yMax,pt.y));
             Ray ray=_camera.ViewportPointToRay(uv);
             Physics.SyncTransforms();
-            bool hasBody=_surface.Raycast(ray,out RaycastHit bodyHit,20);
+            // Raycast directly against the intact piñata. A motif on the far side cannot be selected.
+            if(!_surface.Raycast(ray,out RaycastHit bodyHit,20))return;
+            Vector3 point=_mesh.InverseTransformPoint(bodyHit.point);
             Charm best=null;float nearest=float.MaxValue;
             foreach(var c in _charms)
             {
                 if(!c.visible)continue;
-                Vector3 center=c.renderer.bounds.center;
-                float depth=Vector3.Dot(center-ray.origin,ray.direction);
-                if(depth<0||hasBody&&depth>bodyHit.distance+.10f*_zoom)continue;
-                float distance=Vector3.Distance(ray.origin+ray.direction*depth,center);
-                float radius=c.size*.52f*c.scale*_zoom;
-                if(distance>radius)continue;
-                float rank=distance/radius+depth*.012f;
+                float side=( _longX?point.z-_bounds.center.z:point.x-_bounds.center.x)*c.side;
+                if(side<0)continue;
+                Vector3 d=(point-c.anchor)*_paperScale;
+                float perpendicular=Mathf.Abs(_longX?d.z:d.x);
+                float distance=new Vector2(_longX?d.x:d.z,d.y).magnitude;
+                float radius=c.size*.56f;
+                if(distance>radius||perpendicular>.23f)continue;
+                float rank=distance/radius+perpendicular*.25f;
                 if(rank<nearest){nearest=rank;best=c;}
             }
             if(best!=null)_select(best.wish);
@@ -366,7 +374,7 @@ namespace HBA
         void OnDestroy()
         {
             if(_rt){_rt.Release();Destroy(_rt);}
-            foreach(var m in _materials)if(m)Destroy(m);
+            foreach(var m in _materials)if(m)Destroy(m); if(_glyphAtlas)Destroy(_glyphAtlas);
         }
     }
 }

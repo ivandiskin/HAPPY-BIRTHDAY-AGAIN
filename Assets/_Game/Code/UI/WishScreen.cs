@@ -107,7 +107,7 @@ namespace HBA
             var host=new GameObject("Painted yard / 3D wish view",typeof(RectTransform),typeof(RawImage));
             host.transform.SetParent(_root.transform,false);
             var raw=host.GetComponent<RawImage>();Ui.Stretch(raw.rectTransform,0);raw.raycastTarget=true;
-            _preview=WishPinataPreview.Create(_g,raw,SelectWish,StateOf);
+            _preview=WishPinataPreview.Create(_g,raw,SelectWish,StateOf,WishGlyph);
             if(!_preview){Destroy(host);return false;}
             var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(55,-56),new Vector2(1180,100),new Vector2(0,.5f));
             _header=Label(titleArea,"Загадай желание",47,TextAnchor.MiddleLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
