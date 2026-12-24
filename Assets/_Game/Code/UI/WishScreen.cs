@@ -109,11 +109,11 @@ namespace HBA
             var raw=host.GetComponent<RawImage>();Ui.Stretch(raw.rectTransform,0);raw.raycastTarget=true;
             _preview=WishPinataPreview.Create(_g,raw,SelectWish,StateOf,WishGlyph);
             if(!_preview){Destroy(host);return false;}
-            var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(55,-56),new Vector2(1180,100),new Vector2(0,.5f));
-            _header=Label(titleArea,"Загадай желание",47,TextAnchor.MiddleLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
+            var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(44,-44),new Vector2(1180,82),new Vector2(0,1));
+            _header=Label(titleArea,"Загадай желание",55,TextAnchor.UpperLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
             Ui.Shadowed(_header,2);
             // Keep the same round candy inventory motif as the first-person HUD.
-            var balance=Ui.Rect("Candy balance",_root.transform,Vector2.one,new Vector2(-88,-80),new Vector2(112,112));
+            var balance=Ui.Rect("Candy balance",_root.transform,Vector2.one,new Vector2(-100,-100),new Vector2(112,112));
             var disk=MaskIcon("Wish balance disk",(x,y)=>Circle(x,y,0,0,.97f),96);
             var rim=MaskIcon("Wish balance rim",(x,y)=>Ring(x,y,0,0,.90f,.035f),96);
             Icon(balance,disk,new Color(.07f,.04f,.10f,.78f),0,0,112,112,"Disk");
@@ -121,13 +121,13 @@ namespace HBA
             var candyTexture=MemoryArt.Icon("candy");
             var inventoryCandy=_inventoryCandy=Sprite.Create(candyTexture,new Rect(0,0,candyTexture.width,candyTexture.height),new Vector2(.5f,.5f),candyTexture.width);
             _generated.Add(inventoryCandy);
-            Icon(balance,inventoryCandy,Color.white,0,16,76,76,"Candy");
-            _candy=Label(balance,"",34,TextAnchor.MiddleCenter,Cream,0,-26,95,39,true);
+            Icon(balance,inventoryCandy,Color.white,0,18,70,70,"Candy");
+            _candy=Label(balance,"",34,TextAnchor.MiddleCenter,Cream,0,-14,88,43,true);
             _candy.resizeTextMinSize=16;Ui.Shadowed(_candy,1.5f);
 
             // Wish text floats in the dream, without an opaque panel.
             var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,149),new Vector2(744,238));
-            _title=Label(details,"Выбери желание",42,TextAnchor.MiddleCenter,Cream,0,86,720,50,true);
+            _title=Label(details,"Выбери желание",42,TextAnchor.MiddleCenter,Cream,0,91,720,54,true);
             _infoBody=Label(details,"",25,TextAnchor.MiddleCenter,C(0xE5DDF8),0,42,720,40);
             _next=Label(details,"",29,TextAnchor.MiddleCenter,C(0xFFD38C),0,-4,720,37,true);
             _hint=Label(details,"",19,TextAnchor.MiddleCenter,C(0xDCCFEA),0,-38,720,26);
@@ -137,23 +137,23 @@ namespace HBA
             _buy.navigation=new Navigation{mode=Navigation.Mode.None};
             _buyIcon=Icon(_buyFace.transform,inventoryCandy,Color.white,-43,0,44,44,"Price candy");
             _buyText=Label(_buyFace.transform,"",32,TextAnchor.MiddleCenter,Ink,25,0,95,44,true);
-            _buyText.resizeTextMinSize=17;
+            _buyText.resizeTextForBestFit=false;
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
 
-            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,86),new Vector2(305,64),new Vector2(1,.5f));
-            var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,305,64);
+            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,44),new Vector2(520,90),new Vector2(1,0));
+            var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,520,90);
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
-            _morningText=Label(nextImg.transform,"Проснуться  →",29,TextAnchor.MiddleRight,C(0xFFE0A4),0,0,280,50,true);
+            _morningText=Label(nextImg.transform,"Следующий день  →",56,TextAnchor.LowerRight,C(0xFFE0A4),0,0,520,90,true);
             Ui.Shadowed(_morningText,1.5f);
             // The text itself gets the existing button hover/press fade.
             _morning.targetGraphic=_morningText;
             _morning.onClick.AddListener(()=>{ClickSound();Close();});
 
-            var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,80),new Vector2(440,107),new Vector2(0,.5f));
-            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.MiddleLeft,Cream,-220,0,440,99,false,new Vector2(0,.5f));
-            Ui.Shadowed(help,2);
+            var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,44),new Vector2(440,107),new Vector2(0,0));
+            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.LowerLeft,new Color(.86f,.81f,.94f,.70f),-220,0,440,107,false,new Vector2(0,.5f));
+            Ui.Shadowed(help,1.25f);
             return true;
         }
 
@@ -204,7 +204,8 @@ namespace HBA
             bool locked=state==NodeState.Locked,maxed=state==NodeState.Maxed,can=state==NodeState.Affordable&&!_closing;
             bool last=w.kind==WishKind.LastWish;
             _title.text=Dread.WishTitle(w,Dread.Stage);
-            _infoBody.text=CompactDescription(w,Dread.Stage);
+            string description=CompactDescription(w,Dread.Stage);
+            _infoBody.text=string.IsNullOrWhiteSpace(description)?"":"("+description+")";
             string current=WishText.Value(w.kind,lvl,_g.balance).Replace(" [E]","");
             string next=maxed?"":WishText.Value(w.kind,lvl+1,_g.balance).Replace(" [E]","");
             _next.text=maxed?current:w.kind==WishKind.Candle?(_g.balance.startCandles+lvl)+"  →  "+next:current+"  →  "+next;
@@ -214,7 +215,31 @@ namespace HBA
             _buyIcon.color=locked||maxed?Cream:Color.white;
             _buyText.color=can?Ink:Cream;
             _buyText.text=maxed?"":CostOf(w).ToString();
-            Place(_buyIcon.rectTransform,maxed?0:-43,0,44,44);
+            LayoutPrice(maxed);
+        }
+
+        // Measure the actual glyph string and centre the entire price, not a fixed-width
+        // number box. Short and long values keep the same visual centre and baseline.
+        void LayoutPrice(bool maxed)
+        {
+            const float iconSize=44, gap=5, maxTextWidth=105;
+            if(maxed)
+            {
+                Place(_buyIcon.rectTransform,0,1,iconSize,iconSize);
+                return;
+            }
+            _buyText.fontSize=32;
+            float width=_buyText.preferredWidth+4;
+            while(width>maxTextWidth&&_buyText.fontSize>17)
+            {
+                _buyText.fontSize--;
+                width=_buyText.preferredWidth+4;
+            }
+            width=Mathf.Clamp(width,24,maxTextWidth);
+            float groupWidth=iconSize+gap+width;
+            Place(_buyIcon.rectTransform,(iconSize-groupWidth)*.5f,1,iconSize,iconSize);
+            // The handwritten UI face has a slightly low optical baseline.
+            Place(_buyText.rectTransform,(groupWidth-width)*.5f,4,width,46);
         }
 
         void BuildTree(RectTransform frame)
@@ -411,7 +436,7 @@ namespace HBA
         {
             int stage=Dread.Stage;
             _header.text=Dread.WishHeader(stage);
-            _morningText.text=_preview?"Проснуться  →":stage>=5?"Утро  →":"Доброе утро  →";
+            _morningText.text=_preview?"Следующий день  →":stage>=5?"Утро  →":"Доброе утро  →";
             _morning.interactable=true;
             if(_preview)return; _bg.color=Color.Lerp(Color.white,new Color(.55f,.38f,.5f),Mathf.Clamp01((stage-1)/5f));
             foreach(var kv in _nodes)
