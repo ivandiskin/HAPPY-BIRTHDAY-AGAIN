@@ -2,12 +2,28 @@ using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Одна конфета: вылетает, падает, потом сама летит к игроку, если он рядом (радиус растёт с желанием «Липкие руки»).</summary>
+    /// <summary>Одна конфета: вылетает, падает, днём сама летит к игроку, если он рядом (радиус растёт с желанием «Липкие руки»).
+    /// В любое время её можно взять клавишей E, наведя прицел; ночью — только так.</summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class Candy : MonoBehaviour
+    public class Candy : Interactable
     {
         public int Value { get; private set; }
         public bool IsGold { get; private set; }
+        public override string Prompt => IsRemnant ? "взять… это" : IsGold ? "взять золотую конфету" : "взять конфету";
+        /// <summary>Только что вылетевшую не хватаем: пусть россыпь сначала будет видно.</summary>
+        public override bool CanInteract => !_flying && !_sinking && _age > 0.25f;
+        const float GrabSpeed = 7f;
+        float _focus;
+
+        /// <summary>[E] — конфета прыгает к игроку, дальше обычный сбор.</summary>
+        public override void Interact()
+        {
+            if (!CanInteract) return;
+            FlyHome();
+            _flySpeed = GrabSpeed;
+            Fx.Sparks(transform.position, IsGold ? 6 : 3);
+        }
+
         MeshFilter _visualMesh;
         MeshRenderer _visualRenderer;
         float _nextSpark;
@@ -72,6 +88,7 @@ namespace HBA
                     IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
             _age = 0;
             _flying = _sinking = _landed = false;
+            _focus = 0f;
             _flySpeed = 2f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
             transform.localScale = _launchScale;
@@ -133,7 +150,7 @@ namespace HBA
             foreach (var col in _colliders) if (col) col.enabled = false;
         }
 
-        /// <summary>Конец дня: несобранные конфеты сами летят к игроку — собранное не теряется.</summary>
+        /// <summary>Полететь к игроку: дневной магнит, [E] или конфета, выпавшая за край двора.</summary>
         public void FlyHome()
         {
             if (_sinking || _flying) return;
@@ -169,6 +186,11 @@ namespace HBA
             }
             var g = Game.I;
             if (g == null || !g.player) return;
+            // Под прицелом конфета чуть подрастает — видно, какую возьмёшь.
+            float focus = Mathf.MoveTowards(_focus, g.player.Focused == this ? 1f : 0f, dt * 8f);
+            if (!_flying && focus != _focus) transform.localScale = _launchScale * (1f + 0.35f * focus);
+            _focus = focus;
+            // Сами конфеты летят только днём; ночью — только [E].
             bool collecting = g.Phase is Phase.Day or Phase.Morning;
             Vector3 target = g.player.transform.position + Vector3.up * 0.9f;
             Vector3 d = target - transform.position;
@@ -190,7 +212,7 @@ namespace HBA
             if (IsGold) Fx.Sparks(transform.position, 8);
             _pool.NoteCollected();
             if (g.sfx) Sfx.PlayCandyPickup(g.sfx, IsGold, _pool.Combo);
-            g.OnCandyCollected(Value);
+            g.OnCandyCollected(Value, IsGold);
             if (g.echo) g.echo.Emit(transform.position, 0.6f);
             _pool.Return(this);
         }

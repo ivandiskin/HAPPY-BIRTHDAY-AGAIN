@@ -11,6 +11,8 @@ namespace HBA
         public Camera cam;
         public float lookSensitivity = 0.09f;
         public float interactDistance = 2.8f;
+        [Tooltip("Насколько близко к центру прицела должна быть конфета, м.")]
+        public float candyAimRadius = 0.24f;
         public float standHeight = 1.6f;
         [Min(0.1f)] public float moveAcceleration = 16f;
         [Min(0.1f)] public float moveDeceleration = 23f;
@@ -34,7 +36,9 @@ namespace HBA
         Vector3 _headBase, _planarVelocity;
         float _bobWeight;
         bool _leftFoot;
-        readonly RaycastHit[] _hits = new RaycastHit[10];
+        const float GrabRepeat = 0.16f;
+        float _nextGrab;
+        readonly RaycastHit[] _hits = new RaycastHit[32]; // россыпь конфет не должна вытеснить дверь или вещь
 
         void Awake()
         {
@@ -157,7 +161,13 @@ namespace HBA
             Focused = FindInteractable();
             if (!BotDriven && kb != null)
             {
-                if (Focused != null && Focused.CanInteract && kb.eKey.wasPressedThisFrame) Focused.Interact();
+                // Конфеты собираются и с зажатой E, одна за другой; всё остальное — только по нажатию.
+                bool act = kb.eKey.wasPressedThisFrame || (Focused is Candy && kb.eKey.isPressed && Time.time >= _nextGrab);
+                if (act && Focused != null && Focused.CanInteract)
+                {
+                    _nextGrab = Time.time + GrabRepeat;
+                    Focused.Interact();
+                }
                 if (kb.qKey.wasPressedThisFrame && game) game.ToggleMask();
             }
             if (!BotDriven && mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.isPressed && game && game.fists)
@@ -200,7 +210,42 @@ namespace HBA
                 if (string.IsNullOrEmpty(it.CanInteract ? it.Prompt : it.BlockedPrompt)) continue;
                 if (h.distance < bestDist) { best = it; bestDist = h.distance; }
             }
+            var candy = FindCandy(ray, out float candyDist);
+            return candy && candyDist < bestDist ? candy : best;
+        }
+
+        /// <summary>Конфеты лежат на слое Ignore Raycast (чтобы не мешать ударам), поэтому луч их не видит:
+        /// берём ту, что ближе всего к центру прицела и не закрыта стеной или дверью.</summary>
+        Candy FindCandy(Ray ray, out float distance)
+        {
+            distance = float.MaxValue;
+            var pool = Game.I ? Game.I.candy : null;
+            if (!pool) return null;
+            Candy best = null;
+            float bestOff = candyAimRadius;
+            foreach (var c in pool.Live)
+            {
+                if (!c || !c.CanInteract) continue;
+                Vector3 to = c.transform.position - ray.origin;
+                float along = Vector3.Dot(to, ray.direction);
+                if (along < 0.1f || to.magnitude > interactDistance) continue;
+                float off = Vector3.Cross(ray.direction, to).magnitude;
+                if (off >= bestOff) continue;
+                if (Blocked(ray.origin, to)) continue;
+                best = c;
+                bestOff = off;
+                distance = along;
+            }
             return best;
+        }
+
+        /// <summary>Стена или закрытая дверь между глазами и конфетой. Свой коллайдер, куски пиньят и сами конфеты не мешают.</summary>
+        bool Blocked(Vector3 from, Vector3 to)
+        {
+            int n = Physics.RaycastNonAlloc(from, to, _hits, to.magnitude - 0.2f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (!_hits[i].rigidbody && !_hits[i].collider.transform.IsChildOf(transform)) return true;
+            return false;
         }
     }
 }

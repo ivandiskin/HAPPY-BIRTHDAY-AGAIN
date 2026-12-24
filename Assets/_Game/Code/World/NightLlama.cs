@@ -2,9 +2,9 @@ using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Ночная лама. Подвешена на длинной верёвке, которая уходит вверх в темноту.
-    /// Белый пучок сверху выхватывает её. Плывёт за игроком: сначала смещается верх подвеса, потом догоняет корпус;
-    /// когда игрок останавливается, лама ещё раз качается. У двери остаётся снаружи. Урона не наносит.</summary>
+    /// <summary>Ночная лама. Спускается сквозь потолок на верёвке, как дневная пиньята; в темноте видны только красные глаза.
+    /// Чуть позже над ней щёлкает и включается белый пучок, и она плывёт за игроком: сначала смещается верх подвеса,
+    /// потом догоняет корпус; когда игрок останавливается, лама ещё раз качается. У двери остаётся снаружи. Урона не наносит.</summary>
     public class NightLlama : MonoBehaviour
     {
         public Transform body;        // модель ламы, корень = точка верёвки
@@ -19,27 +19,117 @@ namespace HBA
         public float doorZ = -0.9f;
         public Vector2 xLimits = new(-5.4f, 5.4f), zLimits = new(-0.9f, 4.9f);
 
+        [Header("Появление")]
+        [Tooltip("Сколько секунд лама спускается с потолка.")]
+        public float dropTime = 1.9f;
+        [Tooltip("Через сколько секунд после спуска над ней включается свет.")]
+        public float lightDelay = 0.9f;
+
+        // Модель смотрит вдоль −X, глаза по бокам головы.
+        const float FaceYaw = 90f, EyeSize = 0.05f;
+        static readonly Vector3 EyeL = new(-0.335f, -0.11f, 0.07f), EyeR = new(-0.335f, -0.11f, -0.07f);
+        const float StartRope = 0.05f, BlackoutDistance = 1.7f;
+
         PlayerMotor _player;
         Vector3 _anchor, _bodyPos, _bodyPrev;
-        float _yaw, _creakIn;
+        float _yaw, _creakIn, _dropT, _rope, _lightIn;
+        bool _lit;
+        Material _eyeMat;
+        Light _eyeLight;
+
+        /// <summary>Свет над ламой горит: она уже спустилась и ходит за игроком.</summary>
+        public bool Lit => _lit && gameObject.activeSelf;
+        public Vector3 BodyCenter => _bodyPos + Vector3.down * 0.45f;
 
         public void Show(PlayerMotor player, Vector3 start)
         {
             _player = player;
-            // не появляться прямо на игроке: если он рядом с веткой — лама выплывает у него за спиной
+            // не падать прямо на игрока: если он рядом с веткой — лама спускается у него за спиной
             Vector3 pp = player.transform.position;
-            if (new Vector2(start.x - pp.x, start.z - pp.z).magnitude < 2.4f)
-                start = pp - player.transform.forward * 3f;
-            start.x = Mathf.Clamp(start.x, xLimits.x, xLimits.y);
-            start.z = Mathf.Clamp(start.z, Mathf.Max(zLimits.x, doorZ), zLimits.y);
+            start = InYard(start);
+            if (FlatDistance(start, pp) < 2.4f)
+            {
+                start = InYard(pp - player.transform.forward * 3f);
+                if (FlatDistance(start, pp) < 1.5f) start = InYard(pp + player.transform.forward * 3f); // сзади стена
+            }
             _anchor = new Vector3(start.x, anchorHeight, start.z);
-            _bodyPos = _bodyPrev = _anchor + Vector3.down * ropeLength;
+            _dropT = 0f;
+            _rope = StartRope;
+            _lightIn = lightDelay;
+            _bodyPos = _bodyPrev = _anchor + Vector3.down * _rope;
             _creakIn = Random.Range(1.5f, 3f);
+            Vector3 look = new(pp.x - start.x, 0, pp.z - start.z);
+            if (look.sqrMagnitude > 0.01f) _yaw = Quaternion.LookRotation(look).eulerAngles.y + FaceYaw;
+            SetLight(false);
+            BuildEyes();
+            if (rope) rope.enabled = false;
             gameObject.SetActive(true);
-            if (body) _yaw = body.eulerAngles.y;
+            var g = Game.I;
+            if (g && g.sfx) Sfx.Play(g.sfx.squeak, new Vector3(start.x, ceiling, start.z), 0.4f, 0.75f);
         }
 
         public void Hide() => gameObject.SetActive(false);
+
+        /// <summary>Свет гаснет, а когда со щелчком загорается снова — лама уже почти вплотную.</summary>
+        public void Blackout(float seconds)
+        {
+            if (!Lit || !_player) return;
+            SetLight(false);
+            _lightIn = Mathf.Max(0.1f, seconds);
+            Vector3 p = _player.transform.position;
+            Vector3 dir = new(_anchor.x - p.x, 0, _anchor.z - p.z);
+            if (dir.sqrMagnitude < 0.01f) dir = -_player.transform.forward;
+            Vector3 at = InYard(p + dir.normalized * BlackoutDistance);
+            at.y = anchorHeight;
+            Vector3 shift = at - _anchor;
+            _anchor += shift;
+            _bodyPos += shift;
+            _bodyPrev += shift;
+        }
+
+        Vector3 InYard(Vector3 p)
+        {
+            p.x = Mathf.Clamp(p.x, xLimits.x, xLimits.y);
+            p.z = Mathf.Clamp(p.z, Mathf.Max(zLimits.x, doorZ), zLimits.y);
+            return p;
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+        void SetLight(bool on)
+        {
+            _lit = on;
+            if (spot) spot.enabled = on;
+            if (beam) beam.gameObject.SetActive(on);
+        }
+
+        // ---------- красные глаза ----------
+
+        void BuildEyes()
+        {
+            if (_eyeMat || !body) return;
+            var root = new GameObject("RedEyes") { layer = body.gameObject.layer }.transform;
+            root.SetParent(body, false);
+            _eyeMat = RedEyes.CreateMaterial();
+            RedEyes.Pair(root, EyeL, EyeR, EyeSize, _eyeMat);
+            // слабый красный отсвет на морде: по нему видно, что в темноте кто-то спускается
+            _eyeLight = new GameObject("EyeGlow").AddComponent<Light>();
+            _eyeLight.transform.SetParent(root, false);
+            _eyeLight.transform.localPosition = new Vector3(EyeL.x - 0.16f, EyeL.y, 0f);
+            _eyeLight.type = LightType.Point;
+            _eyeLight.color = new Color(1f, 0.06f, 0.03f);
+            _eyeLight.range = 1.6f;
+            _eyeLight.shadows = LightShadows.None;
+        }
+
+        void PulseEyes()
+        {
+            float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.3f);
+            if (_eyeMat) RedEyes.SetGlow(_eyeMat, pulse);
+            if (_eyeLight) _eyeLight.intensity = 0.9f * pulse;
+        }
+
+        void OnDestroy() { if (_eyeMat) Destroy(_eyeMat); }
 
         /// <summary>Редкий тихий скрип подвеса: слышно, где она, раньше, чем видно.</summary>
         void Creak(Game g, float dt)
@@ -53,46 +143,75 @@ namespace HBA
             Sfx.Play(clips, _bodyPos + Vector3.up * 0.5f, 0.35f, 0.8f, 0.1f);
         }
 
+        /// <summary>Спуск как у дневной пиньяты: плавный разгон и торможение. Потом пауза в темноте, щелчок — и свет.</summary>
+        void Appear(Game g, float dt)
+        {
+            if (_rope < ropeLength)
+            {
+                _dropT += dt;
+                float t = dropTime > 0f ? Mathf.Clamp01(_dropT / dropTime) : 1f;
+                _rope = t >= 1f ? ropeLength : Mathf.Lerp(StartRope, ropeLength, t * t * t * (t * (6f * t - 15f) + 10f));
+                if (t < 1f) return;
+                // верёвка натянулась: ламу чуть качнуло вбок
+                _bodyPrev -= (body ? body.forward : Vector3.right) * (0.45f * dt);
+                if (g && g.sfx) Sfx.Play(g.sfx.ropeStrain, _bodyPos, 0.55f, 0.8f);
+                return;
+            }
+            if (_lit) return;
+            _lightIn -= dt;
+            if (_lightIn > 0f) return;
+            SetLight(true);
+            if (g && g.sfx) Sfx.Play(g.sfx.thud, new Vector3(_anchor.x, ceiling, _anchor.z), 0.5f, 1.9f); // щёлкнул выключатель
+        }
+
+        /// <summary>Верх подвеса плывёт за игроком: держится позади на своей стороне, не ближе dist; в дом не заходит.</summary>
+        void Follow(Game g, Vector3 p, float dt)
+        {
+            float dist = g ? g.balance.stalkerDistance : 2.6f;
+            float speed = g ? g.balance.stalkerSpeed : 1.1f;
+            Vector3 flat = new(_anchor.x - p.x, 0, _anchor.z - p.z);
+            if (flat.sqrMagnitude < 0.01f) flat = -_player.transform.forward;
+            Vector3 target = InYard(p + flat.normalized * dist);
+            target.y = anchorHeight;
+            float k = Mathf.Clamp01(FlatDistance(target, _anchor) / 1.5f);
+            _anchor = Vector3.MoveTowards(_anchor, target, speed * Mathf.Lerp(0.25f, 1f, k) * dt);
+        }
+
         void Update()
         {
             if (_player == null) return;
             var g = Game.I;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
-            float dist = g ? g.balance.stalkerDistance : 2.6f;
-            float speed = g ? g.balance.stalkerSpeed : 1.1f;
-
-            // цель: позади игрока на своей стороне, но не ближе dist; в дом не заходит
             Vector3 p = _player.transform.position;
-            Vector3 flat = new(_anchor.x - p.x, 0, _anchor.z - p.z);
-            if (flat.sqrMagnitude < 0.01f) flat = -_player.transform.forward;
-            Vector3 target = p + flat.normalized * dist;
-            target.x = Mathf.Clamp(target.x, xLimits.x, xLimits.y);
-            target.z = Mathf.Clamp(target.z, Mathf.Max(zLimits.x, doorZ), zLimits.y);
-            target.y = anchorHeight;
-            float k = Mathf.Clamp01((new Vector3(target.x - _anchor.x, 0, target.z - _anchor.z)).magnitude / 1.5f);
-            _anchor = Vector3.MoveTowards(_anchor, target, speed * Mathf.Lerp(0.25f, 1f, k) * dt);
+            Appear(g, dt);
+            if (_lit) Follow(g, p, dt); // пока свет не зажёгся, висит на месте
 
             // корпус — маятник (Верле): верх подвеса двигается первым, корпус догоняет и качается
             Vector3 vel = (_bodyPos - _bodyPrev) * 0.985f;
             _bodyPrev = _bodyPos;
             _bodyPos += vel + Vector3.down * 9.81f * dt * dt;
             Vector3 d = _bodyPos - _anchor;
-            _bodyPos = _anchor + d.normalized * ropeLength;
+            _bodyPos = _anchor + (d.sqrMagnitude > 1e-8f ? d.normalized : Vector3.down) * _rope;
 
             if (body)
             {
                 Vector3 hang = (_bodyPos - _anchor).normalized;
                 Vector3 look = new(p.x - _bodyPos.x, 0, p.z - _bodyPos.z);
                 if (look.sqrMagnitude > 0.01f)
-                    _yaw = Mathf.MoveTowardsAngle(_yaw, Quaternion.LookRotation(look).eulerAngles.y, 40f * dt);
+                    _yaw = Mathf.MoveTowardsAngle(_yaw, Quaternion.LookRotation(look).eulerAngles.y + FaceYaw, 40f * dt);
                 body.SetPositionAndRotation(_bodyPos, Quaternion.FromToRotation(Vector3.down, hang) * Quaternion.Euler(0, _yaw, 0));
             }
             if (rope)
             {
-                rope.SetPosition(0, _anchor + Vector3.up * 3f);
+                // верёвка выходит ровно из потолка: выше него её не рисуем
+                Vector3 up = _anchor - _bodyPos;
+                float k = up.y > 0.001f ? Mathf.Clamp01((ceiling - _bodyPos.y) / up.y) : 0f;
+                rope.enabled = k > 0f;
+                rope.SetPosition(0, _bodyPos + up * k);
                 rope.SetPosition(1, _bodyPos);
             }
+            PulseEyes();
             Creak(g, dt);
             if (beam) beam.position = new Vector3(_bodyPos.x, ceiling - 0.02f, _bodyPos.z);
             if (spot)

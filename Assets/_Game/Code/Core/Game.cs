@@ -49,7 +49,7 @@ namespace HBA
         /// <summary>Спрятать интерфейс, не отнимая управления (финал).</summary>
         public bool HudHidden { get; set; }
         public void SetPhase(Phase p) => Phase = p;
-        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen) || MemoryView.IsOpen || Cinematic;
+        public bool UiBlocksInput => DevConsole.IsOpen || AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen) || MemoryView.IsOpen || Cinematic;
         public bool TimerRunning => cake && cake.Burning;
 
         // ---------- числа из желаний ----------
@@ -86,6 +86,8 @@ namespace HBA
             Hud = Hud.Create(this);
             Wishes = WishScreen.Create(this);
             MemoryView.Create(transform);
+            HorrorMode.Create(this);
+            ShedSecret.Create(this);
             if (!Soundscape.I) new GameObject("Soundscape").AddComponent<Soundscape>().transform.SetParent(transform, false);
         }
 
@@ -126,6 +128,7 @@ namespace HBA
                 if (FinaleNext)
                 {
                     Progress.Save();
+                    candy.Clear();
                     yield return finale.Run();
                     Dread.Override = -1; // стадия, выбранная в F1, в новый круг не переходит
                 }
@@ -212,7 +215,7 @@ namespace HBA
             echo.SetOn(false);
             if (unraveling) unraveling.Night(Dread.Stage);
             spots.EndDay();
-            candy.CollectAll();
+            // конфеты остаются на траве: ночью их собирают руками, [E]
             mom.Waving = false;
             StartCoroutine(atmosphere.Fade(1f, 2.6f));
             yield return new WaitForSeconds(1.2f);
@@ -307,11 +310,12 @@ namespace HBA
             echo.SetOn(!echo.On);
         }
 
-        public void OnPinataHit(Pinata p) => _firstHit = true;
-        public void OnCandyCollected(int value) { }
+        public void OnPinataHit(Pinata p) { _firstHit = true; HorrorMode.OnHit(p); }
+        public void OnCandyCollected(int value, bool gold) { if (Hud) Hud.CandyGained(value, gold); }
         public void OnPinataBroken(Pinata p, Vector3 at)
         {
             Progress.D.broken++;
+            HorrorMode.OnBroken(p, at);
             if (cake) cake.AddTime(SecondsPerBreak);
         }
     }

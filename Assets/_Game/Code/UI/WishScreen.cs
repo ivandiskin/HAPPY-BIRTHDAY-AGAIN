@@ -48,6 +48,9 @@ namespace HBA
         readonly List<Object> _generated=new();
         WishData _hover;
         Sprite _round,_candyIcon,_lockIcon,_checkIcon,_star,_halo,_dot,_line;
+        /// <summary>Нарисованная конфета и скруглённая плашка — те же, что у счётчика в HUD.</summary>
+        public Sprite CandySprite=>_candyIcon;
+        public Sprite RoundPanel=>_round;
         bool _subscribed;
         float _hoverSoundAt;
         public bool IsOpen{get;private set;}

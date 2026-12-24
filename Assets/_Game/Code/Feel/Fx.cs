@@ -25,7 +25,7 @@ namespace HBA
         static readonly Color32 Cream = new Color32(255, 238, 214, 110);
 
         FxArt _art;
-        ParticleSystem _flash, _starFist, _starBat, _streaks, _ring, _puff, _paper, _strips, _candy, _confetti, _ribbons, _twinkle;
+        ParticleSystem _flash, _starFist, _starBat, _streaks, _ring, _puff, _paper, _strips, _candy, _confetti, _ribbons, _twinkle, _blood;
 
         void Awake()
         {
@@ -46,6 +46,22 @@ namespace HBA
         public static void Confetti(Vector3 pos, int count) => Emit(_i ? _i.confetti : null, pos, Vector3.up, count, 4.5f);
         public static void Smoke(Vector3 pos, int count, float speed = 0.5f) => Emit(_i ? _i.smoke : null, pos, Vector3.up, count, speed);
         public static void Sparks(Vector3 pos, int count) => Emit(_i ? _i.sparks : null, pos, Vector3.up, count, 1.4f);
+
+        /// <summary>Тёмно-красные капли: разлетаются и падают. Включаются из консоли (HorrorMode.Blood).</summary>
+        public static void Blood(Vector3 pos, Vector3 dir, int count, float speed)
+        {
+            if (!_i || !_i._blood) return;
+            var p = new ParticleSystem.EmitParams();
+            for (int i = 0; i < count; i++)
+            {
+                p.position = pos + Random.insideUnitSphere * 0.08f;
+                p.velocity = (dir + Random.insideUnitSphere).normalized * (speed * Random.Range(0.35f, 1.15f));
+                p.startColor = Color32.Lerp(new Color32(70, 2, 4, 255), new Color32(150, 8, 10, 255), Random.value);
+                p.startSize = Random.Range(0.03f, 0.09f);
+                p.startLifetime = Random.Range(0.55f, 1.1f);
+                _i._blood.Emit(p, 1);
+            }
+        }
 
         static void Emit(ParticleSystem ps, Vector3 pos, Vector3 dir, int count, float speed)
         {
@@ -215,6 +231,7 @@ namespace HBA
             _puff = Make("Puff", _art.puff, 64, -0.02f, false, grow, 0.15f);
             Air(_puff, 0.1f, 0.12f, 0f, 1f);
             _candy = Make("CandyBits", _art.candy, 60, 1f, false, paper, 1f);
+            _blood = Make("Blood", _art.puff, 320, 1.1f, false, Curve(0f, 0.7f, 0.2f, 1f, 1f, 0.45f), 0.8f);
             _twinkle = Make("Twinkle", _art.twinkle, 90, 0.06f, false, blink, 0.8f);
             Air(_twinkle, 0.2f, 0.12f, 0.15f, 0.8f);
 
