@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace HBA
 {
@@ -16,6 +19,52 @@ namespace HBA
         /// <summary>Насколько эффект проявлен сейчас.</summary>
         public float Amount { get; private set; }
         float _glitch;
+        UniversalRenderPipelineAsset _pipeline;
+        readonly List<(ScriptableRendererFeature feature, bool wasActive)> _passes = new();
+
+        // Full-screen features copy the camera color buffer even when the shader returns
+        // its input unchanged. Skip the entire pass when its effect is inactive.
+        void GateRenderPasses()
+        {
+            var current = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (_pipeline != current)
+            {
+                RestoreRenderPasses();
+                _pipeline = current;
+                if (_pipeline)
+                {
+                    foreach (var data in _pipeline.rendererDataList)
+                    {
+                        if (!data) continue;
+                        foreach (var feature in data.rendererFeatures)
+                        {
+                            if (!feature || (feature.name != "HBA PsxPost" && feature.name != "HBA EchoMask")) continue;
+                            if (_passes.Exists(p => p.feature == feature)) continue;
+                            _passes.Add((feature, feature.isActive));
+                        }
+                    }
+                }
+            }
+            bool echo = Game.I && Game.I.echo && Game.I.echo.On;
+            foreach (var entry in _passes)
+            {
+                if (!entry.feature) continue;
+                bool active = entry.wasActive && (entry.feature.name == "HBA PsxPost" ? Amount >= 0.001f : echo);
+                if (entry.feature.isActive != active) entry.feature.SetActive(active);
+            }
+        }
+
+        // Never persist runtime toggles into the renderer assets or leave the editor changed.
+        void RestoreRenderPasses()
+        {
+            foreach (var entry in _passes)
+                if (entry.feature && entry.feature.isActive != entry.wasActive)
+                    entry.feature.SetActive(entry.wasActive);
+            _passes.Clear();
+            _pipeline = null;
+        }
+
+        void OnDisable() => RestoreRenderPasses();
 
         // По стадиям 0..6: доля эффекта, строк на экране, уровней цвета.
         static readonly float[] StageAmount = { 0f, 0f, 0.3f, 0.5f, 0.7f, 0.85f, 1f };
@@ -65,6 +114,7 @@ namespace HBA
             Shader.SetGlobalFloat(Rows, StageRows[stage]);
             Shader.SetGlobalFloat(Levels, StageLevels[stage]);
             Shader.SetGlobalFloat(DreadId, Mathf.Clamp01(d * d * 0.7f + _glitch));
+            GateRenderPasses();
         }
 
         void OnDestroy()
