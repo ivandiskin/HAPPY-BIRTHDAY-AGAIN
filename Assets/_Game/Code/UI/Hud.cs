@@ -35,7 +35,7 @@ namespace HBA
             public bool gold;
         }
         const float FlyTime = 0.42f;
-        static readonly Color Plum = new(0.25f, 0.13f, 0.27f, 0.93f);
+        static readonly Color SlotRimColor = new(0.8f, 0.72f, 1f, 0.35f);
         static readonly Color GoldTint = new(1f, 0.82f, 0.25f);
         readonly List<Flying> _flying = new();
         RectTransform _counter;
@@ -90,40 +90,29 @@ namespace HBA
             _cross.rectTransform.anchoredPosition = Vector2.zero;
             _cross.rectTransform.sizeDelta = new Vector2(10, 10);
 
-            var cr = _counter = Ui.Rect("Candy", root, new Vector2(1, 1), new Vector2(-181, -80), new Vector2(290, 104));
-            _plateEdge = Ui.Box(cr, Pink, "PlateEdge");
-            Ui.Stretch(_plateEdge.rectTransform, -5);
-            _plate = Ui.Box(cr, Plum, "Plate");
+            // Horror branch's round inventory slot, adapted to the current HUD position.
+            var cr = _counter = Ui.Rect("Candy", root, new Vector2(1, 1), new Vector2(-88, -80), new Vector2(104, 104));
+            _plate = Ui.Box(cr, Color.white, "Plate");
             Ui.Stretch(_plate.rectTransform, 0);
+            _plateEdge = Ui.Box(cr, SlotRimColor, "PlateEdge");
+            Ui.Stretch(_plateEdge.rectTransform, 0);
             _candyIcon = Ui.Box(cr, Color.white, "Icon");
-            Place(_candyIcon.rectTransform, new Vector2(0, 0.5f), new Vector2(56, 0), new Vector2(100, 100));
-            _candy = Ui.Label(cr, "", 66, TextAnchor.MiddleRight, Cream);
-            Ui.Stretch(_candy.rectTransform, 0);
-            _candy.rectTransform.offsetMin = new Vector2(108, 0);
-            _candy.rectTransform.offsetMax = new Vector2(-24, 0);
-            _candy.fontStyle = FontStyle.Bold;
-            _candy.alignByGeometry = true; // у рукописного шрифта цифры иначе прижаты к низу таблички
+            Place(_candyIcon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78, 78));
+            var countRect = Ui.Rect("Count", cr, new Vector2(1, 0), new Vector2(4, -3), new Vector2(154, 45), new Vector2(1, 0));
+            _candy = CounterPixel(countRect, 36, TextAnchor.LowerRight);
             _candy.resizeTextForBestFit = true;
-            _candy.resizeTextMinSize = 28;
-            _candy.resizeTextMaxSize = 66;
-            var gr = Ui.Rect("Gain", cr, new Vector2(0, 0.5f), new Vector2(-20, 0), new Vector2(260, 90), new Vector2(1, 0.5f));
-            _gain = Ui.Label(gr, "", 58, TextAnchor.MiddleRight, Cream);
-            _gain.fontStyle = FontStyle.Bold;
-            _gain.alignByGeometry = true;
-            Ui.Stretch(_gain.rectTransform, 0);
-            var go = _gain.gameObject.AddComponent<Outline>();
-            go.effectColor = new Color(0.15f, 0.05f, 0.12f, 0.9f);
-            go.effectDistance = new Vector2(2.5f, -2.5f);
-            var co = _candy.gameObject.AddComponent<Outline>();
-            co.effectColor = new Color(0.15f, 0.05f, 0.12f, 0.8f);
-            co.effectDistance = new Vector2(2, -2);
+            _candy.resizeTextMinSize = 6;
+            _candy.resizeTextMaxSize = 12;
+            var gr = Ui.Rect("Gain", cr, new Vector2(0, 0.5f), new Vector2(-12, 0), new Vector2(260, 70), new Vector2(1, 0.5f));
+            _gain = CounterPixel(gr, 42, TextAnchor.MiddleRight);
 
             // Счётчик однажды оказывается не про конфеты (поздние стадии), а под ним — ряд найденных вещей.
             _tooth = Ui.Box(_candyIcon.transform.parent, Color.white, "Tooth");
             _tooth.sprite = MemoryIcon("tooth");
             _tooth.preserveAspect = true;
-            Place(_tooth.rectTransform, new Vector2(0, 0.5f), new Vector2(56, 0), new Vector2(72, 72));
+            Place(_tooth.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78, 78));
             _tooth.enabled = false;
+            countRect.SetAsLastSibling();
             string[] icons = { "photo", "drawing", "card", "gift", "box" };
             for (int i = 0; i < _found.Length; i++)
             {
@@ -310,19 +299,63 @@ namespace HBA
 
         Vector2 CounterPoint() => _canvas.transform.InverseTransformPoint(_candyIcon.transform.position);
 
-        /// <summary>Картинки берём у экрана желаний: он создаётся позже HUD.</summary>
+        static Font _counterFont;
+        static Sprite _slotDisk, _slotRim;
+
+        // Isolated pixel font: do not affect other text in the HUD or wish menu.
+        static Text CounterPixel(Transform parent, int size, TextAnchor alignment)
+        {
+            const float scale = 3f;
+            if (!_counterFont)
+            {
+                try { _counterFont = Font.CreateDynamicFontFromOSFont(new[] { "Lucida Console", "Consolas", "Courier New", "Arial" }, 12); }
+                catch { _counterFont = null; }
+                if (!_counterFont) _counterFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            // Scale the container, not the text, so the existing pickup pulse still works.
+            var dock = Ui.Rect("PixelDock", parent, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            dock.anchorMin = new Vector2(1f / 3f, 1f / 3f);
+            dock.anchorMax = new Vector2(2f / 3f, 2f / 3f);
+            dock.localScale = Vector3.one * scale;
+            var t = Ui.Label(dock, "", Mathf.RoundToInt(size / scale), alignment, Cream);
+            t.font = _counterFont;
+            t.fontStyle = FontStyle.Normal;
+            Ui.Stretch(t.rectTransform, 0);
+            var shadow = t.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0.06f, 0.02f, 0.08f, 0.85f);
+            shadow.effectDistance = new Vector2(1, -1);
+            return t;
+        }
+
+        // Same dark disk and thin rim as the horror HUD, generated once per session.
+        static Sprite CounterCircle(bool rim)
+        {
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = rim ? "CandySlotRim" : "CandySlot", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
+            var px = new Color[n * n];
+            const float r = n * 0.5f - 1f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n * 0.5f, n * 0.5f));
+                float inside = Mathf.Clamp01(r - d);
+                float ring = Mathf.Clamp01(1f - Mathf.Abs(d - (r - 1.5f)) / 1.5f);
+                px[y * n + x] = rim ? new Color(1, 1, 1, ring * inside) : new Color(0.07f, 0.04f, 0.10f, 0.78f * inside);
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        }
+
         void Skin()
         {
-            var w = _g.Wishes;
-            if (_skinned || !w || !w.CandySprite) return;
+            if (_skinned) return;
             _skinned = true;
-            foreach (var p in new[] { _plateEdge, _plate })
-            {
-                p.sprite = w.RoundPanel;
-                p.type = Image.Type.Sliced;
-                p.pixelsPerUnitMultiplier = 0.6f;
-            }
-            _candyIcon.sprite = w.CandySprite;
+            if (!_slotDisk) _slotDisk = CounterCircle(false);
+            if (!_slotRim) _slotRim = CounterCircle(true);
+            _plate.sprite = _slotDisk;
+            _plateEdge.sprite = _slotRim;
+            _candyIcon.sprite = MemoryIcon("candy");
             _candyIcon.preserveAspect = true;
         }
 
@@ -370,6 +403,8 @@ namespace HBA
         {
             if (_g == null) return;
             Skin();
+            if (_counterFont && _counterFont.material && _counterFont.material.mainTexture && _counterFont.material.mainTexture.filterMode != FilterMode.Point)
+                _counterFont.material.mainTexture.filterMode = FilterMode.Point;
             _hitPulse = Mathf.MoveTowards(_hitPulse, 0f, Time.unscaledDeltaTime * 6f);
             _cross.rectTransform.localScale = Vector3.one * (1f + _hitPulse * 1.1f);
             _cross.color = Color.Lerp(Color.white, _hitColor, Mathf.Clamp01(_hitPulse * 1.5f));
@@ -407,7 +442,7 @@ namespace HBA
             _candyIcon.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(_candyPulse * Mathf.PI * 3f) * 14f * _candyPulse);
             _candy.rectTransform.localScale = Vector3.one * (1f + _candyPulse * 0.14f);
             _candy.color = Color.Lerp(Cream, GoldTint, _goldPulse);
-            _plateEdge.color = Color.Lerp(Pink, hot, Mathf.Max(_candyPulse, _goldPulse));
+            _plateEdge.color = Color.Lerp(SlotRimColor, hot, Mathf.Max(_candyPulse, _goldPulse));
             float gainLeft = _gainUntil - Time.unscaledTime;
             _gain.text = gainLeft > 0f ? "+" + _gainSum : "";
             Color gc = _gainGold ? GoldTint : Cream;
