@@ -281,7 +281,8 @@ def build_picture_frame():
 
 # ------------------------------------------------------------------ GiftBox
 def build_giftbox():
-    """Wrapped present with a lopsided bow. Origin bottom centre."""
+    """Wrapped present with a lopsided bow. Origin bottom centre.
+    The lid, its ribbon and the bow are a separate child "Lid": the box opens in the game."""
     rng = random.Random(11006)
     C.reset_scene()
     g = C.Geo()
@@ -290,8 +291,17 @@ def build_giftbox():
     g.add_geo(C.bm_to_geo(box, "M_Teal"))
     lid = C.bm_lumpy_box((S + 0.014, S * 0.95 + 0.014, 0.045), (0, 0, 0), cuts=2, round_amt=0.08, jitter=0.002, rng=rng)
     C.bm_xform(lid, (0.004, 0, H - 0.024), (0.0, 0.03, 0.03))
-    g.add_geo(C.bm_to_geo(lid, "M_Teal"))
-    bvh_bm = C.geo_to_bm(g)
+    top_g = C.Geo()                          # всё, что снимается вместе с крышкой
+    top_g.add_geo(C.bm_to_geo(lid, "M_Teal"))
+    rim = H - 0.024 - 0.0225                 # нижний край крышки
+    # тёмное дно видно, когда крышка снята
+    q = S * 0.5 - 0.02
+    g.add_geo(flat_poly([Vector((-q, -q, H - 0.028)), Vector((q, -q, H - 0.028)), Vector((q, q, H - 0.028)), Vector((-q, q, H - 0.028))],
+                        (0, 0, 1), "M_Ink"))
+    both = C.Geo()
+    both.add_geo(g)
+    both.add_geo(top_g)
+    bvh_bm = C.geo_to_bm(both)
     bvh = BVHTree.FromBMesh(bvh_bm)
     C_ = Vector((0, 0, H / 2))
     for k in range(30):
@@ -299,7 +309,7 @@ def build_giftbox():
         hit, n = C.surface_hit(bvh, C_, d)
         if hit is None or n.z < -0.5 or abs(hit.x) < 0.03 or abs(hit.y) < 0.03:
             continue
-        g.add_geo(C.disc_geo(hit + n * 0.0015, n, rng.uniform(0.01, 0.015), "M_Cream", segs=6))
+        (top_g if hit.z > rim else g).add_geo(C.disc_geo(hit + n * 0.0015, n, rng.uniform(0.01, 0.015), "M_Cream", segs=6))
     # ribbon cross: rays cast from the box centre sweep across the lid and down each side
     for (ax_x, ax_y) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         path = []
@@ -319,7 +329,7 @@ def build_giftbox():
                 continue
             n = (na + nb).normalized()
             sv = n.cross(d).normalized() * 0.015
-            g.add_geo(flat_poly([a - sv, b - sv, b + sv, a + sv], n, "M_Yellow"))
+            (top_g if min(a.z, b.z) > rim else g).add_geo(flat_poly([a - sv, b - sv, b + sv, a + sv], n, "M_Yellow"))
     hit, n = C.surface_hit(bvh, Vector((0, 0, H * 0.55)), (0, 0, 1))
     top = hit + Vector((0, 0, 0.004))
     for s, size, tilt in ((-1, 0.075, 0.5), (1, 0.05, -0.3)):
@@ -329,12 +339,13 @@ def build_giftbox():
             loop.append(top + Vector((s * (size * 0.5 + math.cos(a + math.pi) * -size * 0.5),
                                       math.sin(tilt) * 0.03 * math.sin(a),
                                       0.012 + math.sin(a) * size * 0.32 + size * 0.3)))
-        g.add_geo(C.tube_geo(loop, [0.011 * (1 + 0.25 * math.sin(k)) for k in range(13)], "M_Main", segs=6))
-    g.add_geo(C.bm_to_geo(C.prim_sphere(0.018, 8, 6), "M_Main").transformed(Matrix.Translation(top + Vector((0, 0, 0.014)))))
+        top_g.add_geo(C.tube_geo(loop, [0.011 * (1 + 0.25 * math.sin(k)) for k in range(13)], "M_Main", segs=6))
+    top_g.add_geo(C.bm_to_geo(C.prim_sphere(0.018, 8, 6), "M_Main").transformed(Matrix.Translation(top + Vector((0, 0, 0.014)))))
     for s in (-1, 1):
         tail = [top + Vector((0, 0, 0.01)), top + Vector((s * 0.03, -0.04, 0.0)), top + Vector((s * 0.05, -0.1, -0.008))]
-        g.add_geo(C.tube_geo(tail, [0.009, 0.008, 0.007], "M_Main", segs=5))
+        top_g.add_geo(C.tube_geo(tail, [0.009, 0.008, 0.007], "M_Main", segs=5))
     root = g.to_object("GiftBox")
+    C.mesh_root("Lid", top_g, parent=root, origin=Vector((0.004, 0, H - 0.024)))
     C.finish_asset(root, views=[(0.45, -1.0, 0.6), (-0.9, 0.6, 0.3)], res=420)
 
 

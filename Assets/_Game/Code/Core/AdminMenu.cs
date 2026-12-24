@@ -136,13 +136,19 @@ namespace HBA
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Закрыть", GUILayout.Width(80))) Close();
             GUILayout.EndHorizontal();
-            _scroll = GUILayout.BeginScrollView(_scroll);
+            // ширину задаём сами: иначе длинные ряды кнопок раздвигают содержимое шире окна
+            _scroll = GUILayout.BeginScrollView(_scroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            _width = box.width - 24 - 24;
+            GUILayout.BeginVertical(GUILayout.Width(_width));
             DrawLook();
             DrawChecks(g);
+            GUILayout.EndVertical();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
             GUI.matrix = oldMatrix;
         }
+
+        float _width; // ширина содержимого окна
 
         void Head(string title) { GUILayout.Space(8); GUILayout.Label(title, _head); }
 
@@ -154,7 +160,7 @@ namespace HBA
             if (style)
             {
                 Head("Стиль мира");
-                int mode = GUILayout.Toolbar(style.Mode, WorldStyle.Names);
+                int mode = GUILayout.Toolbar(style.Mode, WorldStyle.Names, GUILayout.Width(_width));
                 if (mode != style.Mode) style.SetMode(mode);
                 bool outline = GUILayout.Toggle(style.Outline, " Обводка");
                 float width = style.OutlineWidth, power = style.OutlineStrength;
@@ -169,7 +175,7 @@ namespace HBA
             if (look)
             {
                 Head("Камера");
-                int preset = GUILayout.Toolbar(look.Mode, CameraLook.Names);
+                int preset = GUILayout.Toolbar(look.Mode, CameraLook.Names, GUILayout.Width(_width));
                 if (preset != look.Mode) look.SetMode(preset);
                 if (look.Mode != 0)
                 {
@@ -183,7 +189,7 @@ namespace HBA
             if (psx)
             {
                 Head("PSX-эффект");
-                int mode = GUILayout.Toolbar(psx.Mode, PsxLook.Names);
+                int mode = GUILayout.Toolbar(psx.Mode, PsxLook.Names, GUILayout.Width(_width));
                 float strength = mode == 1 ? psx.Strength : Slider("Сила", psx.Strength, 0f, 1f);
                 if (mode != psx.Mode || strength != psx.Strength) psx.Set(mode, strength);
             }
@@ -217,14 +223,14 @@ namespace HBA
             GUILayout.Label(Progress.TestSave ? "Тестовое сохранение. Свой прогресс не меняется." : "Любая кнопка ниже включит тестовое сохранение.", _note);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("День", GUILayout.Width(60));
+            GUILayout.Label("День", GUILayout.Width(46));
             if (GUILayout.Button("−", GUILayout.Width(28))) _day = Mathf.Max(1, _day - 1);
             GUILayout.Label(_day.ToString(), GUILayout.Width(28));
             if (GUILayout.Button("+", GUILayout.Width(28))) _day++;
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Стадия", GUILayout.Width(60));
-            _stage = GUILayout.Toolbar(_stage + 1, new[] { "Авто", "0", "1", "2", "3", "4", "5", "6" }) - 1;
+            GUILayout.Label("Стадия", GUILayout.Width(46));
+            _stage = GUILayout.Toolbar(_stage + 1, new[] { "Авто", "0", "1", "2", "3", "4", "5", "6" }, GUILayout.Width(_width - 54)) - 1;
             GUILayout.EndHorizontal();
             if (GUILayout.Button("Начать этот день")) { Close(); GoTo(_day, _stage); }
 

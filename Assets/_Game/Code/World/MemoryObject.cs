@@ -131,15 +131,16 @@ namespace HBA
                 _opened = true;
                 var g = Game.I;
                 if (g && g.sfx) Sfx.Play(g.sfx.pop, transform.position, 0.5f, 0.8f);
-                // у нынешней модели крышка не отделяется: тогда только хлопок и короткая пауза
-                if (!lid) yield return new WaitForSeconds(0.3f);
-                Vector3 p0 = lid ? lid.localPosition : default;
-                for (float t = 0; lid && t < 0.5f; t += Time.deltaTime)
+                // крышка перелетает через край и прислоняется к боку коробки (доли — в единицах модели)
+                var side = new Vector3(0.172f, 0.125f, 0);
+                for (float t = 0; lid && t < 1f;)
                 {
-                    lid.localPosition = p0 + new Vector3(0.15f * t, Mathf.Sin(t / 0.5f * Mathf.PI) * 0.25f + t * 0.1f, 0);
-                    lid.localRotation = _lidRot * Quaternion.Euler(0, 0, -100f * t / 0.5f);
+                    t = Mathf.Min(1f, t + Time.deltaTime / 0.55f);
+                    lid.localPosition = Vector3.Lerp(_lidRest, side, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 0.14f);
+                    lid.localRotation = _lidRot * Quaternion.Euler(0, 0, -80f * Ease.InOutCubic(t));
                     yield return null;
                 }
+                yield return new WaitForSeconds(0.25f);
             }
             string line = _stage switch { <= 1 => "", <= 3 => "Обрывки бумажной бахромы.", 4 => "", _ => "" };
             MemoryView.Show(MemoryArt.Gift(_stage), line);
