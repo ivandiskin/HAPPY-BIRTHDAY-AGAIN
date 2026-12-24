@@ -44,11 +44,17 @@ namespace HBA
         RenderTexture _rt;
         Transform _turn, _mesh, _wall;
         LineRenderer _thread;
+        Vector3 _threadStart; float _threadSlack; bool _threadReady;
         MeshCollider _surface;
         Material _mural;
         Bounds _bounds;
         Shader _shader;
         bool _longX, _open, _drag;
+        // Render-only tether: a single damped spring, no extra simulation objects.
+        bool _grabCandidate, _grabActive;
+        Vector2 _grabScreen, _grabStart, _tether, _tetherVelocity, _pullTarget;
+        Vector3 _grabPoint;
+        const float PullLimitX=.54f, PullDown=.28f, PullUp=.34f;
         float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw;
         float _zoom=1f, _targetZoom=1f;
         WishData _selected;
@@ -134,7 +140,7 @@ namespace HBA
             BuildCharms();
             // The paper model hangs from an unobtrusive thread which does not rotate with the body.
             var rope=Part("Thread",transform).AddComponent<LineRenderer>();
-            _thread=rope;rope.useWorldSpace=false;rope.positionCount=2;
+            _thread=rope;rope.useWorldSpace=false;rope.positionCount=5;
             UpdateThread();
             rope.startWidth=.012f;rope.endWidth=.012f;rope.numCapVertices=2;
             var ropeMat=Make("Wish thread");ropeMat.SetColor("_BaseColor",new Color(.8f,.70f,.55f));rope.sharedMaterial=ropeMat;
@@ -231,6 +237,7 @@ namespace HBA
         {
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;_drag=false; _zoom=_targetZoom=1;
+            ResetTether();
             _turn.localScale=Vector3.one; _turn.localPosition=new Vector3(0,.35f,0);
             var initial=_charms.Find(c=>c.wish==selection);
             if(initial!=null && Vector3.Dot(Quaternion.Euler(0,_yaw,0)*initial.normal,Vector3.back)<-.1f)_yaw=_targetYaw=_yaw+180;
@@ -239,7 +246,7 @@ namespace HBA
         }
         public void Hide()
         {
-            _open=false;_drag=false;
+            _open=false;_drag=false;ResetTether();
             if(_camera)_camera.enabled=false;
             if(_surface)_surface.enabled=false;
             gameObject.SetActive(false);
@@ -251,8 +258,18 @@ namespace HBA
             // The source intact FBX already contains two suspension strings; their top meets at local X/Z = 0.
             var apex=_mesh.TransformPoint(new Vector3(0,_bounds.max.y,0));
             var start=transform.InverseTransformPoint(apex);
-            _thread.SetPosition(0,start);
-            _thread.SetPosition(1,new Vector3(start.x,3.1f,start.z));
+            // Fixed ceiling point, attached to the existing model suspension.
+            Vector3 ceiling=new Vector3(0,3.1f,0);
+            float slack=Mathf.Max(0,_tether.y)*.38f*(_tether.x<=0?1:-1);
+            if(_threadReady && (start-_threadStart).sqrMagnitude<.0000001f && Mathf.Abs(slack-_threadSlack)<.0001f)return;
+            _threadReady=true;_threadStart=start;_threadSlack=slack;
+            for(int i=0;i<_thread.positionCount;i++)
+            {
+                float t=i/(float)(_thread.positionCount-1);
+                Vector3 q=Vector3.Lerp(start,ceiling,t);
+                q.x+=Mathf.Sin(t*Mathf.PI)*slack;
+                _thread.SetPosition(i,q);
+            }
         }
         void SizeTarget()
         {
@@ -285,7 +302,11 @@ namespace HBA
             }
             ApplyZones(true);
         }
-        public void Purchased(WishData w){foreach(var c in _charms)if(c.wish==w)c.bounce=1;}
+        public void Purchased(WishData w)
+        {
+            foreach(var c in _charms)if(c.wish==w)c.bounce=1;
+            _tetherVelocity.y=Mathf.Clamp(_tetherVelocity.y+.30f,-2.8f,2.8f);
+        }
         void ApplyZones(bool force)
         {
             bool dirty=force;
@@ -303,6 +324,70 @@ namespace HBA
             }
             if(!dirty)return;
             foreach(var m in _paper){m.SetInt("_ZoneCount",_charms.Count);m.SetVectorArray("_Zones",_zones);m.SetVectorArray("_Marks",_marks);m.SetVectorArray("_MarkStyle",_markStyle);m.SetVectorArray("_MarkInfo",_markInfo);}
+        }
+        void ResetTether()
+        {
+            _grabCandidate=_grabActive=false;
+            _tether=_tetherVelocity=_pullTarget=_grabScreen=_grabStart=Vector2.zero;
+            _grabPoint=Vector3.zero;
+        }
+        void StepTether(float dt)
+        {
+            // Exact underdamped spring solution, stable at variable frame times.
+            if(!_grabActive && _tether==Vector2.zero && _tetherVelocity==Vector2.zero)return;
+            float w=_grabActive?17f:8.5f, ratio=_grabActive?.82f:.34f;
+            float damping=ratio*w, wd=w*Mathf.Sqrt(1-ratio*ratio);
+            float phase=wd*dt, k=Mathf.Exp(-damping*dt);
+            float sine=Mathf.Sin(phase), cosine=Mathf.Cos(phase);
+            Vector2 target=_grabActive?_pullTarget:Vector2.zero;
+            Vector2 a=_tether-target, b=(_tetherVelocity+a*damping)/wd;
+            Vector2 wave=a*cosine+b*sine;
+            _tether=target+wave*k;
+            _tetherVelocity=(-a*wd*sine+b*wd*cosine-wave*damping)*k;
+            // Bound even abrupt flings and dissipate energy at the limits.
+            float x=Mathf.Clamp(_tether.x,-PullLimitX,PullLimitX), y=Mathf.Clamp(_tether.y,-PullDown,PullUp);
+            if(x!=_tether.x)_tetherVelocity.x*=-.22f;
+            if(y!=_tether.y)_tetherVelocity.y*=-.22f;
+            _tether=new Vector2(x,y);
+            if(!_grabActive && _tether.sqrMagnitude<.000001f && _tetherVelocity.sqrMagnitude<.00001f)
+                _tether=_tetherVelocity=Vector2.zero;
+        }
+        void UpdateGrab(Mouse mouse,bool inputAllowed)
+        {
+            if(!inputAllowed||mouse==null||_drag)
+            {
+                _grabCandidate=_grabActive=false;_pullTarget=Vector2.zero;return;
+            }
+            Vector2 screen=mouse.position.ReadValue();
+            if(mouse.leftButton.wasPressedThisFrame)
+            {
+                _grabActive=false;_grabScreen=screen;_grabStart=_tether;
+                _grabCandidate=screen.y>Screen.height*.26f && TryBodyPoint(screen,out _grabPoint);
+            }
+            if(!_grabCandidate)return;
+            Vector2 delta=screen-_grabScreen;
+            float threshold=Mathf.Max(6,Screen.height*.008f);
+            if(mouse.leftButton.isPressed)
+            {
+                if(!_grabActive && delta.sqrMagnitude>=threshold*threshold)_grabActive=true;
+                if(_grabActive)
+                {
+                    // Normalize by viewport height, independent of scroll zoom.
+                    float scale=2.3f/Mathf.Max(1,Screen.height);
+                    Vector2 pull=_grabStart+delta*scale;
+                    _pullTarget=new Vector2(Mathf.Clamp(pull.x,-PullLimitX,PullLimitX),
+                                            Mathf.Clamp(pull.y,-PullDown,PullUp));
+                }
+            }
+            else
+            {
+                // A gesture never changes selection. A click selects the original
+                // paper motif pressed, even if the model was still moving.
+                if(!_grabActive && delta.sqrMagnitude<threshold*threshold && mouse.leftButton.wasReleasedThisFrame)
+                    SelectPoint(_grabPoint);
+                _grabCandidate=_grabActive=false;
+                _pullTarget=Vector2.zero;
+            }
         }
         public void Tick(bool inputAllowed)
         {
@@ -333,28 +418,40 @@ namespace HBA
             // Keep angle bounded so very long rotations do not accumulate float error.
             if(Mathf.Abs(_targetYaw)>720)_targetYaw=Mathf.Repeat(_targetYaw,360);
             _zoom=Mathf.Lerp(_zoom,_targetZoom,1-Mathf.Exp(-dt*13));
-            _turn.localScale=Vector3.one*_zoom;
-            // Lift slightly when close so the model never covers the purchase interface.
-            _turn.localPosition=new Vector3(0,.35f+Mathf.Max(0,_zoom-1)*.62f,0);
-            _turn.localRotation=Quaternion.Euler(_pitch,_yaw,0);UpdateThread();
+            Vector3 scale=Vector3.one*_zoom;
+            if(_turn.localScale!=scale)_turn.localScale=scale;
+            UpdateGrab(mouse,inputAllowed);
+            StepTether(Mathf.Min(dt,.1f));
+            float arc=_tether.x*_tether.x*.32f;
+            Vector3 position=new Vector3(_tether.x,.35f+Mathf.Max(0,_zoom-1)*.62f+_tether.y+arc,0);
+            if(_turn.localPosition!=position)_turn.localPosition=position;
+            Quaternion orbit=Quaternion.Euler(_pitch,_yaw,0);
+            // Roll and rock in camera space regardless of orbit yaw.
+            Quaternion swing=Quaternion.Euler(_tether.y*9f,0,_tether.x*24f);
+            Quaternion pose=swing*orbit;
+            if(_turn.localRotation!=pose)_turn.localRotation=pose;
+            UpdateThread();
             ApplyZones(false);
-            if(inputAllowed && mouse!=null && !_drag && mouse.leftButton.wasPressedThisFrame)
-            {
-                // Lower area belongs to UI buttons; clicks never purchase anything here.
-                Vector2 mousePos=mouse.position.ReadValue();
-                if(mousePos.y>Screen.height*.24f)SelectAt(mousePos);
-            }
+        }
+        bool TryBodyPoint(Vector2 screen,out Vector3 point)
+        {
+            point=default;
+            if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(_image.rectTransform,screen,null,out var pt))return false;
+            Rect r=_image.rectTransform.rect;
+            if(!r.Contains(pt))return false;
+            Vector2 uv=new Vector2(Mathf.InverseLerp(r.xMin,r.xMax,pt.x),Mathf.InverseLerp(r.yMin,r.yMax,pt.y));
+            Ray ray=_camera.ViewportPointToRay(uv);
+            // Sync only on pointer-down, not each rendered frame of the spring.
+            Physics.SyncTransforms();
+            if(!_surface.Raycast(ray,out RaycastHit bodyHit,20))return false;
+            point=_mesh.InverseTransformPoint(bodyHit.point);return true;
         }
         void SelectAt(Vector2 screen)
         {
-            if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(_image.rectTransform,screen,null,out var pt))return;
-            Rect r=_image.rectTransform.rect;
-            Vector2 uv=new Vector2(Mathf.InverseLerp(r.xMin,r.xMax,pt.x),Mathf.InverseLerp(r.yMin,r.yMax,pt.y));
-            Ray ray=_camera.ViewportPointToRay(uv);
-            Physics.SyncTransforms();
-            // Raycast directly against the intact piñata. A motif on the far side cannot be selected.
-            if(!_surface.Raycast(ray,out RaycastHit bodyHit,20))return;
-            Vector3 point=_mesh.InverseTransformPoint(bodyHit.point);
+            if(TryBodyPoint(screen,out var point))SelectPoint(point);
+        }
+        void SelectPoint(Vector3 point)
+        {
             Charm best=null;float nearest=float.MaxValue;
             foreach(var c in _charms)
             {
