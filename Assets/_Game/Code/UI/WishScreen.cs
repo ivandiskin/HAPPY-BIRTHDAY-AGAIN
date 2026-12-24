@@ -389,7 +389,9 @@ namespace HBA
                 if(_g.sfx)Sfx.Play2D(_g.sfx.blow,.9f);
                 StartCoroutine(AutoClose());
             }
-            if(_g.sfx)Sfx.Play2D(_g.sfx.buy,.75f);
+            // A short, soft Magic Mallet reward from the existing licensed bank,
+            // rather than the longer lyre swell. Keep all other gameplay cues unchanged.
+            if(_g.sfx)Sfx.Play2D(_g.sfx.pickup is {Length:>0}?_g.sfx.pickup:_g.sfx.buy,.52f,.94f,.015f);
             if(_nodes.TryGetValue(w,out var card))card.pulse=1f; if(_preview)_preview.Purchased(w);
             _g.OnWishBought(w);Refresh();return true;
         }
