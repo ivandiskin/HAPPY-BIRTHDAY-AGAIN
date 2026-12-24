@@ -692,7 +692,7 @@ namespace HBA.EditorTools
             var style = WorldStyle.Instance;
             var cam = CameraLook.Instance;
             var psx = PsxLook.Instance;
-            Check(style.Mode == 4 && !style.Outline && cam.Mode == 1 && psx.Mode == 0, "по умолчанию: рисованный стиль без обводки, мягкая камера, PSX по сюжету");
+            Check(style.Mode == 4 && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "по умолчанию: рисованный стиль без обводки, Retro, PSX всегда 0.30");
             var ids = new HashSet<string>();
             string Pic(string name) { var t = BotPlaytest.Grab(320, 180); string h = Hash128.Compute(t.GetRawTextureData()).ToString(); DestroyImmediate(t); BotPlaytest.Shot("look_" + name); return h; }
             for (int i = 0; i < WorldStyle.Names.Length; i++) { style.SetMode(i); yield return null; ids.Add(Pic("style_" + WorldStyle.Names[i])); }
@@ -717,10 +717,10 @@ namespace HBA.EditorTools
             Dread.Override = -1;
             style.SetMode(0);
             style.SetOutline(true, 2f, 1f);
-            cam.SetMode(3);
+            cam.SetMode(1);
             AdminMenu.ResetLook();
             yield return null;
-            Check(style.Mode == 4 && !style.Outline && cam.Mode == 1 && psx.Mode == 0 && psx.Strength == 1f, "«Вернуть вид по умолчанию» возвращает всё");
+            Check(style.Mode == 4 && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "«Вернуть вид по умолчанию» возвращает всё");
         }
 
         // ================= движение =================
