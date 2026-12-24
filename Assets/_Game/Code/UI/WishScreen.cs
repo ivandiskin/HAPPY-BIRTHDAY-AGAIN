@@ -47,7 +47,7 @@ namespace HBA
         readonly Dictionary<WishKind,Sprite> _icons=new();
         readonly List<Object> _generated=new();
         WishData _hover;
-        Sprite _round,_candyIcon,_lockIcon,_checkIcon,_star,_halo,_dot,_line;
+        Sprite _round,_candyIcon,_inventoryCandy,_lockIcon,_checkIcon,_star,_halo,_dot,_line;
         /// <summary>Нарисованная конфета и скруглённая плашка — те же, что у счётчика в HUD.</summary>
         public Sprite CandySprite=>_candyIcon;
         public Sprite RoundPanel=>_round;
@@ -112,53 +112,51 @@ namespace HBA
             var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(55,-56),new Vector2(1180,100),new Vector2(0,.5f));
             _header=Label(titleArea,"Загадай желание",47,TextAnchor.MiddleLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
             Ui.Shadowed(_header,2);
-            var balance=Ui.Rect("Candy balance",_root.transform,new Vector2(1,1),new Vector2(-57,-56),new Vector2(245,92),new Vector2(1,.5f));
-            Icon(balance,_candyIcon,Color.white,-52,0,74,74,"Candy");
-            _candy=Label(balance,"",47,TextAnchor.MiddleLeft,Cream,-12,0,160,70,true,new Vector2(0,.5f));
-            Ui.Shadowed(_candy,2);
-            var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,133),new Vector2(1110,266));
-            _title=Label(details,"Выбери желание",38,TextAnchor.MiddleCenter,Cream,0,88,1020,56,true);
-            _infoBody=Label(details,"",25,TextAnchor.MiddleCenter,C(0xE5DCCF),0,41,1000,48);
-            _next=Label(details,"",29,TextAnchor.MiddleCenter,C(0xC4F2BF),0,-3,1030,47,true);
-            _hint=Label(details,"",20,TextAnchor.MiddleCenter,C(0xFFD99C),0,-38,1000,34);
-            Ui.Shadowed(_title,2);Ui.Shadowed(_infoBody,1.5f);Ui.Shadowed(_next,1.5f);
-            _buyFace=Ui.Box(details,Gold,"Buy selected wish");
-            _buyFace.sprite=TicketSprite();_buyFace.type=Image.Type.Simple;Place(_buyFace.rectTransform,0,-92,250,74);
+            // Keep the same round candy inventory motif as the first-person HUD.
+            var balance=Ui.Rect("Candy balance",_root.transform,Vector2.one,new Vector2(-88,-80),new Vector2(112,112));
+            var disk=MaskIcon("Wish balance disk",(x,y)=>Circle(x,y,0,0,.97f),96);
+            var rim=MaskIcon("Wish balance rim",(x,y)=>Ring(x,y,0,0,.90f,.035f),96);
+            Icon(balance,disk,new Color(.07f,.04f,.10f,.78f),0,0,112,112,"Disk");
+            Icon(balance,rim,new Color(.8f,.72f,1f,.65f),0,0,112,112,"Rim");
+            var candyTexture=MemoryArt.Icon("candy");
+            var inventoryCandy=_inventoryCandy=Sprite.Create(candyTexture,new Rect(0,0,candyTexture.width,candyTexture.height),new Vector2(.5f,.5f),candyTexture.width);
+            _generated.Add(inventoryCandy);
+            Icon(balance,inventoryCandy,Color.white,0,16,76,76,"Candy");
+            _candy=Label(balance,"",34,TextAnchor.MiddleCenter,Cream,0,-26,95,39,true);
+            _candy.resizeTextMinSize=16;Ui.Shadowed(_candy,1.5f);
+
+            // A single compact card instead of text fading into the painted fence.
+            // All surfaces are flat colour; the mural remains visible around the plaque.
+            var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,149),new Vector2(744,238));
+            Rounded(details,"Plaque shadow",new Color(.10f,.065f,.16f,.44f),0,-5,744,238);
+            Rounded(details,"Plaque edge",C(0xA48BAA),0,0,744,238);
+            Rounded(details,"Plaque face",C(0x3B304B),0,0,738,232);
+            _title=Label(details,"Выбери желание",37,TextAnchor.MiddleCenter,Cream,0,86,700,42,true);
+            _infoBody=Label(details,"",26,TextAnchor.MiddleCenter,C(0xFFF0DF),0,39,704,52);
+            _next=Label(details,"",28,TextAnchor.MiddleCenter,C(0xC8F4C2),0,-4,700,34,true);
+            _hint=Label(details,"",19,TextAnchor.MiddleCenter,C(0xFFDAA4),0,-37,700,27);
+            _buyFace=Rounded(details,"Buy selected wish",Gold,0,-83,224,55);
             _buy=MakeButton(_buyFace);
             _buy.navigation=new Navigation{mode=Navigation.Mode.None};
-            _buyIcon=Icon(_buyFace.transform,_candyIcon,Color.white,-49,0,62,60,"Price candy");
-            _buyText=Label(_buyFace.transform,"",37,TextAnchor.MiddleLeft,Ink,-7,0,145,55,true,new Vector2(0,.5f));
+            _buyIcon=Icon(_buyFace.transform,inventoryCandy,Color.white,-54,0,52,52,"Price candy");
+            _buyText=Label(_buyFace.transform,"",33,TextAnchor.MiddleCenter,Ink,18,0,115,45,true);
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
-            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-43,56),new Vector2(355,85),new Vector2(1,.5f));
-            var nextImg=Ui.Box(nextArea,new Color(1,1,1,.001f),"Next hit area");Ui.Stretch(nextImg.rectTransform,0);
+
+            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,86),new Vector2(305,64),new Vector2(1,.5f));
+            Rounded(nextArea,"Morning edge",C(0xA48BAA),0,0,305,64);
+            var nextImg=Rounded(nextArea,"Morning face",C(0x514367),0,0,299,58);
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
-            _morningText=Label(nextImg.transform,"Доброе утро  →",29,TextAnchor.MiddleRight,Cream,0,0,346,70,true);
-            Ui.Shadowed(_morningText,2);
+            _morningText=Label(nextImg.transform,"Доброе утро  →",27,TextAnchor.MiddleCenter,Cream,0,0,280,50,true);
             _morning.onClick.AddListener(()=>{ClickSound();Close();});
-            var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(42,52),new Vector2(480,95),new Vector2(0,.5f));
-            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать",21,TextAnchor.MiddleLeft,C(0xE7DCCD),-240,0,470,84,false,new Vector2(0,.5f));
-            Ui.Shadowed(help,1);
+
+            var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,80),new Vector2(440,107),new Vector2(0,.5f));
+            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.MiddleLeft,Cream,-220,0,440,99,false,new Vector2(0,.5f));
+            Ui.Shadowed(help,2);
             return true;
         }
 
-        Sprite TicketSprite()
-        {
-            const int w=250,h=74;var pixels=new Color32[w*h];
-            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
-            {
-                float edge=Mathf.Min(y-3,h-4-y);
-                float notch=Mathf.Abs(y-h*.5f)<10?10-Mathf.Abs(y-h*.5f):0;
-                float d=Mathf.Min(edge,Mathf.Min(x-3-notch,w-4-x-notch));
-                if(d<0)continue;
-                float t=Mathf.PerlinNoise(x*.13f,y*.13f);
-                byte shade=(byte)Mathf.RoundToInt(236+t*17);
-                if(edge<3)shade=(byte)Mathf.Max(0,shade-24);
-                pixels[y*w+x]=new Color32(shade,shade,shade,(byte)Mathf.RoundToInt(Mathf.Clamp01(d+.45f)*255));
-            }
-            return SpriteFrom("Wish paper ticket",w,h,pixels);
-        }
         void SelectWish(WishData wish)
         {
             if(!IsOpen||_closing||!wish||wish==_hover)return;
@@ -207,14 +205,16 @@ namespace HBA
             bool last=w.kind==WishKind.LastWish;
             _title.text=Dread.WishTitle(w,Dread.Stage);
             _infoBody.text=CompactDescription(w,Dread.Stage);
-            _next.text=maxed?WishText.Value(w.kind,lvl,_g.balance):WishText.Value(w.kind,lvl,_g.balance)+"  →  "+WishText.Value(w.kind,lvl+1,_g.balance);
+            string current=WishText.Value(w.kind,lvl,_g.balance).Replace(" [E]","");
+            string next=maxed?"":WishText.Value(w.kind,lvl+1,_g.balance).Replace(" [E]","");
+            _next.text=maxed?current:current+"  →  "+next;
             _hint.text=locked?(last?Dread.LastWishHint:"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
-            _buy.interactable=can;_buyFace.color=can?Gold:C(0x746B83);
-            _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_candyIcon;
+            _buy.interactable=can;_buyFace.color=can?Gold:maxed?C(0x568568):C(0x70657F);
+            _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_inventoryCandy;
             _buyIcon.color=locked||maxed?Cream:Color.white;
             _buyText.color=can?Ink:Cream;
             _buyText.text=maxed?"":CostOf(w).ToString();
-            Place(_buyIcon.rectTransform,maxed?0:-49,0,62,60);
+            Place(_buyIcon.rectTransform,maxed?0:-54,0,52,52);
         }
 
         void BuildTree(RectTransform frame)
