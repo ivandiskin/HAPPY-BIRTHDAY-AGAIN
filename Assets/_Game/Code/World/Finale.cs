@@ -17,7 +17,7 @@ namespace HBA
         [Header("Двор")]
         public TallFigure figure;
         public GameObject[] ceiling;            // весь потолок: в финале его нет
-        public Renderer[] ceilingPanels;        // плафоны висят в воздухе — прячем
+        public Renderer[] hideInRoom;           // плафоны висят в воздухе, газон торчит из коробки — прячем
         public GameObject fringeVeil;           // полоски бахромы перед камерой (ребёнок внутри пиньяты)
         [Header("Комната")]
         public GameObject room;                 // огромная детская вокруг двора-коробки
@@ -109,10 +109,10 @@ namespace HBA
             g.mom.Waving = false;
             g.mom.Frozen = true;
             g.mom.transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(pinFloor - g.mom.transform.position, Vector3.up));
-            // он ждёт у дерева, бита опущена
-            Vector3 side = Vector3.ProjectOnPlane(g.mom.transform.position - pinFloor, Vector3.up).normalized;
-            if (side.sqrMagnitude < 0.01f) side = Vector3.left;
-            Vector3 figureWait = pinFloor + Quaternion.Euler(0, -55f, 0) * side * 2.6f;
+            // он ждёт за ламой, у дерева, бита опущена: с порога его видно, но до него ещё идти
+            Vector3 beyond = Vector3.ProjectOnPlane(pinFloor - g.spawn.position, Vector3.up).normalized;
+            if (beyond.sqrMagnitude < 0.01f) beyond = Vector3.forward;
+            Vector3 figureWait = pinFloor + Quaternion.Euler(0, 25f, 0) * beyond * 2.1f;
             if (figure) figure.Scripted(figureWait, pinFloor, true);
 
             g.SetPhase(Phase.Day);
@@ -276,7 +276,7 @@ namespace HBA
             _ceilingWas = new bool[ceiling != null ? ceiling.Length : 0];
             for (int i = 0; i < _ceilingWas.Length; i++)
                 if (ceiling[i]) { _ceilingWas[i] = ceiling[i].activeSelf; ceiling[i].SetActive(false); }
-            if (ceilingPanels != null) foreach (var r in ceilingPanels) if (r) r.enabled = false;
+            Show(hideInRoom, false);
             if (g.unraveling && g.unraveling.eye) g.unraveling.eye.gameObject.SetActive(false);
             if (room) room.SetActive(true);
 
@@ -387,6 +387,12 @@ namespace HBA
             _g.player.cam.transform.localRotation = Quaternion.identity;
         }
 
+        static void Show(Renderer[] list, bool on)
+        {
+            if (list == null) return;
+            foreach (var r in list) if (r) r.enabled = on;
+        }
+
         void LeaveRoom()
         {
             if (!_roomOn) return;
@@ -395,7 +401,7 @@ namespace HBA
             if (room) room.SetActive(false);
             if (_g.unraveling) _g.unraveling.gradeCap = 1f;
             for (int i = 0; i < _ceilingWas.Length; i++) if (ceiling[i]) ceiling[i].SetActive(_ceilingWas[i]);
-            if (ceilingPanels != null) foreach (var r in ceilingPanels) if (r) r.enabled = true;
+            Show(hideInRoom, true);
             if (feet != null) foreach (var f in feet) if (f) f.localScale = new Vector3(0.01f, 1, 1);
             if (doorLight) doorLight.intensity = _doorLight0;
         }
@@ -418,6 +424,7 @@ namespace HBA
             g.HudHidden = false;
             g.Cinematic = false;
             g.Hud.Letterbox(false);
+            g.candy.Clear(); // конфеты из последней ламы не переходят в новый круг
             Soundscape.I?.ResetAll();
         }
 
@@ -443,12 +450,14 @@ namespace HBA
             d.broken = 0;
             d.balloonGiven = false;
             d.finaleQueued = false;
-            d.stage = 0; // новое утро всё равно начнётся с трещины: см. Dread.Advance
+            d.stage = 0;
+            Dread.Advance(); // новое утро всё равно начнётся с трещины
             Progress.MarkSeen(Seen.Ending);
             Progress.AddCandy(0);
             FreeWorld(g);
             g.player.Frozen = true;
             g.fists.SetFringe(0);
+            Progress.Save(); // на этом титре естественно выйти из игры: финал уже засчитан
             g.SetPhase(Phase.Title);
             yield return g.Hud.Title(false, _ => { });
         }

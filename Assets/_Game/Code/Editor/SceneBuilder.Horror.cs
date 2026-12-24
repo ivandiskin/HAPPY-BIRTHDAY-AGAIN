@@ -162,27 +162,43 @@ namespace HBA.EditorTools
 
             // ---------- финал ----------
             fin.ceiling = new[] { ceiling, env.Find("CeilingExt") }.Where(t => t).Select(t => t.gameObject).Append(un.ceilingHoled).ToArray();
-            fin.ceilingPanels = atmo.panels;
             if (!fin.fringeVeil) fin.fringeVeil = BuildFringeVeil(game.player.cam.transform, game.kit);
             if (!fin.room) BuildRoom(fin, props, yard);
+
+            // Газон рассчитан на широкий двор и торчал бы из коробки: в комнате вместо него кусок точно по стенам.
+            var turf = env.Find("Turf");
+            fin.hideInRoom = (atmo.panels ?? new Renderer[0]).Where(r => r).Append(turf ? turf.GetComponent<Renderer>() : null).Where(r => r).ToArray();
+            if (turf && !fin.room.transform.Find("BoxTurf"))
+            {
+                var group = CopyPlace("BoxTurf", fin.room.transform, turf);
+                Vector3 a = turf.InverseTransformPoint(new Vector3(xl, 0, zb)), c = turf.InverseTransformPoint(new Vector3(xr, 0, zf));
+                Flat("BoxTurf", group, a.x, c.x, a.z, c.z, turf.GetComponent<MeshFilter>().sharedMesh.bounds.center.y, true, turf.GetComponent<Renderer>().sharedMaterial, 1.8f);
+            }
         }
 
         /// <summary>Такой же потолок, как в сцене, но с люком: четыре куска вокруг дыры. Рисунок неба совпадает с целым.</summary>
         static GameObject BuildHoledCeiling(Transform parent, Transform ceiling)
         {
-            var group = Empty("CeilingHoled", parent);
-            group.transform.SetPositionAndRotation(ceiling.position, ceiling.rotation);
-            group.transform.localScale = ceiling.lossyScale;
+            var group = CopyPlace("CeilingHoled", parent, ceiling);
             var b = ceiling.GetComponent<MeshFilter>().sharedMesh.bounds;
             var mat = ceiling.GetComponent<Renderer>().sharedMaterial;
             Vector3 a = ceiling.InverseTransformPoint(new Vector3(HoleX0, 0, HoleZ0)), c = ceiling.InverseTransformPoint(new Vector3(HoleX1, 0, HoleZ1));
             float y = b.center.y;
-            Flat("CeilingHoled_L", group.transform, b.min.x, a.x, b.min.z, b.max.z, y, false, mat, 4f);
-            Flat("CeilingHoled_R", group.transform, c.x, b.max.x, b.min.z, b.max.z, y, false, mat, 4f);
-            Flat("CeilingHoled_B", group.transform, a.x, c.x, b.min.z, a.z, y, false, mat, 4f);
-            Flat("CeilingHoled_F", group.transform, a.x, c.x, c.z, b.max.z, y, false, mat, 4f);
-            group.SetActive(false);
-            return group;
+            Flat("CeilingHoled_L", group, b.min.x, a.x, b.min.z, b.max.z, y, false, mat, 4f);
+            Flat("CeilingHoled_R", group, c.x, b.max.x, b.min.z, b.max.z, y, false, mat, 4f);
+            Flat("CeilingHoled_B", group, a.x, c.x, b.min.z, a.z, y, false, mat, 4f);
+            Flat("CeilingHoled_F", group, a.x, c.x, c.z, b.max.z, y, false, mat, 4f);
+            group.gameObject.SetActive(false);
+            return group.gameObject;
+        }
+
+        /// <summary>Пустышка с тем же положением и масштабом: куски внутри неё рисуют тот же узор, что и образец.</summary>
+        static Transform CopyPlace(string name, Transform parent, Transform sample)
+        {
+            var t = Empty(name, parent).transform;
+            t.SetPositionAndRotation(sample.position, sample.rotation);
+            t.localScale = sample.lossyScale;
+            return t;
         }
 
         // =============== высокий ===============

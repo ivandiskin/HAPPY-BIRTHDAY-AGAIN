@@ -237,7 +237,7 @@ namespace HBA.EditorTools
 
         static void BuildWishes(bool force = false)
         {
-            WishData W(string file, WishKind k, WishBranch branch, float x, int tier, int cost, float growth, int max,
+            WishData W(string file, WishKind k, WishBranch branch, float x, float tier, int cost, float growth, int max,
                 string title, string desc, WishData req = null)
             {
                 string path = $"{Data}/Wishes/{file}.asset";
@@ -287,7 +287,7 @@ namespace HBA.EditorTools
             W("07_Arch", WishKind.Arch, Y, 3.5f, 1, 220, 1f, 1, "Радужная арка",
                 "В дальней стене откроется арка. За ней поляна с одной большой пиньятой. Хватит ли свечей?", wide);
             // Не навык: бесплатная точка в конце дерева. Когда она видна и доступна, решает Dread.
-            W("16_LastWish", WishKind.LastWish, C, 0.2f, 3, 0, 1f, 1, "Последнее желание",
+            W("16_LastWish", WishKind.LastWish, C, 0.1f, 2.95f, 0, 1f, 1, "Последнее желание",
                 "Чтобы этот день рождения наконец закончился.");
         }
     }
