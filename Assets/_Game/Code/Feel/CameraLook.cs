@@ -10,7 +10,8 @@ namespace HBA
     {
         public static CameraLook Instance { get; private set; }
         public static readonly string[] Names = { "Original", "Soft", "Dream", "Retro" };
-        public int Mode { get; private set; } = 1;
+        public const int DefaultMode = 3;
+        public int Mode { get; private set; } = DefaultMode;
         public float Blur { get; private set; }
         public bool DepthBlur { get; private set; }
         public float FocusDistance { get; private set; }
@@ -83,7 +84,7 @@ namespace HBA
 
             _color = _profile.Add<ColorAdjustments>(false);
             _color.saturation.overrideState = _color.contrast.overrideState = true;
-            SetMode(1);
+            SetMode(DefaultMode);
         }
 
         public void SetMode(int mode)

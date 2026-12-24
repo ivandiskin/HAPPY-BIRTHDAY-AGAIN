@@ -200,7 +200,7 @@ namespace HBA
         public static void ResetLook()
         {
             if (WorldStyle.Instance) WorldStyle.Instance.ResetLook();
-            if (CameraLook.Instance) CameraLook.Instance.SetMode(1);
+            if (CameraLook.Instance) CameraLook.Instance.SetMode(CameraLook.DefaultMode);
             if (PsxLook.Instance) PsxLook.Instance.ResetLook();
         }
 

@@ -13,9 +13,11 @@ namespace HBA
         public static PsxLook Instance { get; private set; }
         /// <summary>По сюжету / выключено / полная сила сразу (F1).</summary>
         public static readonly string[] Names = { "По сюжету", "Выкл", "Всегда" };
-        public int Mode { get; private set; }
+        public const int DefaultMode = 2;
+        public const float DefaultStrength = .30f;
+        public int Mode { get; private set; } = DefaultMode;
         /// <summary>Общая сила эффекта, 0..1 (F1).</summary>
-        public float Strength { get; private set; } = 1f;
+        public float Strength { get; private set; } = DefaultStrength;
         /// <summary>Насколько эффект проявлен сейчас.</summary>
         public float Amount { get; private set; }
         float _glitch;
@@ -99,7 +101,7 @@ namespace HBA
             Strength = Mathf.Clamp01(strength);
         }
 
-        public void ResetLook() => Set(0, 1f);
+        public void ResetLook() => Set(DefaultMode, DefaultStrength);
 
         /// <summary>Короткий всплеск помех (удар в финале, вспышка).</summary>
         public static void Glitch(float amount) { if (Instance) Instance._glitch = Mathf.Max(Instance._glitch, amount); }
