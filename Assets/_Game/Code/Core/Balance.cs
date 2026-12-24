@@ -94,8 +94,6 @@ namespace HBA
         public float counterSpeed = 1.1f;
         [Tooltip("Урон встречного удара.")]
         public float counterDamage = 1.25f;
-        [Tooltip("Какую долю награды можно выбить до разлома. Общая сумма не меняется.")]
-        [Range(0f, 0.6f)] public float earlyCandy = 0.4f;
 
         /// <summary>Roll once per pinata, inclusive on both ends. Zero base disables candy.</summary>
         public int RollCandy() => RollCandyReward(candyPerPinata, candyVariance);

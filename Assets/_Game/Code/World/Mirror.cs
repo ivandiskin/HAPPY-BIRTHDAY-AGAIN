@@ -20,6 +20,17 @@ namespace HBA
         public float maxDistance = 9f;
 
         RenderTexture _rt;
+        bool _turnMarked;
+
+        /// <summary>Распад (ставит Unraveling): фигура перестаёт повторять поворот игрока.</summary>
+        public static bool FigureStill;
+        /// <summary>Фигура ростом с ребёнка.</summary>
+        public static float FigureScale = 1f;
+        /// <summary>Фигура стоит спиной.</summary>
+        public static bool FigureAway;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { FigureStill = false; FigureScale = 1f; FigureAway = false; }
 
         void Start()
         {
@@ -59,9 +70,19 @@ namespace HBA
                 reflection.gameObject.SetActive(showFigure);
                 if (showFigure)
                 {
-                    // фигура стоит там же, где игрок, и смотрит туда же
+                    // фигура стоит там же, где игрок, и смотрит туда же…
                     var body = g.player.transform;
-                    reflection.SetPositionAndRotation(new Vector3(body.position.x, body.position.y, body.position.z), body.rotation);
+                    Quaternion rot = body.rotation;
+                    // …пока не перестаёт: поздно ночью она не поворачивается вслед, а смотрит прямо в стекло
+                    if (FigureStill)
+                    {
+                        Vector3 toGlass = Vector3.ProjectOnPlane(c - body.position, Vector3.up);
+                        rot = toGlass.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toGlass) : rot;
+                        if (!_turnMarked && Vector3.Angle(body.forward, toGlass) > 60f) { _turnMarked = true; Progress.MarkSeen(Seen.MirrorTurn); }
+                    }
+                    if (FigureAway) rot *= Quaternion.Euler(0, 180f, 0);
+                    reflection.SetPositionAndRotation(body.position, rot);
+                    reflection.localScale = Vector3.one * FigureScale;
                 }
             }
             if (!active) return;

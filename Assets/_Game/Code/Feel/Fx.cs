@@ -116,19 +116,6 @@ namespace HBA
             }
         }
 
-        /// <summary>Из дырки выпрыгивают блестящие крошки. Только картинка: собрать их нельзя, они гаснут за 0.8 с.</summary>
-        public static void CandyLeak(Vector3 pos, Vector3 dir, int count)
-        {
-            if (!_i || !_i._art.Ok) return;
-            dir = Axes(dir, out var u, out var v);
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 r = Around(u, v, Random.value * Mathf.PI * 2f);
-                Put(_i._candy, pos - dir * 0.05f + r * 0.03f, (Vector3.up * 1.1f - dir * Random.Range(0.2f, 0.6f) + r * 0.5f) * Random.Range(1.1f, 1.9f),
-                    Random.Range(0.016f, 0.028f), Random.Range(0.45f, 0.8f), Pick(Paper));
-            }
-        }
-
         /// <summary>Пиньята лопнула: звезда, кольцо, фонтан конфетти, серпантин, искры и пастельное облако. scale: 1 — обычная лама, 1.9 — большая.</summary>
         public static void Burst(Vector3 pos, Vector3 dir, float scale)
         {

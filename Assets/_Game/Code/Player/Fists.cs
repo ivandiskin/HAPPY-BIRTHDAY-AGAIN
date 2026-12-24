@@ -11,8 +11,7 @@ namespace HBA
         public PsxFistView psxView;
         int _activePunchSide = -1;
         bool _attackWithBat;
-        [System.NonSerialized] public int batOverride = -1; // F1: -1 progression, 0 fists, 1 bat
-        public bool BatEquipped => batOverride < 0 ? Progress.Level(WishKind.Strength)>0 : batOverride==1;
+        public bool BatEquipped => Progress.Level(WishKind.Strength) > 0;
         [Tooltip("Локоть левой и правой руки (дети камеры).")]
         public Transform left, right;
         [Tooltip("Стадии бахромы: [стадия-1] → объекты на обеих руках.")]

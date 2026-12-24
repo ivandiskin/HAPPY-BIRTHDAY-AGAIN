@@ -155,6 +155,7 @@ namespace HBA
             // дневной двор затихает вместе со светом: на последней свече птиц почти не слышно
             bool day = g && g.Phase is Phase.Morning or Phase.Day;
             float hush = g && g.atmosphere ? Mathf.Lerp(1f, 0.3f, Mathf.Clamp01(g.atmosphere.T * 4f)) : 1f;
+            hush *= Mathf.Lerp(1f, 0.1f, Mathf.Clamp01((Dread.Stage - 1) / 4f)); // со второй стадии распада птиц всё меньше
             UpdateBed(_dayBed, bank ? bank.dayTone : null, ref _dayVol, day ? DayVolume * hush : 0f, dt * 0.12f);
         }
 

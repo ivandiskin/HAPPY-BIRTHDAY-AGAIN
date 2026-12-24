@@ -8,6 +8,9 @@ namespace HBA.EditorTools
     /// <summary>Мелкие помощники сборщика (только редактор).</summary>
     public static class BuildKit
     {
+        /// <summary>Не трогать уже существующие материалы: доустановка в готовую сцену не должна менять раскраску.</summary>
+        public static bool KeepExisting;
+
         public const string Root = "Assets/_Game";
         public const string Models = Root + "/Art/Models";
         public const string GenMats = Root + "/Art/Materials/Gen";
@@ -36,6 +39,7 @@ namespace HBA.EditorTools
         {
             string path = $"{GenMats}/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m != null && KeepExisting) return m;
             if (m == null)
             {
                 EnsureFolder(GenMats);

@@ -37,11 +37,19 @@ namespace HBA
         public Atmosphere atmosphere;
         public EchoMask echo;
         public Bedtime bedtime;
+        [Header("Распад")]
+        public Unraveling unraveling;
+        public Finale finale;
 
         public Hud Hud { get; private set; }
         public WishScreen Wishes { get; private set; }
         public Phase Phase { get; private set; } = Phase.Title;
-        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen);
+        /// <summary>Режиссёрская сцена: игрок не управляет ни ходьбой, ни ударами.</summary>
+        public bool Cinematic { get; set; }
+        /// <summary>Спрятать интерфейс, не отнимая управления (финал).</summary>
+        public bool HudHidden { get; set; }
+        public void SetPhase(Phase p) => Phase = p;
+        public bool UiBlocksInput => AdminMenu.BlocksInput || Phase == Phase.Title || (Wishes && Wishes.IsOpen) || MemoryView.IsOpen || Cinematic;
         public bool TimerRunning => cake && cake.Burning;
 
         // ---------- числа из желаний ----------
@@ -73,12 +81,12 @@ namespace HBA
         {
             I = this;
             if (!balance || wishes == null || wishes.Length == 0 || !kit)
-                Debug.LogError("[HBA] Сцена устарела (нет данных баланса/желаний). Выполни HBA → Собрать всё.");
-            // каждый запуск игры — с чистого листа (сохранение живёт только внутри одной сессии)
-            if (!SkipTitle) Progress.Reset();
+                Debug.LogError("[HBA] В сцене пустые ссылки на баланс, желания или набор моделей. Проверь объект Game.");
             Progress.Load();
             Hud = Hud.Create(this);
             Wishes = WishScreen.Create(this);
+            MemoryView.Create(transform);
+            if (!Soundscape.I) new GameObject("Soundscape").AddComponent<Soundscape>().transform.SetParent(transform, false);
         }
 
         void OnDestroy()
@@ -99,16 +107,29 @@ namespace HBA
                 yield return Hud.Title(Progress.HasSave && Progress.D.day > 1, r => reset = r);
                 if (reset) { Progress.Reset(); PrepareMorning(); }
             }
+            yield return Days();
+        }
+
+        IEnumerator Days()
+        {
             while (true)
             {
                 yield return Morning();
                 yield return Day();
                 yield return Night();
                 yield return BedtimeAndWishes();
-                Progress.D.day++;
-                Progress.Save();
-                PrepareMorning();
+                // последнее желание исполнено: утра в обычном смысле больше не будет
+                if (Progress.D.finaleQueued && finale) yield return finale.Run();
+                else Progress.D.day++;
+                NextMorning();
             }
+        }
+
+        void NextMorning()
+        {
+            Dread.Advance();
+            Progress.Save();
+            PrepareMorning();
         }
 
         /// <summary>Всё расставить к утру (под чёрным экраном): та же точка, тот же взгляд на дерево.</summary>
@@ -131,6 +152,8 @@ namespace HBA
             player.SpeedMul = 1f;
             player.Frozen = true;
             player.SetPose(spawn.position, spawn.eulerAngles.y, 4f);
+            Cinematic = false;
+            if (unraveling) unraveling.Morning(Dread.Stage);
         }
 
         IEnumerator Morning()
@@ -139,15 +162,17 @@ namespace HBA
             spots.HangAll();
             if (Progress.D.day > 1)
             {
-                Hud.BigText(Lines.GoodMorning);
+                Hud.BigText(Dread.GoodMorning(Dread.Stage));
                 yield return new WaitForSeconds(1.4f);
                 Hud.BigText("");
             }
             yield return Hud.FadeTo(0f, 1.1f);
             player.Frozen = false;
             PlayerMotor.LockCursor(true);
-            mom.Waving = true;
-            mom.Say(Progress.D.day == 1 ? Lines.Tutorial : Lines.Morning, 4f);
+            bool firstDay = Progress.D.day == 1 && Progress.D.loops == 0;
+            mom.Waving = mom.WavesToday;
+            mom.Say(Dread.MomMorning(Dread.Stage, firstDay), 4f);
+            if (unraveling) unraveling.BeginDay();
         }
 
         IEnumerator Day()
@@ -174,6 +199,7 @@ namespace HBA
         {
             Phase = Phase.Night;
             echo.SetOn(false);
+            if (unraveling) unraveling.Night(Dread.Stage);
             spots.EndDay();
             candy.CollectAll();
             mom.Waving = false;
@@ -199,7 +225,7 @@ namespace HBA
             bedtime.Begin(Progress.FringeStage);
             yield return Hud.FadeTo(0f, 0.7f);
             yield return new WaitForSeconds(0.5f);
-            mom.Say(Lines.Wish, 2.6f);
+            mom.Say(Dread.MomWish(Dread.Stage), 2.6f);
             yield return new WaitForSeconds(1.6f);
             yield return bedtime.Blow();
             yield return new WaitForSeconds(0.9f);
@@ -232,10 +258,31 @@ namespace HBA
             if (Phase == Phase.Night) _sleepRequested = true;
         }
 
-        public void AdminRestart()
+        /// <summary>Начать нужный день с утра. Всё, что шло (день, финал, экран желаний), прерывается.</summary>
+        public void AdminGoTo(int day, bool toFinale = false)
         {
-            Progress.Reset();
-            UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex >= 0 ? gameObject.scene.buildIndex : 0);
+            StopAllCoroutines();
+            if (finale) finale.Abort();
+            if (unraveling) unraveling.Abort();
+            if (Wishes.IsOpen) Wishes.Close();
+            MemoryView.Close();
+            Hud.Abort();
+            candy.Clear();
+            Progress.D.day = Mathf.Max(1, day);
+            Progress.Save();
+            PrepareMorning();
+            StartCoroutine(AdminRun(toFinale));
+        }
+
+        IEnumerator AdminRun(bool toFinale)
+        {
+            if (toFinale)
+            {
+                yield return finale.Run();
+                Dread.Override = -1;
+                NextMorning();
+            }
+            yield return Days();
         }
 
         public void OnWishesClosed() => _wishesDone = true;
@@ -244,13 +291,6 @@ namespace HBA
         public void ToggleMask()
         {
             if (Phase != Phase.Day || !EchoMask.Unlocked) return;
-            echo.SetOn(!echo.On);
-        }
-
-        public void ToggleMaskForce()
-        {
-            if (!echo) return;
-            if (!EchoMask.Unlocked) Progress.D.wish[(int)WishKind.SleepMask] = 1;
             echo.SetOn(!echo.On);
         }
 

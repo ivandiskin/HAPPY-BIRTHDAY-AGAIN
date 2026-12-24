@@ -33,7 +33,7 @@ namespace HBA.EditorTools
             };
         }
 
-        [MenuItem("HBA/Бот: пройти 5 дней")]
+        [MenuItem("HBA/Бот: пройти 7 дней и финал")]
         public static void Run()
         {
             if (EditorApplication.isPlaying) return;
@@ -44,6 +44,16 @@ namespace HBA.EditorTools
         }
 
         public static void RunBatch() => Run();
+
+        [MenuItem("HBA/Бот: только финал")]
+        public static void RunFinale()
+        {
+            SessionState.SetBool(Key + "_finale", true);
+            Run();
+        }
+
+        public static void RunFinaleBatch() => RunFinale();
+        public static bool FinaleOnly { get => SessionState.GetBool(Key + "_finale", false); set => SessionState.SetBool(Key + "_finale", value); }
 
         /// <summary>Снимок того, что видит активная камера (игрока или камера сцены у кровати), вместе с интерфейсом.</summary>
         public static void Shot(string name, int w = 1600, int h = 900)
@@ -76,7 +86,7 @@ namespace HBA.EditorTools
     {
         public static int ExitCode;
         const float Speed = 2.5f;
-        const int Days = 5;
+        const int Days = 7;
 
         readonly StringBuilder _log = new();
         int _errors;
@@ -115,6 +125,25 @@ namespace HBA.EditorTools
             var p = g.player;
             p.BotDriven = true;
 
+            if (BotPlaytest.FinaleOnly)
+            {
+                BotPlaytest.FinaleOnly = false;
+                while (g.Phase != Phase.Day) yield return null;
+                Dread.Override = Dread.Max;
+                g.AdminEndDay();
+                while (g.Phase != Phase.Night) yield return null;
+                while (g.Phase == Phase.Night) { g.RequestSleep(); yield return new WaitForSeconds(0.5f); }
+                while (g.Phase != Phase.Wishing) yield return null;
+                yield return new WaitForSecondsRealtime(0.4f);
+                var lw = g.wishes.First(x => x.kind == WishKind.LastWish);
+                Log($"последнее желание: {g.Wishes.StateOf(lw)}");
+                g.Wishes.TryBuy(lw);
+                yield return new WaitForSecondsRealtime(2.5f);
+                yield return WatchFinale(g, p);
+                Finish();
+                yield break;
+            }
+
             for (int day = 1; day <= Days; day++)
             {
                 while (g.Phase != Phase.Day) yield return null;
@@ -122,6 +151,8 @@ namespace HBA.EditorTools
                 yield return new WaitForSeconds(0.3f);
                 Snap($"d{day}_1_morning");
                 int candy0 = Progress.D.candy, broken0 = Progress.D.broken;
+                Log($"  стадия распада {Dread.Stage}, вещей во дворе {(g.unraveling && g.unraveling.memories != null ? g.unraveling.memories.Count(m => m && m.gameObject.activeSelf) : 0)}");
+                yield return LookAtMemories(g, p, day);
                 Log($"День {Progress.D.day}: свечей {g.cake.Count}, ударов на ламу {g.HitsNeeded}, стадия рук {Progress.FringeStage}, точек {g.spots.spots.Count(s => s.active)}");
                 HitStop.BaseScale = Speed;
                 Time.timeScale = Speed;
@@ -204,7 +235,7 @@ namespace HBA.EditorTools
                 int bought = 0;
                 while (true)
                 {
-                    var w = g.wishes.Where(x => g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable)
+                    var w = g.wishes.Where(x => x.kind != WishKind.LastWish && g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable)
                         .OrderBy(x => x.kind is WishKind.YardRight or WishKind.Arch ? 0 : 1)
                         .ThenBy(x => x.CostAt(Progress.Level(x.kind))).FirstOrDefault();
                     if (w == null || !g.Wishes.TryBuy(w)) break;
@@ -213,13 +244,73 @@ namespace HBA.EditorTools
                 }
                 Log($"  желаний: {bought}, осталось конфет {Progress.D.candy}");
                 Snap($"d{day}_9_wishes_after");
+                var last = g.wishes.FirstOrDefault(x => x.kind == WishKind.LastWish);
+                if (day == Days && last)
+                {
+                    Log($"  последнее желание: {g.Wishes.StateOf(last)}");
+                    if (g.Wishes.StateOf(last) != WishScreen.NodeState.Affordable) Dread.Override = Dread.Max;
+                    g.Wishes.Open();
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    Snap($"d{day}_9b_last_wish");
+                    g.Wishes.TryBuy(last);
+                    Log($"  купил последнее желание, финал: {Progress.D.finaleQueued}");
+                    yield return new WaitForSecondsRealtime(2.5f);
+                    yield return WatchFinale(g, p);
+                    break;
+                }
                 g.Wishes.Close();
             }
             while (g.Phase != Phase.Day) yield return null;
             yield return new WaitForSeconds(0.5f);
-            Snap("d6_morning");
+            Snap("d_after_morning");
             Log($"Итог: день {Progress.D.day}, конфет {Progress.D.candy}, разбито {Progress.D.broken}, ночей с желаниями {Progress.D.wishNights}");
             Finish();
+        }
+
+        /// <summary>Подойти к ближайшей вещи из детства, посмотреть её вблизи (снимок) и закрыть.</summary>
+        IEnumerator LookAtMemories(Game g, PlayerMotor p, int day)
+        {
+            if (!g.unraveling || g.unraveling.memories == null) yield break;
+            var m = g.unraveling.memories.Where(x => x && x.gameObject.activeInHierarchy && x.kind != MemoryKind.MusicBox)
+                .OrderBy(x => (x.transform.position - p.transform.position).sqrMagnitude).FirstOrDefault();
+            if (!m) yield break;
+            Time.timeScale = Speed;
+            yield return WalkTo(p, m.transform.position, 1.3f);
+            Time.timeScale = 1f;
+            p.LookAt(m.transform.position + Vector3.up * 0.15f);
+            yield return null;
+            Snap($"d{day}_0_memory_{m.kind}_world");
+            m.Interact();
+            yield return new WaitForSecondsRealtime(0.8f);
+            Snap($"d{day}_0_memory_{m.kind}_view");
+            MemoryView.Close();
+            Log($"  посмотрел {m.kind}");
+        }
+
+        /// <summary>Финал идёт сам; бот только подходит к ламе и снимает кадры.</summary>
+        IEnumerator WatchFinale(Game g, PlayerMotor p)
+        {
+            float t0 = Time.realtimeSinceStartup;
+            while (g.Phase != Phase.Day && Time.realtimeSinceStartup - t0 < 60) yield return null;
+            yield return new WaitForSeconds(2.8f);
+            Snap("f1_morning");
+            var pin = g.spots.spots[0].pinata;
+            yield return WalkTo(p, pin.Center, 2.5f);
+            Log("  подошёл к ламе");
+            int n = 0;
+            float next = 0;
+            while (g.Phase != Phase.Title && Time.realtimeSinceStartup - t0 < 150)
+            {
+                if (Time.realtimeSinceStartup > next && g.Hud.Fade < 0.9f)
+                {
+                    next = Time.realtimeSinceStartup + 1.4f;
+                    Snap($"f2_{n++:00}");
+                }
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(0.5f);
+            Snap("f3_title_again");
+            Log($"Финал: петель {Progress.D.loops}, стадия {Dread.Stage}, видел финал {Progress.HasSeen(Seen.Ending)}");
         }
 
         void Walk(PlayerMotor p, Vector3 target)

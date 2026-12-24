@@ -13,7 +13,7 @@ namespace HBA.EditorTools
     /// Начало координат у ног игрока, вперёд по взгляду — +Z, вправо — +X.
     /// Дверь дома за спиной в 1,5 м, круглый торт слева (−2,4; 3), мама (−1; 4), лама (0,5; 3), ствол дерева (2; 3).
     /// Меню: HBA → Собрать всё. Сцена пересоздаётся, ручные правки в ней пропадут.</summary>
-    public static class SceneBuilder
+    public static partial class SceneBuilder
     {
         public const string ScenePath = Root + "/Scenes/Main.unity";
         const string Tex = Root + "/Art/Textures";
@@ -55,6 +55,7 @@ namespace HBA.EditorTools
             AssetsBuilder.BuildAll();
             EchoFeature.Install();
             BuildScene();
+            InstallHorror();
         }
 
         // ---------------- материалы ----------------

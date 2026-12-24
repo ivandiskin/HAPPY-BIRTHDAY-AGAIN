@@ -36,6 +36,7 @@ namespace HBA
                 case WishKind.YardRight: return level == 0 ? "одна лама" : "две ламы";
                 case WishKind.Respawn: return level == 0 ? "обычная пауза" : $"пауза короче на {Pct(b.respawnPerLevel * level)}";
                 case WishKind.Festive: return level == 0 ? "нет" : $"шанс {Pct(b.festivePerLevel * level)}";
+                case WishKind.LastWish: return level == 0 ? "праздник повторяется" : "тихо";
                 case WishKind.Arch: return level == 0 ? "глухая стена" : "большая пиньята";
                 default: return $"уровень {level}";
             }

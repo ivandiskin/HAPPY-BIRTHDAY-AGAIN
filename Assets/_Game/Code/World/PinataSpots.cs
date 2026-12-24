@@ -36,6 +36,10 @@ namespace HBA
         }
 
         bool _day;
+        /// <summary>День «маленького роста»: пиньяты висят ниже, на уровне детских кулаков.</summary>
+        public static float HeightMul = 1f;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => HeightMul = 1f;
 
         void Awake()
         {
@@ -66,14 +70,14 @@ namespace HBA
             foreach (var s in spots) if (s.active) Hang(s);
         }
 
-        void Hang(Spot s)
+        void Hang(Spot s, bool plain = false)
         {
             var g = Game.I;
             if (!s.pinata || !s.hook || g == null) return;
-            float rope = Mathf.Max(0.15f, s.hook.position.y - s.centerHeight + s.centerOffset);
+            float rope = Mathf.Max(0.15f, s.hook.position.y - s.centerHeight * HeightMul + s.centerOffset);
             float hp = g.balance.baseHits;          // вес пиньяты домножает прочность и конфеты
             int candy = g.balance.RollCandy();
-            bool festive = Random.value < g.FestiveChance;
+            bool festive = !plain && Random.value < g.FestiveChance;
             if (festive) candy = Mathf.RoundToInt(candy * g.balance.festiveCandy);
             s.pinata.Hang(s.hook, rope, hp, candy, "", 180f + s.hook.eulerAngles.y, festive);
         }
@@ -90,6 +94,17 @@ namespace HBA
             var g = Game.I;
             yield return new WaitForSeconds(g ? g.balance.respawnDelay * g.RespawnFactor : 1.5f);
             if (_day && g && (g.Phase == Phase.Day || g.Phase == Phase.Morning)) Hang(s);
+        }
+
+        /// <summary>Финал: одна обычная лама на ветке, никаких новых.</summary>
+        public Pinata HangFinale()
+        {
+            _day = false;
+            if (spots.Count == 0) return null;
+            var s = spots[0];
+            s.active = true;
+            Hang(s, true);
+            return s.pinata;
         }
 
         /// <summary>Конец дня: пиньяты уезжают вверх, ветка остаётся пустой.</summary>

@@ -29,5 +29,9 @@ namespace HBA
         public AudioClip[] stepGrass, stepWood, uiHover, uiClick, candleOut, tick;
         [Tooltip("Дневной фон двора: птицы, листья. Зациклен.")]
         public AudioClip dayTone;
+
+        [Header("Распад")]
+        [Tooltip("Запись музыкальной шкатулки. Пусто — слышен только завод пружины.")]
+        public AudioClip musicBox;
     }
 }

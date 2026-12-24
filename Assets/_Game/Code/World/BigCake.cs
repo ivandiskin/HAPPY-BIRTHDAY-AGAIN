@@ -137,6 +137,14 @@ namespace HBA
             if (g && g.sfx) Sfx.Play(g.sfx.tick, FlamePos(Burned), Mathf.Lerp(0.3f, 0.5f, k), Mathf.Lerp(1f, 1.25f, k), 0.01f);
         }
 
+        /// <summary>Финал: свечи стоят, но их никто не зажигал.</summary>
+        public void Unlit()
+        {
+            Burning = false;
+            foreach (var c in candles) if (c.flame) c.flame.gameObject.SetActive(false);
+            if (glow) glow.enabled = false;
+        }
+
         void SetLeft(int i, float left)
         {
             var c = candles[i];

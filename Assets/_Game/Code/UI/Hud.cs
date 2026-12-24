@@ -15,8 +15,11 @@ namespace HBA
         Game _g;
         Canvas _canvas;
         Text _candy, _prompt, _subtitle, _big, _mask;
-        Image _fade, _cross, _candyIcon;
-        float _subtitleUntil, _candyPulse, _hitPulse;
+        Image _fade, _flash, _cross, _candyIcon, _barTop, _barBottom;
+        readonly Image[] _found = new Image[5];
+        Image _tooth;
+        float _subtitleUntil, _candyPulse, _hitPulse, _flashA, _letterbox, _letterboxTarget, _nextLie, _lieUntil;
+        int _lie;
         Color _hitColor = Color.white;
         int _shownCandy = -1;
         GameObject _title;
@@ -80,6 +83,22 @@ namespace HBA
             co.effectColor = new Color(0.15f, 0.05f, 0.12f, 0.8f);
             co.effectDistance = new Vector2(2, -2);
 
+            // Счётчик однажды оказывается не про конфеты (поздние стадии), а под ним — ряд найденных вещей.
+            _tooth = Ui.Box(_candyIcon.transform.parent, Color.white, "Tooth");
+            _tooth.sprite = MemoryIcon("tooth");
+            _tooth.preserveAspect = true;
+            Place(_tooth.rectTransform, new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(46, 46));
+            _tooth.enabled = false;
+            string[] icons = { "photo", "drawing", "card", "gift", "box" };
+            for (int i = 0; i < _found.Length; i++)
+            {
+                _found[i] = Ui.Box(root, Color.white, "Found_" + icons[i]);
+                _found[i].sprite = MemoryIcon(icons[i]);
+                _found[i].preserveAspect = true;
+                _found[i].enabled = false;
+                Place(_found[i].rectTransform, Vector2.one, new Vector2(-68, -146), new Vector2(44, 44));
+            }
+
             var pr = Ui.Rect("Prompt", root, new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(900, 60));
             _prompt = Ui.Label(pr, "", 38, TextAnchor.MiddleCenter, Cream);
             Ui.Stretch(_prompt.rectTransform, 0);
@@ -98,13 +117,41 @@ namespace HBA
             Ui.Stretch(_mask.rectTransform, 0);
             Ui.Shadowed(_mask, 2);
 
+            _barTop = Bar(root, "LetterboxTop", 1f);
+            _barBottom = Bar(root, "LetterboxBottom", 0f);
+
             _fade = Ui.Box(root, Color.black, "Fade");
             Ui.Stretch(_fade.rectTransform, 0);
             SetFade(1);
+            _flash = Ui.Box(root, new Color(1, 1, 1, 0), "Flash");
+            Ui.Stretch(_flash.rectTransform, 0);
 
             var br = Ui.Rect("Big", root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 200));
             _big = Ui.Label(br, "", 88, TextAnchor.MiddleCenter, Cream);
             Ui.Stretch(_big.rectTransform, 0);
+        }
+
+        static void Place(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = anchor;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+        }
+
+        static Image Bar(Transform root, string name, float side)
+        {
+            var b = Ui.Box(root, Color.black, name);
+            b.rectTransform.anchorMin = new Vector2(0, side);
+            b.rectTransform.anchorMax = new Vector2(1, side);
+            b.rectTransform.pivot = new Vector2(0.5f, side);
+            b.rectTransform.sizeDelta = Vector2.zero;
+            return b;
+        }
+
+        static Sprite MemoryIcon(string kind)
+        {
+            var t = MemoryArt.Icon(kind);
+            return Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.width);
         }
 
         // ---------- титульный экран ----------
@@ -113,14 +160,16 @@ namespace HBA
         public IEnumerator Title(bool hasSave, System.Action<bool> chosen)
         {
             _title = Ui.Rect("Title", _canvas.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 700)).gameObject;
-            var t1 = Ui.Label(_title.transform, "С ДНЁМ РОЖДЕНИЯ!", 110, TextAnchor.MiddleCenter, Pink);
+            bool again = Progress.D.loops > 0; // после финала праздник начинается снова
+            var t1 = Ui.Label(_title.transform, again ? "С ДНЁМ РОЖДЕНИЯ." : "С ДНЁМ РОЖДЕНИЯ!", 110, TextAnchor.MiddleCenter, again ? new Color(0.86f, 0.74f, 0.82f) : Pink);
+            if (again) t1.rectTransform.localRotation = Quaternion.Euler(0, 0, -1.5f);
             t1.rectTransform.anchoredPosition = new Vector2(0, 140);
             t1.rectTransform.sizeDelta = new Vector2(1600, 160);
-            var t2 = Ui.Label(_title.transform, "HAPPY BIRTHDAY AGAIN", 44, TextAnchor.MiddleCenter, Cream);
+            var t2 = Ui.Label(_title.transform, again ? "СНОВА" : "HAPPY BIRTHDAY AGAIN", 44, TextAnchor.MiddleCenter, Cream);
             t2.rectTransform.anchoredPosition = new Vector2(0, 40);
             t2.rectTransform.sizeDelta = new Vector2(1600, 70);
             string hint = hasSave ? "ЛКМ — продолжить праздник\nR — начать заново" : "ЛКМ — начать праздник";
-            var t3 = Ui.Label(_title.transform, hint + "\n\n<size=26>WASD — ходить   ЛКМ — бить   E — лечь спать</size>", 36, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
+            var t3 = Ui.Label(_title.transform, hint + "\n\n<size=26>WASD — ходить   ЛКМ — бить   E — смотреть, лечь спать</size>", 36, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
             t3.rectTransform.anchoredPosition = new Vector2(0, -170);
             t3.rectTransform.sizeDelta = new Vector2(1600, 220);
             _title.transform.SetAsLastSibling();
@@ -141,9 +190,31 @@ namespace HBA
             chosen(reset);
         }
 
-        // ---------- затемнение ----------
+        /// <summary>Прерванная сцена (F1): убрать титул, рамку, вспышку и надписи.</summary>
+        public void Abort()
+        {
+            StopAllCoroutines();
+            if (_title) Destroy(_title);
+            _letterboxTarget = _letterbox = _flashA = 0f;
+            _flash.color = Color.clear;
+            BigText("");
+            _subtitle.text = "";
+        }
+
+        // ---------- затемнение, вспышка, кинорамка ----------
 
         public void SetFade(float a) => _fade.color = new Color(0, 0, 0, a);
+        public float Fade => _fade.color.a;
+
+        /// <summary>Вспышка цветом, гаснет сама.</summary>
+        public void Flash(Color c, float strength = 1f)
+        {
+            _flashA = Mathf.Clamp01(strength);
+            _flash.color = new Color(c.r, c.g, c.b, _flashA);
+        }
+
+        /// <summary>Чёрные полосы сверху и снизу (сцены финала).</summary>
+        public void Letterbox(bool on) => _letterboxTarget = on ? 1f : 0f;
 
         public IEnumerator FadeTo(float to, float duration)
         {
@@ -189,24 +260,51 @@ namespace HBA
 
             var f = _g.player.Focused;
             _prompt.text = f != null && play && !ui && f.CanInteract ? $"<b>[E]</b> {f.Prompt}" : "";
-            _cross.enabled = play && !ui;
+            _cross.enabled = play && !ui && !_g.HudHidden;
 
             if (_shownCandy != Progress.D.candy)
             {
                 if (_shownCandy >= 0 && Progress.D.candy > _shownCandy) _candyPulse = 1f;
                 _shownCandy = Progress.D.candy;
-                _candy.text = _shownCandy.ToString();
             }
+            // Поздние стадии: на мгновение счётчик показывает не то число. Настоящая сумма не меняется.
+            int stage = Dread.Stage;
+            if (stage >= 3 && Time.time > _nextLie)
+            {
+                _nextLie = Time.time + Random.Range(6f, 16f) * (stage >= 5 ? 0.5f : 1f);
+                _lieUntil = Time.time + 0.12f;
+                _lie = stage >= 5 && Random.value < 0.5f ? Progress.D.day : Random.Range(0, 99999);
+            }
+            _candy.text = (Time.time < _lieUntil ? _lie : _shownCandy).ToString();
             _candyPulse = Mathf.MoveTowards(_candyPulse, 0, Time.deltaTime * 4f);
             _candy.rectTransform.localScale = Vector3.one * (1f + _candyPulse * 0.18f);
-            bool hudOn = phase is Phase.Day or Phase.Night or Phase.Morning;
-            _candy.enabled = _candyIcon.enabled = hudOn;
+            bool hudOn = play && !_g.Cinematic && !_g.HudHidden;
+            _candy.enabled = hudOn;
+            _candyIcon.enabled = hudOn && stage < 5;
+            _tooth.enabled = hudOn && stage >= 5;
+            int slot = 0;
+            for (int i = _found.Length - 1; i >= 0; i--)
+            {
+                bool has = MemoryObject.Has((MemoryKind)i);
+                _found[i].enabled = hudOn && has;
+                if (has) _found[i].rectTransform.anchoredPosition = new Vector2(-68 - 52 * slot++, -146);
+            }
 
-            _mask.text = EchoMask.Unlocked && phase == Phase.Day
+            _mask.text = EchoMask.Unlocked && phase == Phase.Day && hudOn
                 ? (_g.echo.On ? $"Маска надета: конфеты ×{_g.balance.maskMultiplier:0.#}   [Q] снять" : "[Q] надеть маску сна")
                 : "";
 
             if (Time.time > _subtitleUntil) _subtitle.text = "";
+
+            if (_flashA > 0f)
+            {
+                _flashA = Mathf.MoveTowards(_flashA, 0f, Time.unscaledDeltaTime * 2.2f);
+                var c = _flash.color;
+                c.a = _flashA;
+                _flash.color = c;
+            }
+            _letterbox = Mathf.MoveTowards(_letterbox, _letterboxTarget, Time.unscaledDeltaTime * 1.5f);
+            _barTop.rectTransform.sizeDelta = _barBottom.rectTransform.sizeDelta = new Vector2(0, Ease.InOutCubic(_letterbox) * 120f);
         }
     }
 }

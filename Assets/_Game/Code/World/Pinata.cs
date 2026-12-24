@@ -43,7 +43,7 @@ namespace HBA
         bool _lowering;
         Vector2 _tilt, _tiltVel;
         float _yaw, _yawVel, _faceYaw;
-        int _stage, _candyBase, _candyPaid;
+        int _stage, _candyBase;
         Vector3 _visualScale, _visualPos, _bodyCenter;
         Quaternion _visualRot;
 
@@ -62,6 +62,8 @@ namespace HBA
         Color[][] _flashColors;
         MaterialPropertyBlock _mpb;
         bool _flashApplied, _goldApplied;
+        int _corruption, _corruptionApplied;
+        float _nextTwitch;
         static readonly Color Gold = new(1f, 0.72f, 0.18f);
         float _nextSpark;
         Pose[] _pieceRest;
@@ -112,10 +114,14 @@ namespace HBA
         void ApplyFlash()
         {
             bool flash = _flash > 0.01f;
-            if (!flash && !_flashApplied && _goldApplied == Festive) return;
+            if (!flash && !_flashApplied && _goldApplied == Festive && _corruptionApplied == _corruption) return;
             _flashApplied = flash;
             _goldApplied = Festive;
-            bool on = flash || Festive;
+            _corruptionApplied = _corruption;
+            // Со второй стадии распада бумага выцветает и грязнеет.
+            float dull = Mathf.Clamp01((_corruption - 1) / 5f);
+            Color dirt = Color.Lerp(Color.white, new Color(0.62f, 0.5f, 0.58f), dull);
+            bool on = flash || Festive || dull > 0f;
             for (int i = 0; i < _flashRenderers.Length; i++)
                 for (int m = 0; m < _flashColors[i].Length; m++)
                 {
@@ -123,6 +129,11 @@ namespace HBA
                     {
                         Color c = _flashColors[i][m];
                         float a = c.a;
+                        if (dull > 0f)
+                        {
+                            float grey = c.grayscale;
+                            c = Color.Lerp(c, new Color(grey, grey, grey), dull * 0.6f) * dirt;
+                        }
                         // Золото сохраняет светлое и тёмное, чтобы полосы и глаза читались.
                         if (Festive) c = Color.Lerp(c, Gold * Mathf.Lerp(0.55f, 1.2f, c.grayscale), 0.8f);
                         if (flash) c = Color.Lerp(c, new Color(1.7f, 1.6f, 1.4f), _flash);
@@ -158,7 +169,6 @@ namespace HBA
             _faceYaw = faceYaw;
             _yaw = faceYaw + UnityEngine.Random.Range(-18f, 18f);
             _yawVel = UnityEngine.Random.Range(-14f, 14f);
-            _candyPaid = 0;
             _snap = -1f;
             _ropeWave = 0f;
             ResetVisual();
@@ -322,6 +332,7 @@ namespace HBA
             {
                 StepJelly();
                 TrembleWhenAlmostBroken();
+                TwitchAlone();
                 if (Festive && Time.time >= _nextSpark)
                 {
                     _nextSpark = Time.time + UnityEngine.Random.Range(0.35f, 0.7f);
@@ -375,6 +386,57 @@ namespace HBA
             if (g.sfx) Sfx.Play(g.sfx.rattle, Center, 0.28f, 1.15f);
         }
 
+        // ---------------- распад ----------------
+
+        /// <summary>Стадия распада: бумага тускнеет, с пятой пиньята сама вздрагивает, будто дышит.</summary>
+        public void SetCorruption(int stage)
+        {
+            Init();
+            _corruption = stage;
+            _nextTwitch = Time.time + UnityEngine.Random.Range(3f, 7f);
+            ApplyFlash();
+        }
+
+        void TwitchAlone()
+        {
+            if (_corruption < 5 || _lowering || Time.time < _nextTwitch) return;
+            _nextTwitch = Time.time + UnityEngine.Random.Range(2.5f, 6f) * (_corruption >= 6 ? 0.6f : 1f);
+            // Судорожный вдох: сжатие и маленький рывок на верёвке без всякого удара.
+            _squashAxis = Vector3.up;
+            _squashVel -= 0.1f * JellyOmega;
+            _tiltVel += UnityEngine.Random.insideUnitCircle * 0.25f;
+            _yawVel += UnityEngine.Random.Range(-30f, 30f);
+            if (UnityEngine.Random.value < 0.5f) Soundscape.I?.Breath(Center, 0.25f);
+        }
+
+        /// <summary>Толкнуть без урона (удар в финале).</summary>
+        public void Kick(Vector3 dir, float strength)
+        {
+            dir = Vector3.ProjectOnPlane(dir, Vector3.up).normalized;
+            _tiltVel += new Vector2(dir.x, dir.z) * strength;
+            _yawVel += UnityEngine.Random.Range(-60f, 60f) * strength;
+            KickJelly(dir, Center, strength);
+        }
+
+        /// <summary>Сразу закончить спуск (финал: лама уже висит, когда мы приходим).</summary>
+        public void SettleNow()
+        {
+            if (_lowering) _lowerTime = _lowerDuration;
+        }
+
+        /// <summary>Повернуть «лицом» к игроку разом (сцена тишины).</summary>
+        public void FacePlayerNow()
+        {
+            var g = Game.I;
+            if (!g || !g.player || !_hook) return;
+            Vector3 d = Vector3.ProjectOnPlane(g.player.transform.position - transform.position, Vector3.up);
+            if (d.sqrMagnitude < 1e-4f) return;
+            _faceYaw = _yaw = Quaternion.LookRotation(-d).eulerAngles.y;
+            _yawVel = 0f;
+            _tilt = _tiltVel = Vector2.zero;
+            ApplyPose();
+        }
+
         public void OnBatHit(BatHit hit)
         {
             if (Broken || _lowering) return;
@@ -387,11 +449,12 @@ namespace HBA
             Vector2 push2 = new(push.x, push.z);
             float L = Mathf.Max(0.4f, _rope + 0.3f);
 
-            // Встречный удар: пиньята летит на кулак. Бьёт сильнее и выбивает конфету.
+            // Встречный удар: пиньята летит на кулак. Бьёт сильнее.
             float approach = -Vector2.Dot(_tiltVel, push2) * L;
             bool counter = approach > (b ? b.counterSpeed : 1.1f);
             Hp -= hit.damage * (counter && g ? g.CounterDamage : 1f);
             g?.OnPinataHit(this);
+            if (g && g.unraveling) g.unraveling.OnHit(this);
 
             float combo01 = Mathf.Clamp01((hit.combo - 1) / 6f);
             float power = 0.7f + 0.2f * combo01 + (hit.heavy ? 0.35f : 0f) + (counter ? 0.3f : 0f) + (hit.bat ? 0.15f : 0f);
@@ -424,8 +487,8 @@ namespace HBA
                 CameraShake.Add(b.hitShake * power);
             }
             Fx.Impact(hit.point, hit.direction, power, hit.bat);
-            Fx.CandyLeak(hit.point, -hit.direction, counter || hit.heavy ? 5 : 2);
-            if (counter) KnockOutCandy(hit);
+            // Во время ударов летит только бумага: конфеты — награда за разбитую пиньяту.
+            if (counter || hit.heavy) Fx.TearOff(hit.point, -hit.direction, 3);
             UpdateStage(hit);
         }
 
@@ -450,17 +513,6 @@ namespace HBA
             }
         }
 
-        /// <summary>Выбить одну настоящую конфету раньше времени. Она вычитается из финальной награды.</summary>
-        void KnockOutCandy(BatHit hit)
-        {
-            var g = Game.I;
-            if (!g || !g.candy) return;
-            int allowed = Mathf.FloorToInt(g.ScaleCandy(_candyBase) * g.balance.earlyCandy);
-            if (_candyPaid >= allowed) return;
-            _candyPaid++;
-            g.candy.Burst(hit.point, 1, 1, 2.4f, -hit.direction * 0.7f);
-        }
-
         void UpdateStage(BatHit hit)
         {
             int stages = damageStages.Length;
@@ -472,7 +524,6 @@ namespace HBA
                 if (damageStages[_stage]) damageStages[_stage].SetActive(true);
                 _stage++;
                 Fx.TearOff(hit.point, -hit.direction, 7);
-                KnockOutCandy(hit);
                 if (g && g.sfx) Sfx.Play(g.sfx.crunch, hit.point, 0.4f, 1f + 0.05f * _stage);
             }
         }
@@ -518,7 +569,7 @@ namespace HBA
             // The day may end in this frame and cancel the visual cleanup coroutine.
             if (g)
             {
-                g.candy.Burst(c0, g.ScaleCandy(_candyBase) - _candyPaid, g.balance.maxCandyObjects, 4.2f, hit.direction * 0.2f);
+                g.candy.Burst(c0, g.ScaleCandy(_candyBase), g.balance.maxCandyObjects, 4.2f, hit.direction * 0.2f);
                 if (UnityEngine.Random.value < g.GoldBonusChance)
                     g.candy.DropGold(c0, g.balance.goldBonusCandy, 4.2f, hit.direction * 0.2f);
                 g.OnPinataBroken(this, c0);

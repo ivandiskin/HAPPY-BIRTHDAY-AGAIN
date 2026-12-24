@@ -22,11 +22,24 @@ namespace HBA
         ExtraTime,  // Время: разбитая лама возвращает секунды
         Respawn,    // Двор: новая лама появляется быстрее
         Festive,    // Двор: шанс на праздничную ламу с тройной наградой
+        LastWish = 15, // Не улучшение: появляется в конце и запускает финал
+    }
+
+    /// <summary>Однократные события: показываются один раз за прохождение.</summary>
+    public enum Seen
+    {
+        Silence = 0,     // мир замер, мама обернулась
+        SmallDay = 1,    // день, когда игрок снова маленький
+        MirrorTurn = 2,  // фигура в зеркале не повторяет движение
+        EyeCaught = 3,   // поймал взглядом глаз в потолке
+        Ending = 4,      // видел финал хотя бы раз
     }
 
     [Serializable]
     public class ProgressData
     {
+        /// <summary>Версия формата. 0 — сохранения до объединения веток (поля ещё не было).</summary>
+        public int version = Progress.Version;
         public int day = 1;
         public int candy;
         public int[] wish = new int[Progress.WishSlots];
@@ -34,22 +47,51 @@ namespace HBA
         public int wishNights;
         public int broken;
         public bool balloonGiven;
+        /// <summary>Стадия распада (0..6). Поднимается утром не больше чем на одну, см. <see cref="Dread"/>.</summary>
+        public int stage;
+        /// <summary>Найденные воспоминания (битовая маска MemoryKind).</summary>
+        public int fragments;
+        /// <summary>Однократные события (битовая маска Seen).</summary>
+        public int seen;
+        /// <summary>Куплено последнее желание: этой ночью начнётся финал.</summary>
+        public bool finaleQueued;
+        /// <summary>Сколько раз всё начиналось заново после финала («снова»).</summary>
+        public int loops;
     }
 
     /// <summary>Сохранение между запусками (PlayerPrefs).</summary>
     public static class Progress
     {
         public const int WishSlots = 24;
-        const string Key = "hba_yard_save_v2";
+        public const int Version = 3;
+        /// <summary>Общий ключ двух старых веток. Только читаем: старая сборка откроет своё сохранение как раньше.</summary>
+        const string LegacyKey = "hba_yard_save_v2";
+        const string MainKey = "hba_yard_save_v3";
+        const string TestKey = "hba_yard_save_v3_test";
+
+        /// <summary>Тестовое сохранение: бот и кнопки проверки в F1 не трогают настоящий прогресс.</summary>
+        public static bool TestSave { get; private set; }
+        static string Key => TestSave ? TestKey : MainKey;
+        /// <summary>Дальше читать и писать тестовое сохранение. Прогресс в памяти остаётся как есть.</summary>
+        public static void UseTestSave() => TestSave = true;
+        public static void UseMainSave() => TestSave = false;
+
         public static ProgressData D = new();
         public static event Action Changed;
 
         public static int Level(WishKind k) => D.wish[(int)k];
-        public static bool HasSave => PlayerPrefs.HasKey(Key);
+        public static bool HasSave => PlayerPrefs.HasKey(Key) || (!TestSave && PlayerPrefs.HasKey(LegacyKey));
 
         /// <summary>Стадия превращения рук: 0 — обычные, 1 — два обрывка, 2 — ряд бахромы, 3 — бахрома по предплечьям.
         /// Считаем ночи с покупками, чтобы несколько покупок за вечер не пропускали стадии.</summary>
         public static int FringeStage => D.wishNights >= 5 ? 3 : D.wishNights >= 3 ? 2 : D.wishNights >= 1 ? 1 : 0;
+
+        public static bool HasSeen(Seen s) => (D.seen & (1 << (int)s)) != 0;
+        public static void MarkSeen(Seen s) => D.seen |= 1 << (int)s;
+        /// <summary>Сколько разных воспоминаний найдено.</summary>
+        public static int Memories { get { int n = 0; for (int m = D.fragments; m != 0; m &= m - 1) n++; return n; } }
+        /// <summary>Сколько всего уровней улучшений куплено (последнее желание не считается).</summary>
+        public static int WishLevels { get { int n = 0; for (int i = 0; i < (int)WishKind.LastWish; i++) n += D.wish[i]; return n; } }
 
         public static void AddCandy(int n)
         {
@@ -74,18 +116,33 @@ namespace HBA
         public static void Load()
         {
             D = new ProgressData();
-            if (!PlayerPrefs.HasKey(Key)) return;
-            try
-            {
-                var d = JsonUtility.FromJson<ProgressData>(PlayerPrefs.GetString(Key));
-                if (d != null)
-                {
-                    if (d.wish == null || d.wish.Length < WishSlots) Array.Resize(ref d.wish, WishSlots);
-                    d.day = Mathf.Max(1, d.day);
-                    D = d;
-                }
-            }
+            string json = PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetString(Key)
+                : !TestSave && PlayerPrefs.HasKey(LegacyKey) ? PlayerPrefs.GetString(LegacyKey) : null;
+            if (string.IsNullOrEmpty(json)) return;
+            try { D = Parse(json); }
             catch (Exception e) { Debug.LogWarning("[HBA] сохранение не прочиталось: " + e.Message); }
+        }
+
+        /// <summary>Прочитать сохранение любой версии и привести к текущей.</summary>
+        public static ProgressData Parse(string json)
+        {
+            var d = new ProgressData { version = 0 }; // нет поля в JSON — значит старый формат
+            JsonUtility.FromJsonOverwrite(json, d);
+            d.wish ??= new int[WishSlots];
+            if (d.wish.Length < WishSlots) Array.Resize(ref d.wish, WishSlots);
+            d.day = Mathf.Max(1, d.day);
+            if (d.version < Version)
+            {
+                // Обе ветки писали под одним ключом, но слот 7 значил разное: «Быстрые руки» или последнее желание.
+                // Отличаем по полю finaleQueued: JsonUtility пишет все поля, а было оно только в хоррор-ветке.
+                if (json.Contains("\"finaleQueued\""))
+                {
+                    d.wish[(int)WishKind.LastWish] = d.finaleQueued ? 1 : 0;
+                    d.wish[(int)WishKind.Speed] = 0;
+                }
+                d.version = Version;
+            }
+            return d;
         }
 
         public static void Save()
@@ -94,10 +151,11 @@ namespace HBA
             PlayerPrefs.Save();
         }
 
+        /// <summary>Начать заново. Пустое сохранение записываем, а не удаляем: иначе снова подхватится старый формат.</summary>
         public static void Reset()
         {
-            PlayerPrefs.DeleteKey(Key);
             D = new ProgressData();
+            Save();
             Changed?.Invoke();
         }
     }

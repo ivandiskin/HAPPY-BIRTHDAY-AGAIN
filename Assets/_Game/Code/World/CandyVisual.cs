@@ -22,6 +22,7 @@ namespace HBA
         static void Reset()
         {
             _models = null; _normal = _gold = _halo = null; _haloQuad = null; _atlas = null;
+            _remnants.Clear();
         }
 
         /// <summary>Visual-only model, useful for preview/testing without spawning a collectible.</summary>
@@ -44,8 +45,49 @@ namespace HBA
             if (!filter || !renderer || !Ensure()) return;
             int index = Mathf.Clamp(variant, 0, VariantCount - 1);
             filter.sharedMesh = _models[index];
-            renderer.sharedMaterial = index == GoldIndex ? _gold : WorldStyle.Resolve(_normal);
+            renderer.sharedMaterials = new[] { index == GoldIndex ? _gold : WorldStyle.Resolve(_normal) };
             SetHalo(filter.transform, index == GoldIndex);
+        }
+
+        static readonly Dictionary<GameObject, (Mesh mesh, Material[] mats)> _remnants = new();
+
+        /// <summary>Подменить вид конфеты на модель (все её части сливаются в один меш с подмешами, размер — как у конфеты).</summary>
+        public static void SetRemnant(MeshFilter filter, MeshRenderer renderer, GameObject model)
+        {
+            if (!filter || !renderer || !model) return;
+            if (!_remnants.TryGetValue(model, out var r) || !r.mesh)
+            {
+                var parts = model.GetComponentsInChildren<MeshFilter>(true);
+                var combine = new List<CombineInstance>();
+                var mats = new List<Material>();
+                var root = model.transform.worldToLocalMatrix;
+                var b = new Bounds();
+                bool init = false;
+                foreach (var mf in parts)
+                {
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    if (!mf.sharedMesh || !mr) continue;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++)
+                    {
+                        combine.Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = root * mf.transform.localToWorldMatrix });
+                        mats.Add(WorldStyle.Resolve(mr.sharedMaterials[Mathf.Min(s, mr.sharedMaterials.Length - 1)]));
+                    }
+                }
+                var mesh = new Mesh { name = model.name + " remnant", hideFlags = HideFlags.DontSave };
+                mesh.CombineMeshes(combine.ToArray(), false, true);
+                // вписать в размер конфеты (~0,2 м по длинной стороне) и поставить центр в ноль
+                b = mesh.bounds;
+                float k = 0.2f / Mathf.Max(0.001f, Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)));
+                var verts = mesh.vertices;
+                for (int i = 0; i < verts.Length; i++) verts[i] = (verts[i] - b.center) * k;
+                mesh.vertices = verts;
+                mesh.RecalculateBounds();
+                r = (mesh, mats.ToArray());
+                _remnants[model] = r;
+            }
+            filter.sharedMesh = r.mesh;
+            renderer.sharedMaterials = r.mats;
+            SetHalo(filter.transform, false);
         }
 
         static void SetHalo(Transform candy, bool visible)
