@@ -30,9 +30,9 @@ Shader "HBA/WishDreamPost"
      half3 src=tex2D(_MainTex,uv).rgb;
      half3 retro=tex2D(_MainTex,pix).rgb;
      // Gentle, stable ordered dither (not animated noise) and restrained colour steps.
-     float d=(fmod(cell.x+2*fmod(cell.y,2),4)-1.5)*.18;
-     retro=floor(saturate(retro)*45+.5+d)/45;
-     half3 c=lerp(src,retro,min(.68,pixel));
+     // Fine colour quantization, without visible checkerboard noise in the dark sky.
+     retro=floor(saturate(retro)*96+.5)/96;
+     half3 c=lerp(src,retro,min(.30,pixel*.72));
      // Dreamlike light diffusion: four small, bright-only samples, no extra render target/pass.
      float2 radius=abs(_MainTex_TexelSize.xy)*2.4;
      half3 halo=(tex2D(_MainTex,uv+float2(radius.x,0)).rgb+tex2D(_MainTex,uv-float2(radius.x,0)).rgb+

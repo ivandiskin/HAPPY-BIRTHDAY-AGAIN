@@ -56,18 +56,28 @@ Shader "HBA/WishPinataPreview"
      half3 c=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
      if(_Mode>1.5)
      {
-       half l=dot(c,half3(.3,.59,.11));
-       c=lerp(half3(l,l,l),c,1.13);
-       // Retain the painted wall; avoid the muddy bottom veil. Cool light at the top
-       // reads as a remembered birthday rather than a second nighttime scene.
-       c=lerp(c,c*half3(.91,.96,1.10)+half3(.025,.018,.035),.26);
-       c=lerp(c,half3(l*.65,l*.78,l*1.1),_Dread*.40);
-       c*=lerp(.96,.65,_Dread);
+       // Quiet painted night, illuminated by a soft symmetrical cone from the rope anchor.
+       // Evaluate in height-relative coordinates so ultrawide screens do not stretch the light.
+       float dy=1-i.uv.y;
+       float dx=(i.uv.x-.5)*(_ScreenParams.x/max(1,_ScreenParams.y));
+       float radius=.07+dy*.65;
+       float radial=dx/max(.01,radius);
+       float cone=exp(-radial*radial*1.85);
+       float fade=lerp(1,.13,smoothstep(.10,1,dy));
+       float2 haloUV=float2(dx,(i.uv.y-.65)*1.45);
+       float glow=exp(-dot(haloUV,haloUV)*4.0);
+       half3 stage=c*half3(.010,.015,.032)+half3(.005,.005,.014);
+       stage+=half3(.026,.022,.015)*cone*fade+half3(.008,.009,.026)*glow;
+       c=stage*lerp(1,.75,_Dread);
        return half4(c,1);
      }
      half3 n=normalize(i.normalWS)*IS_FRONT_VFACE(facing,1,-1);
-     half light=saturate(dot(n,normalize(half3(-.42,.8,-.65))));
-     half fill=.68+.32*smoothstep(.05,.90,light);
+     // Centered key light: symmetric left/right; generous cool fill keeps the printed
+     // wishes readable when the player turns or pulls the hanging model.
+     half light=saturate(dot(n,normalize(half3(0,.82,-.57))));
+     half key=smoothstep(.04,.92,light);
+     half fill=.34+.48*key;
+     half3 lampTint=lerp(half3(.73,.80,1),half3(1,.94,.84),key);
      if(_Mode>.5)
      {
        half lum=dot(c,half3(.3,.59,.11));
@@ -111,24 +121,27 @@ Shader "HBA/WishPinataPreview"
          half3 wash=lerp(c, pigment, .16+.23*selected+.06*affordable);
          wash=lerp(wash,half3(.99,.80,.38),selected*(1-locked)*.45);
          c=lerp(c,wash,patch*(1-locked*.82));
-         float border=smoothstep(.80,.86,shape)*(1-smoothstep(.87,.96,shape));
-         c=lerp(c,lerp(half3(.56,.44,.30),half3(1,.87,.38),1-locked),border*selected*.64);
+         // Moving rainbow pigment follows the selected paper patch, rather than a floating outline.
+         float hue=atan2(p.y,p.x)+_Time.y*.45;
+         half3 rainbow=.52+.48*cos(hue+float3(0,2.094,4.188));
+         float border=smoothstep(.71,.77,shape)*(1-smoothstep(.88,.96,shape));
+         c=lerp(c,lerp(half3(.36,.36,.50),rainbow,1-locked*.65),border*selected*.97);
          float2 guv=p/.78;
          half g=Glyph(guv,info.y);
-         half rim=max(max(Glyph(guv+float2(.052,0),info.y),Glyph(guv-float2(.052,0),info.y)),
-                      max(Glyph(guv+float2(0,.052),info.y),Glyph(guv-float2(0,.052),info.y)));
+         half rim=max(max(Glyph(guv+float2(.082,0),info.y),Glyph(guv-float2(.082,0),info.y)),
+                      max(Glyph(guv+float2(0,.082),info.y),Glyph(guv-float2(0,.082),info.y)));
          half3 ink=lerp(pigment*.42,half3(.16,.095,.13),.26+selected*.50);
          ink=lerp(ink,half3(.25,.23,.25),locked);
          ink=lerp(ink,half3(.10,.27,.20),bought*.65);
          // The outline is a tiny light rim of printed ink, keeping the glyph readable over restored colour.
-         half3 rimColor=lerp(half3(.98,.91,.76),half3(.025,.018,.028),_BlackWishOutline);
+         half3 rimColor=lerp(half3(.98,.91,.76),rainbow,selected);
          c=lerp(c,rimColor,max(0,rim-g)*(1-locked*.85)*.9);
          c=lerp(c,ink,g*lerp(.67,1,1-locked));
          c=lerp(c,half3(1,.83,.39),patch*info.w*info.w*.35);
        }
-       return half4(c*fill,1);
+       return half4(c*fill*lampTint,1);
      }
-     return half4(c*fill,1);
+     return half4(c*fill*lampTint,1);
    }
    ENDHLSL
   }
