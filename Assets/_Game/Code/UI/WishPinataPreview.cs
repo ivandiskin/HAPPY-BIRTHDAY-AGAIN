@@ -123,11 +123,12 @@ namespace HBA
             float k=ModelHeight/Mathf.Max(.001f,_bounds.size.y);_paperScale=k;
             _mesh.localScale=Vector3.one*k; _mesh.localPosition=-_bounds.center*k;
             var originals=source.GetComponent<MeshRenderer>().sharedMaterials;
-            // The imported V-shaped cord shares the cream paper material. Remove
-            // ONLY its verified 26 triangles from a disposable preview mesh.
-            _previewMesh=RemoveEmbeddedRope(source.sharedMesh,originals);
-            _replacedEmbeddedRope=_previewMesh!=null;
-            Mesh renderMesh=_replacedEmbeddedRope?_previewMesh:source.sharedMesh;
+            // The original FBX is intentionally not CPU-readable in builds.
+            // Prefer its pre-cut, preview-only mesh; the source prefab is never changed.
+            Mesh bakedBody=FindBakedBody(source.sharedMesh,originals);
+            if(!bakedBody)_previewMesh=RemoveEmbeddedRope(source.sharedMesh,originals);
+            _replacedEmbeddedRope=bakedBody!=null||_previewMesh!=null;
+            Mesh renderMesh=bakedBody?bakedBody:(_previewMesh?_previewMesh:source.sharedMesh);
             _mesh.gameObject.AddComponent<MeshFilter>().sharedMesh=renderMesh;
             var art=_mesh.gameObject.AddComponent<MeshRenderer>(); art.shadowCastingMode=ShadowCastingMode.Off;art.receiveShadows=false;
             var mats=new Material[originals.Length];
@@ -268,6 +269,26 @@ namespace HBA
         static readonly Vector3 RopeRear=new Vector3(.130f,-.327f,0);
         static bool IsEmbeddedCordVertex(Vector3 p) =>
             p.x>=-.065f && p.x<=.135f && p.y>=-.330f && p.y<=-.001f && Mathf.Abs(p.z)<=.0042f;
+        static Mesh FindBakedBody(Mesh source,Material[] mats)
+        {
+            // Only the expected intact llama is paired with the baked variant.
+            if(source.name!="Whole"||source.subMeshCount!=8||mats.Length!=8)return null;
+            int cream=Array.FindIndex(mats,m=>m&&m.name.StartsWith("M_Cream",StringComparison.Ordinal));
+            if(cream!=4)return null;
+            Mesh baked=Resources.Load<Mesh>("WishPinataBody");
+            if(!baked||baked.vertexCount!=source.vertexCount||baked.subMeshCount!=source.subMeshCount)return null;
+            Bounds a=source.bounds,b=baked.bounds;
+            if((a.center-b.center).sqrMagnitude>1e-6f||(a.size-b.size).sqrMagnitude>1e-6f)return null;
+            // Index counts are available without readable vertex/index buffers.
+            // All original submeshes must be identical in size except the 26 removed cord faces.
+            for(int i=0;i<source.subMeshCount;i++)
+            {
+                uint n=source.GetIndexCount(i);
+                if(i==cream){if(n<78||baked.GetIndexCount(i)!=n-78)return null;}
+                else if(baked.GetIndexCount(i)!=n)return null;
+            }
+            return baked;
+        }
         static Mesh RemoveEmbeddedRope(Mesh source,Material[] mats)
         {
             if(!source.isReadable)return null;
