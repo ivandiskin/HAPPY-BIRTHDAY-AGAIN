@@ -141,11 +141,11 @@ namespace HBA
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
 
-            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,44),new Vector2(520,90),new Vector2(1,0));
-            var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,520,90);
+            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,44),new Vector2(480,90),new Vector2(1,0));
+            var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,480,90);
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
-            _morningText=Label(nextImg.transform,"Следующий день  →",56,TextAnchor.LowerRight,C(0xFFE0A4),0,0,520,90,true);
+            _morningText=Label(nextImg.transform,"Следующий день  →",52,TextAnchor.LowerRight,C(0xFFE0A4),0,0,480,90,true);
             Ui.Shadowed(_morningText,1.5f);
             // The text itself gets the existing button hover/press fade.
             _morning.targetGraphic=_morningText;
@@ -222,7 +222,7 @@ namespace HBA
         // number box. Short and long values keep the same visual centre and baseline.
         void LayoutPrice(bool maxed)
         {
-            const float iconSize=44, gap=5, maxTextWidth=105;
+            const float iconSize=44, visualIconWidth=31, gap=5, maxTextWidth=105;
             if(maxed)
             {
                 Place(_buyIcon.rectTransform,0,1,iconSize,iconSize);
@@ -236,8 +236,8 @@ namespace HBA
                 width=_buyText.preferredWidth+4;
             }
             width=Mathf.Clamp(width,24,maxTextWidth);
-            float groupWidth=iconSize+gap+width;
-            Place(_buyIcon.rectTransform,(iconSize-groupWidth)*.5f,1,iconSize,iconSize);
+            float groupWidth=visualIconWidth+gap+width;
+            Place(_buyIcon.rectTransform,(visualIconWidth-groupWidth)*.5f,1,iconSize,iconSize);
             // The handwritten UI face has a slightly low optical baseline.
             Place(_buyText.rectTransform,(groupWidth-width)*.5f,4,width,46);
         }
