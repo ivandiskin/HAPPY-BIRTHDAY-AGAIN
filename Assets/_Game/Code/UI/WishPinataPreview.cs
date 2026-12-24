@@ -43,8 +43,9 @@ namespace HBA
         Camera _camera;
         RenderTexture _rt;
         Transform _turn, _mesh, _wall;
-        LineRenderer _thread;
-        Vector3 _threadStart; float _threadSlack; bool _threadReady;
+        WishRope _rope;
+        Mesh _previewMesh;
+        bool _replacedEmbeddedRope;
         MeshCollider _surface;
         Material _mural;
         Bounds _bounds;
@@ -121,9 +122,14 @@ namespace HBA
             _mesh=Part("Intact paper model",_turn).transform;
             float k=ModelHeight/Mathf.Max(.001f,_bounds.size.y);_paperScale=k;
             _mesh.localScale=Vector3.one*k; _mesh.localPosition=-_bounds.center*k;
-            _mesh.gameObject.AddComponent<MeshFilter>().sharedMesh=source.sharedMesh;
-            var art=_mesh.gameObject.AddComponent<MeshRenderer>(); art.shadowCastingMode=ShadowCastingMode.Off;art.receiveShadows=false;
             var originals=source.GetComponent<MeshRenderer>().sharedMaterials;
+            // The imported V-shaped cord shares the cream paper material. Remove
+            // ONLY its verified 26 triangles from a disposable preview mesh.
+            _previewMesh=RemoveEmbeddedRope(source.sharedMesh,originals);
+            _replacedEmbeddedRope=_previewMesh!=null;
+            Mesh renderMesh=_replacedEmbeddedRope?_previewMesh:source.sharedMesh;
+            _mesh.gameObject.AddComponent<MeshFilter>().sharedMesh=renderMesh;
+            var art=_mesh.gameObject.AddComponent<MeshRenderer>(); art.shadowCastingMode=ShadowCastingMode.Off;art.receiveShadows=false;
             var mats=new Material[originals.Length];
             for(int i=0;i<mats.Length;i++)
             {
@@ -135,15 +141,18 @@ namespace HBA
             }
             art.sharedMaterials=mats;
             // This static collider is only used for sampling the paper and rejecting occluded charms.
-            _surface=_mesh.gameObject.AddComponent<MeshCollider>();_surface.sharedMesh=source.sharedMesh;
+            _surface=_mesh.gameObject.AddComponent<MeshCollider>();_surface.sharedMesh=renderMesh;
             Physics.SyncTransforms();
             BuildCharms();
-            // The paper model hangs from an unobtrusive thread which does not rotate with the body.
-            var rope=Part("Thread",transform).AddComponent<LineRenderer>();
-            _thread=rope;rope.useWorldSpace=false;rope.positionCount=5;
+            // One braided suspension mesh, including a small wrapped knot and
+            // both lower strings. All sections share a single material.
+            Shader cord=Resources.Load<Shader>("WishPreviewRope");
+            Material ropeMat=cord&&cord.isSupported?new Material(cord){name="Natural hemp (wish)"}:Make("Natural hemp (wish)");
+            if(!_materials.Contains(ropeMat))_materials.Add(ropeMat);
+            ropeMat.hideFlags=HideFlags.DontSave;
+            if(ropeMat.shader==_shader)ropeMat.SetColor("_BaseColor",new Color(.83f,.66f,.45f));
+            _rope=new WishRope(Part("Braided suspension",transform),ropeMat,_replacedEmbeddedRope);
             UpdateThread();
-            rope.startWidth=.012f;rope.endWidth=.012f;rope.numCapVertices=2;
-            var ropeMat=Make("Wish thread");ropeMat.SetColor("_BaseColor",new Color(.8f,.70f,.55f));rope.sharedMaterial=ropeMat;
             var wall=GameObject.CreatePrimitive(PrimitiveType.Quad);wall.name="Actual painted yard wall";wall.layer=Layer;
             wall.transform.SetParent(transform,false);Destroy(wall.GetComponent<Collider>());
             _wall=wall.transform;_wall.localPosition=new Vector3(0,0,3.4f);
@@ -253,24 +262,148 @@ namespace HBA
             gameObject.SetActive(false);
             if(_rt){_image.texture=null;_camera.targetTexture=null;_rt.Release();Destroy(_rt);_rt=null;}
         }
+        // Importer-verified source coordinates of the cream rope component.
+        static readonly Vector3 RopeApex=new Vector3(0,-.006f,0);
+        static readonly Vector3 RopeFront=new Vector3(-.060f,-.319f,0);
+        static readonly Vector3 RopeRear=new Vector3(.130f,-.327f,0);
+        static bool IsEmbeddedCordVertex(Vector3 p) =>
+            p.x>=-.065f && p.x<=.135f && p.y>=-.330f && p.y<=-.001f && Mathf.Abs(p.z)<=.0042f;
+        static Mesh RemoveEmbeddedRope(Mesh source,Material[] mats)
+        {
+            if(!source.isReadable)return null;
+            int cream=Array.FindIndex(mats,m=>m&&m.name.StartsWith("M_Cream",StringComparison.Ordinal));
+            if(cream<0 || cream>=source.subMeshCount)return null;
+            var v=source.vertices;var tris=source.GetTriangles(cream);
+            var keep=new List<int>(tris.Length);
+            int removed=0;float minY=1,maxY=-1;
+            for(int i=0;i<tris.Length;i+=3)
+            {
+                int a=tris[i],b=tris[i+1],c=tris[i+2];
+                if(IsEmbeddedCordVertex(v[a])&&IsEmbeddedCordVertex(v[b])&&IsEmbeddedCordVertex(v[c]))
+                {
+                    removed+=3;
+                    minY=Mathf.Min(minY,Mathf.Min(v[a].y,Mathf.Min(v[b].y,v[c].y)));
+                    maxY=Mathf.Max(maxY,Mathf.Max(v[a].y,Mathf.Max(v[b].y,v[c].y)));
+                }
+                else {keep.Add(a);keep.Add(b);keep.Add(c);}
+            }
+            // A future remodel must never silently lose part of its paper geometry.
+            if(removed!=78||minY>-.32f||maxY<-.004f)return null;
+            Mesh copy=Instantiate(source);
+            copy.name="Wish model (embedded cord removed)";
+            copy.hideFlags=HideFlags.DontSave;
+            copy.SetTriangles(keep,cream,false);
+            return copy;
+        }
         void UpdateThread()
         {
-            if(!_thread||!_mesh)return;
-            // The source intact FBX already contains two suspension strings; their top meets at local X/Z = 0.
-            var apex=_mesh.TransformPoint(new Vector3(0,_bounds.max.y,0));
-            var start=transform.InverseTransformPoint(apex);
-            // Fixed ceiling point, attached to the existing model suspension.
+            if(_rope==null||!_mesh)return;
+            // All three lower ends are model-space anchors, so orbit, zoom and
+            // spring motion cannot disconnect them from the paper or knot.
+            Vector3 start=transform.InverseTransformPoint(_mesh.TransformPoint(RopeApex));
+            Vector3 front=transform.InverseTransformPoint(_mesh.TransformPoint(RopeFront));
+            Vector3 rear=transform.InverseTransformPoint(_mesh.TransformPoint(RopeRear));
             Vector3 ceiling=new Vector3(0,3.1f,0);
-            float slack=Mathf.Max(0,_tether.y)*.38f*(_tether.x<=0?1:-1);
-            if(_threadReady && (start-_threadStart).sqrMagnitude<.0000001f && Mathf.Abs(slack-_threadSlack)<.0001f)return;
-            _threadReady=true;_threadStart=start;_threadSlack=slack;
-            for(int i=0;i<_thread.positionCount;i++)
+            float slack=Mathf.Max(0,_tether.y)*.29f*(_tether.x<=0?1:-1);
+            _rope.SetPose(start,ceiling,front,rear,slack);
+        }
+        // Compact, reusable tubular geometry, shaded as twisted hemp. No rope
+        // solver, skinning, fixed updates, or per-frame managed allocations.
+        sealed class WishRope
+        {
+            const int Sides=8, MainRings=8, BranchRings=3, KnotRings=25;
+            readonly bool _branches;
+            readonly Mesh _geometry;
+            readonly Vector3[] _vertices,_normals,_path=new Vector3[KnotRings];
+            readonly Vector2[] _uv;
+            Vector3 _front,_rear;
+            float _bow;bool _ready;
+            public Vector3 UpperStart{get;private set;}
+            public Vector3 UpperEnd{get;private set;}
+            public WishRope(GameObject host,Material material,bool branches)
             {
-                float t=i/(float)(_thread.positionCount-1);
-                Vector3 q=Vector3.Lerp(start,ceiling,t);
-                q.x+=Mathf.Sin(t*Mathf.PI)*slack;
-                _thread.SetPosition(i,q);
+                _branches=branches;
+                int rings=MainRings+KnotRings+(branches?BranchRings*2:0);
+                int spans=MainRings-1+KnotRings-1+(branches?(BranchRings-1)*2:0);
+                _vertices=new Vector3[rings*(Sides+1)];_normals=new Vector3[_vertices.Length];_uv=new Vector2[_vertices.Length];
+                var indices=new int[spans*Sides*6];int k=0,start=0;
+                AddIndices(MainRings,indices,ref k,ref start);
+                if(branches){AddIndices(BranchRings,indices,ref k,ref start);AddIndices(BranchRings,indices,ref k,ref start);}
+                AddIndices(KnotRings,indices,ref k,ref start);
+                _geometry=new Mesh{name="Wish suspension: dynamic tubes",hideFlags=HideFlags.DontSave};
+                _geometry.MarkDynamic();_geometry.vertices=_vertices;_geometry.triangles=indices;
+                host.AddComponent<MeshFilter>().sharedMesh=_geometry;
+                var rend=host.AddComponent<MeshRenderer>();rend.sharedMaterial=material;
+                rend.shadowCastingMode=ShadowCastingMode.Off;rend.receiveShadows=false;
             }
+            static void AddIndices(int rings,int[] indices,ref int k,ref int start)
+            {
+                for(int i=0;i<rings-1;i++)for(int j=0;j<Sides;j++)
+                {
+                    int a=start+i*(Sides+1)+j,b=a+1,c=a+Sides+1,d=c+1;
+                    indices[k++]=a;indices[k++]=b;indices[k++]=c;
+                    indices[k++]=b;indices[k++]=d;indices[k++]=c;
+                }
+                start+=rings*(Sides+1);
+            }
+            void Straight(Vector3 a,Vector3 b,int rings,float bow=0)
+            {
+                for(int i=0;i<rings;i++)
+                {
+                    float t=i/(float)(rings-1);
+                    _path[i]=Vector3.Lerp(a,b,t)+Vector3.right*(Mathf.Sin(t*Mathf.PI)*bow);
+                }
+            }
+            static Vector3 TubeNormal(Vector3 tangent)
+            {
+                Vector3 reference=Mathf.Abs(Vector3.Dot(tangent,Vector3.forward))<.95f?Vector3.forward:Vector3.right;
+                return Vector3.Cross(tangent,reference).normalized;
+            }
+            void FillTube(int rings,float radius,ref int start)
+            {
+                float distance=0;
+                for(int i=0;i<rings;i++)
+                {
+                    if(i>0)distance+=Vector3.Distance(_path[i],_path[i-1]);
+                    Vector3 tangent=(_path[Mathf.Min(i+1,rings-1)]-_path[Mathf.Max(i-1,0)]).normalized;
+                    Vector3 normal=TubeNormal(tangent),bitangent=Vector3.Cross(tangent,normal);
+                    for(int j=0;j<=Sides;j++)
+                    {
+                        float u=j/(float)Sides,angle=u*2f*Mathf.PI;
+                        Vector3 n=normal*Mathf.Cos(angle)+bitangent*Mathf.Sin(angle);
+                        int k=start+i*(Sides+1)+j;
+                        _vertices[k]=_path[i]+n*radius;_normals[k]=n;_uv[k]=new Vector2(distance,u);
+                    }
+                }
+                start+=rings*(Sides+1);
+            }
+            public void SetPose(Vector3 junction,Vector3 ceiling,Vector3 front,Vector3 rear,float bow)
+            {
+                if(_ready&&(junction-UpperStart).sqrMagnitude<.0000001f&&(ceiling-UpperEnd).sqrMagnitude<.0000001f
+                    &&(front-_front).sqrMagnitude<.0000001f&&(rear-_rear).sqrMagnitude<.0000001f&&Mathf.Abs(bow-_bow)<.0001f)return;
+                _ready=true;UpperStart=junction;UpperEnd=ceiling;_front=front;_rear=rear;_bow=bow;
+                int cursor=0;
+                Straight(junction,ceiling,MainRings,bow);FillTube(MainRings,.022f,ref cursor);
+                if(_branches)
+                {
+                    Straight(front,junction,BranchRings);FillTube(BranchRings,.016f,ref cursor);
+                    Straight(rear,junction,BranchRings);FillTube(BranchRings,.016f,ref cursor);
+                }
+                // A short helical winding hugs the upper/lower cord junction,
+                // rather than a floating sphere or decorative metal fastener.
+                Vector3 axis=(ceiling-junction).normalized;
+                Vector3 n=TubeNormal(axis),b=Vector3.Cross(axis,n);
+                for(int i=0;i<KnotRings;i++)
+                {
+                    float t=i/(float)(KnotRings-1),a=t*Mathf.PI*4.6f;
+                    float radius=.027f*(.83f+.17f*Mathf.Sin(t*Mathf.PI));
+                    _path[i]=junction+axis*Mathf.Lerp(-.026f,.047f,t)+(n*Mathf.Cos(a)+b*Mathf.Sin(a))*radius;
+                }
+                FillTube(KnotRings,.012f,ref cursor);
+                _geometry.vertices=_vertices;_geometry.normals=_normals;_geometry.uv=_uv;
+                _geometry.bounds=new Bounds(new Vector3(0,1.6f,0),new Vector3(5,4.6f,5));
+            }
+            public void Dispose(){if(_geometry)Destroy(_geometry);}
         }
         void SizeTarget()
         {
@@ -472,6 +605,7 @@ namespace HBA
         void OnDestroy()
         {
             if(_rt){_rt.Release();Destroy(_rt);}
+            _rope?.Dispose();if(_previewMesh)Destroy(_previewMesh);
             foreach(var m in _materials)if(m)Destroy(m); if(_glyphAtlas)Destroy(_glyphAtlas);
         }
     }
