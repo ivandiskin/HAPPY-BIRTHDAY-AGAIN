@@ -51,7 +51,7 @@ namespace HBA
         /// <summary>Нарисованная конфета и скруглённая плашка — те же, что у счётчика в HUD.</summary>
         public Sprite CandySprite=>_candyIcon;
         public Sprite RoundPanel=>_round;
-        bool _subscribed;
+        bool _subscribed; bool _closing; WishPinataPreview _preview;
         float _hoverSoundAt;
         public bool IsOpen{get;private set;}
 
@@ -66,7 +66,7 @@ namespace HBA
         }
         void OnDestroy()
         {
-            if(_subscribed)Progress.Changed-=OnProgress;
+            if(_subscribed)Progress.Changed-=OnProgress; if(_preview)Destroy(_preview.gameObject);
             foreach(var obj in _generated)if(obj)Destroy(obj);
         }
         void OnProgress(){if(IsOpen&&_root&&_candy)Refresh();}
@@ -91,12 +91,128 @@ namespace HBA
             _candyIcon=Sticker(WishKind.Reward);
             foreach(WishKind k in System.Enum.GetValues(typeof(WishKind))) { WishKind captured=k;_icons[k]=MaskIcon("WishGlyph_"+k,(x,y)=>WishGlyph(captured,x,y)); }
 
+            if(BuildPinataMenu())return;
             var bg=Ui.Box(_root.transform,Color.white,"BirthdayNight");
             bg.sprite=Backdrop();Ui.Stretch(bg.rectTransform,0);bg.raycastTarget=true;_bg=bg;
             var frame=Ui.Rect("DesignFrame",_root.transform,new Vector2(.5f,.5f),Vector2.zero,new Vector2(1920,1080));
             _header=Label(frame,"Загадай желание",54,TextAnchor.MiddleLeft,Cream,-890,470,900,90,true,new Vector2(0,.5f));
             BuildTree(frame);
             BuildPanel(frame);
+        }
+
+
+        // The original star screen remains an asset-failure fallback only.
+        bool BuildPinataMenu()
+        {
+            var host=new GameObject("Painted yard / 3D wish view",typeof(RectTransform),typeof(RawImage));
+            host.transform.SetParent(_root.transform,false);
+            var raw=host.GetComponent<RawImage>();Ui.Stretch(raw.rectTransform,0);raw.raycastTarget=true;
+            _preview=WishPinataPreview.Create(_g,raw,SelectWish,StateOf);
+            if(!_preview){Destroy(host);return false;}
+            var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(55,-56),new Vector2(1180,100),new Vector2(0,.5f));
+            _header=Label(titleArea,"Загадай желание",47,TextAnchor.MiddleLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
+            Ui.Shadowed(_header,2);
+            var balance=Ui.Rect("Candy balance",_root.transform,new Vector2(1,1),new Vector2(-57,-56),new Vector2(245,92),new Vector2(1,.5f));
+            Icon(balance,_candyIcon,Color.white,-52,0,74,74,"Candy");
+            _candy=Label(balance,"",47,TextAnchor.MiddleLeft,Cream,-12,0,160,70,true,new Vector2(0,.5f));
+            Ui.Shadowed(_candy,2);
+            var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,133),new Vector2(1110,266));
+            _title=Label(details,"Выбери желание",38,TextAnchor.MiddleCenter,Cream,0,88,1020,56,true);
+            _infoBody=Label(details,"",25,TextAnchor.MiddleCenter,C(0xE5DCCF),0,41,1000,48);
+            _next=Label(details,"",29,TextAnchor.MiddleCenter,C(0xC4F2BF),0,-3,1030,47,true);
+            _hint=Label(details,"",20,TextAnchor.MiddleCenter,C(0xFFD99C),0,-38,1000,34);
+            Ui.Shadowed(_title,2);Ui.Shadowed(_infoBody,1.5f);Ui.Shadowed(_next,1.5f);
+            _buyFace=Ui.Box(details,Gold,"Buy selected wish");
+            _buyFace.sprite=TicketSprite();_buyFace.type=Image.Type.Simple;Place(_buyFace.rectTransform,0,-92,250,74);
+            _buy=MakeButton(_buyFace);
+            _buyIcon=Icon(_buyFace.transform,_candyIcon,Color.white,-49,0,62,60,"Price candy");
+            _buyText=Label(_buyFace.transform,"",37,TextAnchor.MiddleLeft,Ink,-7,0,145,55,true,new Vector2(0,.5f));
+            _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
+            _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
+            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-43,56),new Vector2(355,85),new Vector2(1,.5f));
+            var nextImg=Ui.Box(nextArea,new Color(1,1,1,.001f),"Next hit area");Ui.Stretch(nextImg.rectTransform,0);
+            _morning=MakeButton(nextImg);
+            _morningText=Label(nextImg.transform,"Доброе утро  →",29,TextAnchor.MiddleRight,Cream,0,0,346,70,true);
+            Ui.Shadowed(_morningText,2);
+            _morning.onClick.AddListener(()=>{ClickSound();Close();});
+            var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(42,52),new Vector2(480,95),new Vector2(0,.5f));
+            var help=Label(controls,"ПКМ / WASD — вращать\nЛКМ — выбрать",21,TextAnchor.MiddleLeft,C(0xE7DCCD),-240,0,470,84,false,new Vector2(0,.5f));
+            Ui.Shadowed(help,1);
+            return true;
+        }
+
+        Sprite TicketSprite()
+        {
+            const int w=250,h=74;var pixels=new Color32[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+            {
+                float edge=Mathf.Min(y-3,h-4-y);
+                float notch=Mathf.Abs(y-h*.5f)<10?10-Mathf.Abs(y-h*.5f):0;
+                float d=Mathf.Min(edge,Mathf.Min(x-3-notch,w-4-x-notch));
+                if(d<0)continue;
+                float t=Mathf.PerlinNoise(x*.13f,y*.13f);
+                byte shade=(byte)Mathf.RoundToInt(236+t*17);
+                if(edge<3)shade=(byte)Mathf.Max(0,shade-24);
+                pixels[y*w+x]=new Color32(shade,shade,shade,(byte)Mathf.RoundToInt(Mathf.Clamp01(d+.45f)*255));
+            }
+            return SpriteFrom("Wish paper ticket",w,h,pixels);
+        }
+        void SelectWish(WishData wish)
+        {
+            if(!IsOpen||_closing||!wish||wish==_hover)return;
+            _hover=wish;HoverSound();Refresh();
+        }
+        bool VisibleWish(WishData wish)=>wish&&(wish.kind!=WishKind.LastWish||Dread.LastWishVisible||Progress.Level(WishKind.LastWish)>0);
+        WishData InitialWish()
+        {
+            if(_g.wishes==null)return null;
+            foreach(var w in _g.wishes)if(VisibleWish(w)&&w.kind==WishKind.LastWish&&StateOf(w)==NodeState.Affordable)return w;
+            foreach(var w in _g.wishes)if(VisibleWish(w)&&w.kind==WishKind.Candle&&StateOf(w)==NodeState.Affordable)return w;
+            foreach(var w in _g.wishes)if(VisibleWish(w)&&StateOf(w)==NodeState.Affordable)return w;
+            foreach(var w in _g.wishes)if(VisibleWish(w)&&StateOf(w)!=NodeState.Locked)return w;
+            foreach(var w in _g.wishes)if(VisibleWish(w))return w;
+            return null;
+        }
+        static string CompactDescription(WishData w,int stage)
+        {
+            if(stage>=4||w.kind==WishKind.LastWish)return Dread.WishText(w,stage);
+            return w.kind switch {
+                WishKind.Candle=>"Праздник длится дольше",
+                WishKind.Strength=>"Разбивай пиньяты за меньшее число ударов",
+                WishKind.Reward=>"Больше конфет из каждой пиньяты",
+                WishKind.Reach=>"Собирай конфеты с большего расстояния",
+                WishKind.YardRight=>"Открой второе место для пиньяты",
+                WishKind.Arch=>"Открой радужную арку",
+                WishKind.SleepMask=>"Открой второй режим [Q]",
+                WishKind.Speed=>"Быстрее бей пиньяту",
+                WishKind.Heavy=>"Усиль тяжёлый удар",
+                WishKind.Counter=>"Усиль встречный удар",
+                WishKind.GoldWrap=>"Шанс найти золотую конфету",
+                WishKind.Wax=>"Каждая свеча горит дольше",
+                WishKind.ExtraTime=>"Получай время за разбитую пиньяту",
+                WishKind.Respawn=>"Следующая пиньята появляется быстрее",
+                WishKind.Festive=>"Шанс появления праздничной пиньяты",
+                _=>w.description
+            };
+        }
+        void RefreshPinataPanel()
+        {
+            _candy.text=Progress.D.candy.ToString();
+            _preview.Refresh(_hover,Dread.Stage);
+            if(!_hover){_title.text="Выбери желание";_infoBody.text=_next.text=_hint.text="";_buy.interactable=false;return;}
+            var w=_hover;int lvl=Progress.Level(w.kind);var state=StateOf(w);
+            bool locked=state==NodeState.Locked,maxed=state==NodeState.Maxed,can=state==NodeState.Affordable&&!_closing;
+            bool last=w.kind==WishKind.LastWish;
+            _title.text=Dread.WishTitle(w,Dread.Stage);
+            _infoBody.text=CompactDescription(w,Dread.Stage);
+            _next.text=maxed?WishText.Value(w.kind,lvl,_g.balance):WishText.Value(w.kind,lvl,_g.balance)+"  →  "+WishText.Value(w.kind,lvl+1,_g.balance);
+            _hint.text=locked?(last?Dread.LastWishHint:"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
+            _buy.interactable=can;_buyFace.color=can?Gold:C(0x746B83);
+            _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_candyIcon;
+            _buyIcon.color=locked||maxed?Cream:Color.white;
+            _buyText.color=can?Ink:Cream;
+            _buyText.text=maxed?"":CostOf(w).ToString();
+            Place(_buyIcon.rectTransform,maxed?0:-49,0,62,60);
         }
 
         void BuildTree(RectTransform frame)
@@ -261,18 +377,18 @@ namespace HBA
         }
         public bool TryBuy(WishData w)
         {
-            if(!w||StateOf(w)!=NodeState.Affordable)return false;
+            if(!w||_closing||StateOf(w)!=NodeState.Affordable)return false;
             if(!Progress.Spend(CostOf(w)))return false;
             Progress.LevelUp(w.kind);
             if(w.kind==WishKind.LastWish)
             {
                 // Отдано всё, что было. Экран закрывается сам: больше выбирать нечего.
-                Progress.D.finaleQueued=true;
+                Progress.D.finaleQueued=true; _closing=true;
                 if(_g.sfx)Sfx.Play2D(_g.sfx.blow,.9f);
                 StartCoroutine(AutoClose());
             }
             if(_g.sfx)Sfx.Play2D(_g.sfx.buy,.75f);
-            if(_nodes.TryGetValue(w,out var card))card.pulse=1f;
+            if(_nodes.TryGetValue(w,out var card))card.pulse=1f; if(_preview)_preview.Purchased(w);
             _g.OnWishBought(w);Refresh();return true;
         }
         /// <summary>Последнее желание стоит ровно столько, сколько у тебя есть.</summary>
@@ -293,7 +409,7 @@ namespace HBA
             _header.text=Dread.WishHeader(stage);
             _morningText.text=stage>=5?"Утро  →":"Доброе утро  →";
             _morning.interactable=true;
-            _bg.color=Color.Lerp(Color.white,new Color(.55f,.38f,.5f),Mathf.Clamp01((stage-1)/5f));
+            if(_preview)return; _bg.color=Color.Lerp(Color.white,new Color(.55f,.38f,.5f),Mathf.Clamp01((stage-1)/5f));
             foreach(var kv in _nodes)
             {
                 if(kv.Key.kind==WishKind.LastWish)
@@ -310,8 +426,15 @@ namespace HBA
 
         public void Open()
         {
-            IsOpen=true;_hover=null;
+            IsOpen=true;_closing=false;_hover=null;
             ApplyDread();
+            if(_preview)
+            {
+                _hover=InitialWish();_root.SetActive(true);PlayerMotor.LockCursor(false);
+                _preview.Open(_hover,Dread.Stage);Refresh();
+                if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
+                return;
+            }
             foreach(var kv in _nodes)if(kv.Key.kind==WishKind.LastWish&&StateOf(kv.Key)==NodeState.Affordable)_hover=kv.Key;
             if(!_hover)foreach(var kv in _nodes)if(StateOf(kv.Key)==NodeState.Affordable){_hover=kv.Key;break;}
             if(!_hover)foreach(var kv in _nodes)if(StateOf(kv.Key)!=NodeState.Locked){_hover=kv.Key;break;}
@@ -325,11 +448,12 @@ namespace HBA
             if(!IsOpen)return;IsOpen=false;
             StopAllCoroutines();
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
-            _root.SetActive(false);_g.OnWishesClosed();
+            if(_preview)_preview.Hide(); _root.SetActive(false);_closing=false;_g.OnWishesClosed();
         }
         void Update()
         {
             if(!IsOpen)return;
+            if(_preview){_preview.Tick(!_closing&&!DevConsole.IsOpen&&!AdminMenu.BlocksInput&&!MemoryView.IsOpen);return;}
             float dt=Time.unscaledDeltaTime,breath=.86f+.14f*Mathf.Sin(Time.unscaledTime*2.4f);
             foreach(var kv in _nodes)
             {
@@ -356,7 +480,7 @@ namespace HBA
         }
         void Refresh()
         {
-            if(!_candy)return;
+            if(!_candy)return; if(_preview){RefreshPinataPanel();return;}
             _candy.text=Progress.D.candy.ToString();
             foreach(var kv in _nodes)
             {

@@ -309,6 +309,7 @@ namespace HBA.EditorTools
             // ссылки в ките могут указывать на старые копии после переимпорта — перечитываем префабы с диска
             T Pref<T>(string n) where T : Component => AssetDatabase.LoadAssetAtPath<GameObject>($"{AssetsBuilder.Prefabs}/{n}.prefab")?.GetComponent<T>();
             kit.llama = Pref<Pinata>("Pinata_Llama");
+            kit.wishMural = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Game/Art/Textures/Mural_Wall.png");
             kit.bigPinata = Pref<Pinata>("Pinata_Llama_Big");
             kit.candies = new[] { "Candy_Wrapped", "Candy_Lollipop", "Candy_Round", "Candy_Stick" }.Select(Pref<Candy>).Where(c => c).ToArray();
             EditorUtility.SetDirty(kit);

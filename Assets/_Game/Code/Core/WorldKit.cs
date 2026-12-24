@@ -13,6 +13,7 @@ namespace HBA
         [Tooltip("Большая пиньята за радужной аркой.")]
         public Pinata bigPinata;
         public Candy[] candies;
+        [Tooltip("Painted yard backdrop for the wish diorama.")] public Texture2D wishMural;
         [Tooltip("Цвета бумажной бахромы по порядку: на ламе, на руках и в зеркале одинаковые.")]
         public Color[] fringe =
         {

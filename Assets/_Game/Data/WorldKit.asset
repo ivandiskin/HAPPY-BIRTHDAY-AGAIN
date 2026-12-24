@@ -24,6 +24,7 @@ MonoBehaviour:
   - {fileID: 7688743140326340850, guid: 5c95ecd99fca14a4f95b4674001418da, type: 3}
   - {fileID: 4503925906074850708, guid: 51d8f12ba83ac9f408dfa9e8cb8d907f, type: 3}
   - {fileID: 240170886381431600, guid: f9c59ec0adb04f04c98e15a9f9bed523, type: 3}
+  wishMural: {fileID: 2800000, guid: 275b424daae9aea41b55bb27f278fbc8, type: 3}
   fringe:
   - {r: 1, g: 0.31, b: 0.64, a: 1}
   - {r: 1, g: 0.54, b: 0.17, a: 1}
