@@ -420,7 +420,7 @@ namespace HBA.EditorTools
             Flat("Glade_Ceiling", glade.transform, -GladeX, GladeX, ZF, GladeZ, H, false, ceil, 4f);
             var hookGo = Empty("BigHook", glade.transform, BigHook);
             bigHook = hookGo.transform;
-            NewLight("GladeLight", glade.transform, LightType.Point, new Vector3(0, 4.2f, 8f), new Color(1f, 0.95f, 0.85f), 4f, 9f);
+            var gladeLight = NewLight("GladeLight", glade.transform, LightType.Point, new Vector3(0, 4.2f, 8f), new Color(1f, 0.95f, 0.85f), 4f, 9f);
             arch.Add(glade);
 
             // потолок (над всем двором, включая расширение)
@@ -460,6 +460,7 @@ namespace HBA.EditorTools
             var top = NewLight("TopLight", env, LightType.Directional, Vector3.zero, new Color(1f, 0.97f, 0.9f), 1.25f, 0, new Vector3(68, 25, 0), true);
             top.shadowStrength = 0.6f;
             atmo.top = top;
+            atmo.gladeLight = gladeLight;
             atmo.panelLights = lights.ToArray();
             atmo.panels = panels.ToArray();
             atmo.panelOn = on;

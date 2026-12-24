@@ -23871,6 +23871,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HBA.Atmosphere
   top: {fileID: 762069264}
+  gladeLight: {fileID: 1260317781}
   panelLights:
   - {fileID: 1014051763}
   - {fileID: 2119304027}

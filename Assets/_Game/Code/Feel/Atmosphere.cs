@@ -9,6 +9,7 @@ namespace HBA
     public class Atmosphere : MonoBehaviour
     {
         public Light top;                 // мягкий направленный свет сверху
+        public Light gladeLight;          // Day-only light in the unlockable garden behind the rainbow arch.
         public Light[] panelLights;       // светильники в потолке
         public Renderer[] panels;         // их плафоны
         public Material panelOn, panelOff;
@@ -29,7 +30,18 @@ namespace HBA
 
         public float T { get; private set; }
 
-        void Awake() => Set(0);
+        float _gladeDayIntensity;
+        bool _gladeWasEnabled;
+
+        void Awake()
+        {
+            if (gladeLight)
+            {
+                _gladeDayIntensity = gladeLight.intensity;
+                _gladeWasEnabled = gladeLight.enabled;
+            }
+            Set(0);
+        }
 
         public void Set(float t)
         {
@@ -41,6 +53,13 @@ namespace HBA
                 top.intensity = Mathf.Lerp(topDayIntensity, topNightIntensity, e);
             }
             float panel = 1f - Mathf.InverseLerp(0.25f, 0.6f, e);
+            if (gladeLight)
+            {
+                // The arch can be unlocked while its light is inactive; keep its
+                // original intensity and synchronize it even when the parent is hidden.
+                gladeLight.intensity = _gladeDayIntensity * panel;
+                gladeLight.enabled = _gladeWasEnabled && panel > 0.01f;
+            }
             if (panelLights != null)
                 foreach (var l in panelLights) if (l) { l.intensity = panelIntensity * panel; l.enabled = panel > 0.01f; }
             if (panels != null && panelOn && panelOff)
