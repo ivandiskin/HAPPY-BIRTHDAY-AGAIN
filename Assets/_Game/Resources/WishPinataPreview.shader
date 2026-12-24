@@ -11,6 +11,7 @@ Shader "HBA/WishPinataPreview"
   _BoundsInvSize("Inverse size",Vector)=(1,1,1,0)
   _PaperScale("Physical model scale",Float)=1
   _LongX("Side axis",Float)=1
+  _BlackWishOutline("Temporary outline preview",Float)=0
  }
  SubShader
  {
@@ -29,7 +30,7 @@ Shader "HBA/WishPinataPreview"
    TEXTURE2D(_WishAtlas); SAMPLER(sampler_WishAtlas);
    CBUFFER_START(UnityPerMaterial)
    float4 _BaseMap_ST,_BaseColor,_BoundsCenter,_BoundsInvSize;
-   float _Mode,_Dread,_PaperScale,_LongX;
+   float _Mode,_Dread,_PaperScale,_LongX,_BlackWishOutline;
    int _ZoneCount;
    float4 _Zones[16],_Marks[16],_MarkStyle[16],_MarkInfo[16];
    CBUFFER_END
@@ -50,19 +51,21 @@ Shader "HBA/WishPinataPreview"
      float2 uv=(tile+clamp(p*.5+.5,.0125,.9875))*.25;
      return SAMPLE_TEXTURE2D(_WishAtlas,sampler_WishAtlas,uv).r*inside;
    }
-   half4 frag(Varyings i):SV_Target
+   half4 frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC):SV_Target
    {
      half3 c=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
      if(_Mode>1.5)
      {
        half l=dot(c,half3(.3,.59,.11));
-       c=lerp(c,half3(l*.65,l*.78,l*1.1),.30+_Dread*.44);
-       half vignette=saturate(1-.30*dot(i.uv-.5,i.uv-.5)*4);
-       c*=vignette*lerp(.65,.44,_Dread);
-       c=lerp(half3(.055,.046,.105),c,smoothstep(0,.35,i.uv.y));
+       c=lerp(half3(l,l,l),c,1.13);
+       // Retain the painted wall; avoid the muddy bottom veil. Cool light at the top
+       // reads as a remembered birthday rather than a second nighttime scene.
+       c=lerp(c,c*half3(.91,.96,1.10)+half3(.025,.018,.035),.26);
+       c=lerp(c,half3(l*.65,l*.78,l*1.1),_Dread*.40);
+       c*=lerp(.96,.65,_Dread);
        return half4(c,1);
      }
-     half3 n=normalize(i.normalWS);
+     half3 n=normalize(i.normalWS)*IS_FRONT_VFACE(facing,1,-1);
      half light=saturate(dot(n,normalize(half3(-.42,.8,-.65))));
      half fill=.68+.32*smoothstep(.05,.90,light);
      if(_Mode>.5)
@@ -118,7 +121,8 @@ Shader "HBA/WishPinataPreview"
          ink=lerp(ink,half3(.25,.23,.25),locked);
          ink=lerp(ink,half3(.10,.27,.20),bought*.65);
          // The outline is a tiny light rim of printed ink, keeping the glyph readable over restored colour.
-         c=lerp(c,half3(.98,.91,.76),max(0,rim-g)*(1-locked*.85)*.9);
+         half3 rimColor=lerp(half3(.98,.91,.76),half3(.025,.018,.028),_BlackWishOutline);
+         c=lerp(c,rimColor,max(0,rim-g)*(1-locked*.85)*.9);
          c=lerp(c,ink,g*lerp(.67,1,1-locked));
          c=lerp(c,half3(1,.83,.39),patch*info.w*info.w*.35);
        }

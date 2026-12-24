@@ -160,6 +160,7 @@ namespace HBA
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;
             _turn.localRotation=Quaternion.Euler(0,_yaw,0);UpdateThread();
             ApplyZones(true);
+            gameObject.AddComponent<WishDreamPost>().Bind(_image);
             gameObject.SetActive(false);
         }
         // Sample the real fringe mesh from either flank. Farthest-point separation gives real, non-overlapping placements.
