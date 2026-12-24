@@ -153,7 +153,6 @@ namespace HBA
             ropeMat.hideFlags=HideFlags.DontSave;
             if(ropeMat.shader==_shader)ropeMat.SetColor("_BaseColor",new Color(.83f,.66f,.45f));
             _rope=new WishRope(Part("Braided suspension",transform),ropeMat,_replacedEmbeddedRope);
-            UpdateThread();
             var wall=GameObject.CreatePrimitive(PrimitiveType.Quad);wall.name="Actual painted yard wall";wall.layer=Layer;
             wall.transform.SetParent(transform,false);Destroy(wall.GetComponent<Collider>());
             _wall=wall.transform;_wall.localPosition=new Vector3(0,0,3.4f);
@@ -168,7 +167,7 @@ namespace HBA
             // Both quality pipelines have renderer 1 reserved for this clean, forward-only preview.
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset && asset.rendererDataList.Length>1) data.SetRenderer(1);
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;
-            _turn.localRotation=Quaternion.Euler(0,_yaw,0);UpdateThread();
+            ApplyTetherPose();
             ApplyZones(true);
             gameObject.AddComponent<WishDreamPost>().Bind(_image);
             gameObject.SetActive(false);
@@ -249,10 +248,10 @@ namespace HBA
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;_drag=false; _zoom=_targetZoom=1;
             ResetTether();
-            _turn.localScale=Vector3.one; _turn.localPosition=new Vector3(0,.35f,0);
+
             var initial=_charms.Find(c=>c.wish==selection);
             if(initial!=null && Vector3.Dot(Quaternion.Euler(0,_yaw,0)*initial.normal,Vector3.back)<-.1f)_yaw=_targetYaw=_yaw+180;
-            _turn.localRotation=Quaternion.Euler(0,_yaw,0);UpdateThread();
+            ApplyTetherPose();
             SizeTarget();_camera.enabled=true;Refresh(selection,stage,true);
         }
         public void Hide()
@@ -264,9 +263,13 @@ namespace HBA
             if(_rt){_image.texture=null;_camera.targetTexture=null;_rt.Release();Destroy(_rt);_rt=null;}
         }
         // Importer-verified source coordinates of the cream rope component.
-        static readonly Vector3 RopeApex=new Vector3(0,-.006f,0);
+        static readonly Vector3 LegacyRopeApex=new Vector3(0,-.006f,0);
         static readonly Vector3 RopeFront=new Vector3(-.060f,-.319f,0);
         static readonly Vector3 RopeRear=new Vector3(.130f,-.327f,0);
+        // Centre the new V exactly between the real front and rear attachment
+        // points; the fallback must still meet the old baked apex.
+        static readonly Vector3 BalancedRopeApex=new Vector3(.035f,-.006f,0);
+        Vector3 RopeApex=>_replacedEmbeddedRope?BalancedRopeApex:LegacyRopeApex;
         static bool IsEmbeddedCordVertex(Vector3 p) =>
             p.x>=-.065f && p.x<=.135f && p.y>=-.330f && p.y<=-.001f && Mathf.Abs(p.z)<=.0042f;
         static Mesh FindBakedBody(Mesh source,Material[] mats)
@@ -573,20 +576,30 @@ namespace HBA
             // Keep angle bounded so very long rotations do not accumulate float error.
             if(Mathf.Abs(_targetYaw)>720)_targetYaw=Mathf.Repeat(_targetYaw,360);
             _zoom=Mathf.Lerp(_zoom,_targetZoom,1-Mathf.Exp(-dt*13));
-            Vector3 scale=Vector3.one*_zoom;
-            if(_turn.localScale!=scale)_turn.localScale=scale;
             UpdateGrab(mouse,inputAllowed);
             StepTether(Mathf.Min(dt,.1f));
-            float arc=_tether.x*_tether.x*.32f;
-            Vector3 position=new Vector3(_tether.x,.35f+Mathf.Max(0,_zoom-1)*.62f+_tether.y+arc,0);
-            if(_turn.localPosition!=position)_turn.localPosition=position;
+            ApplyTetherPose();
+            ApplyZones(false);
+        }
+        void ApplyTetherPose()
+        {
+            Vector3 scale=Vector3.one*_zoom;
+            if(_turn.localScale!=scale)_turn.localScale=scale;
             Quaternion orbit=Quaternion.Euler(_pitch,_yaw,0);
-            // Roll and rock in camera space regardless of orbit yaw.
+            // The model is normalized around its bounds, which are not centred
+            // on its knot. Offset the neutral orbit so the knot sits vertically
+            // beneath the fixed ceiling point at any pitch, yaw or zoom.
+            Vector3 localKnot=_mesh.localPosition+_mesh.localRotation*Vector3.Scale(RopeApex,_mesh.localScale);
+            Vector3 neutralKnot=orbit*Vector3.Scale(localKnot,_turn.localScale);
+            float arc=_tether.x*_tether.x*.32f;
+            Vector3 position=new Vector3(_tether.x-neutralKnot.x,.35f+Mathf.Max(0,_zoom-1)*.62f+_tether.y+arc,-neutralKnot.z);
+            if(_turn.localPosition!=position)_turn.localPosition=position;
+            // Roll and rock in camera space; do not subtract the live swing, so
+            // a pull still visibly stretches and tilts the upper cord.
             Quaternion swing=Quaternion.Euler(_tether.y*9f,0,_tether.x*24f);
             Quaternion pose=swing*orbit;
-            if(_turn.localRotation!=pose)_turn.localRotation=pose;
+            if(!_turn.localRotation.Equals(pose))_turn.localRotation=pose;
             UpdateThread();
-            ApplyZones(false);
         }
         bool TryBodyPoint(Vector2 screen,out Vector3 point)
         {
