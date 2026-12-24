@@ -125,30 +125,30 @@ namespace HBA
             _candy=Label(balance,"",34,TextAnchor.MiddleCenter,Cream,0,-26,95,39,true);
             _candy.resizeTextMinSize=16;Ui.Shadowed(_candy,1.5f);
 
-            // A single compact card instead of text fading into the painted fence.
-            // All surfaces are flat colour; the mural remains visible around the plaque.
+            // Wish text floats in the dream, without an opaque panel.
             var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,149),new Vector2(744,238));
-            Rounded(details,"Plaque shadow",new Color(.10f,.065f,.16f,.44f),0,-5,744,238);
-            Rounded(details,"Plaque edge",C(0xA48BAA),0,0,744,238);
-            Rounded(details,"Plaque face",C(0x3B304B),0,0,738,232);
-            _title=Label(details,"Выбери желание",37,TextAnchor.MiddleCenter,Cream,0,86,700,42,true);
-            _infoBody=Label(details,"",26,TextAnchor.MiddleCenter,C(0xFFF0DF),0,39,704,52);
-            _next=Label(details,"",28,TextAnchor.MiddleCenter,C(0xC8F4C2),0,-4,700,34,true);
-            _hint=Label(details,"",19,TextAnchor.MiddleCenter,C(0xFFDAA4),0,-37,700,27);
-            _buyFace=Rounded(details,"Buy selected wish",Gold,0,-83,224,55);
+            _title=Label(details,"Выбери желание",42,TextAnchor.MiddleCenter,Cream,0,86,720,50,true);
+            _infoBody=Label(details,"",25,TextAnchor.MiddleCenter,C(0xE5DDF8),0,42,720,40);
+            _next=Label(details,"",29,TextAnchor.MiddleCenter,C(0xFFD38C),0,-4,720,37,true);
+            _hint=Label(details,"",19,TextAnchor.MiddleCenter,C(0xDCCFEA),0,-38,720,26);
+            Ui.Shadowed(_title,2);Ui.Shadowed(_infoBody,1.5f);Ui.Shadowed(_next,1.5f);Ui.Shadowed(_hint,1.25f);
+            _buyFace=Rounded(details,"Buy selected wish",C(0xFFF0D0),0,-83,178,52);
             _buy=MakeButton(_buyFace);
             _buy.navigation=new Navigation{mode=Navigation.Mode.None};
-            _buyIcon=Icon(_buyFace.transform,inventoryCandy,Color.white,-54,0,52,52,"Price candy");
-            _buyText=Label(_buyFace.transform,"",33,TextAnchor.MiddleCenter,Ink,18,0,115,45,true);
+            _buyIcon=Icon(_buyFace.transform,inventoryCandy,Color.white,-43,0,44,44,"Price candy");
+            _buyText=Label(_buyFace.transform,"",32,TextAnchor.MiddleCenter,Ink,25,0,95,44,true);
+            _buyText.resizeTextMinSize=17;
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
 
             var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,86),new Vector2(305,64),new Vector2(1,.5f));
-            Rounded(nextArea,"Morning edge",C(0xA48BAA),0,0,305,64);
-            var nextImg=Rounded(nextArea,"Morning face",C(0x514367),0,0,299,58);
+            var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,305,64);
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
-            _morningText=Label(nextImg.transform,"Доброе утро  →",27,TextAnchor.MiddleCenter,Cream,0,0,280,50,true);
+            _morningText=Label(nextImg.transform,"Проснуться  →",29,TextAnchor.MiddleRight,C(0xFFE0A4),0,0,280,50,true);
+            Ui.Shadowed(_morningText,1.5f);
+            // The text itself gets the existing button hover/press fade.
+            _morning.targetGraphic=_morningText;
             _morning.onClick.AddListener(()=>{ClickSound();Close();});
 
             var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,80),new Vector2(440,107),new Vector2(0,.5f));
@@ -207,14 +207,14 @@ namespace HBA
             _infoBody.text=CompactDescription(w,Dread.Stage);
             string current=WishText.Value(w.kind,lvl,_g.balance).Replace(" [E]","");
             string next=maxed?"":WishText.Value(w.kind,lvl+1,_g.balance).Replace(" [E]","");
-            _next.text=maxed?current:current+"  →  "+next;
+            _next.text=maxed?current:w.kind==WishKind.Candle?(_g.balance.startCandles+lvl)+"  →  "+next:current+"  →  "+next;
             _hint.text=locked?(last?Dread.LastWishHint:"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
-            _buy.interactable=can;_buyFace.color=can?Gold:maxed?C(0x568568):C(0x70657F);
+            _buy.interactable=can;_buyFace.color=can?C(0xFFF0D0):maxed?C(0x568568):C(0x70657F);
             _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_inventoryCandy;
             _buyIcon.color=locked||maxed?Cream:Color.white;
             _buyText.color=can?Ink:Cream;
             _buyText.text=maxed?"":CostOf(w).ToString();
-            Place(_buyIcon.rectTransform,maxed?0:-54,0,52,52);
+            Place(_buyIcon.rectTransform,maxed?0:-43,0,44,44);
         }
 
         void BuildTree(RectTransform frame)
@@ -411,7 +411,7 @@ namespace HBA
         {
             int stage=Dread.Stage;
             _header.text=Dread.WishHeader(stage);
-            _morningText.text=stage>=5?"Утро  →":"Доброе утро  →";
+            _morningText.text=_preview?"Проснуться  →":stage>=5?"Утро  →":"Доброе утро  →";
             _morning.interactable=true;
             if(_preview)return; _bg.color=Color.Lerp(Color.white,new Color(.55f,.38f,.5f),Mathf.Clamp01((stage-1)/5f));
             foreach(var kv in _nodes)
