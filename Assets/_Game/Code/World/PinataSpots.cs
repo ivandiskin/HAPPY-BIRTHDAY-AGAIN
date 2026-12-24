@@ -57,6 +57,7 @@ namespace HBA
         public void Prepare()
         {
             _day = false;
+            StopAllCoroutines(); // лама, которая ждала своей очереди, в новое утро не нужна
             foreach (var s in spots)
             {
                 s.active = s.always || Progress.Level(s.unlock) > 0;
@@ -93,7 +94,7 @@ namespace HBA
         {
             var g = Game.I;
             yield return new WaitForSeconds(g ? g.balance.respawnDelay * g.RespawnFactor : 1.5f);
-            if (_day && g && (g.Phase == Phase.Day || g.Phase == Phase.Morning)) Hang(s);
+            if (_day && s.active && g && (g.Phase == Phase.Day || g.Phase == Phase.Morning)) Hang(s);
         }
 
         /// <summary>Финал: одна обычная лама на ветке, никаких новых.</summary>

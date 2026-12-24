@@ -62,7 +62,6 @@ namespace HBA
                 var mats = new List<Material>();
                 var root = model.transform.worldToLocalMatrix;
                 var b = new Bounds();
-                bool init = false;
                 foreach (var mf in parts)
                 {
                     var mr = mf.GetComponent<MeshRenderer>();

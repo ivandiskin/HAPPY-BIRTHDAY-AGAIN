@@ -51,7 +51,7 @@ namespace HBA
         public const int LastWishMemories = 3;
         static readonly WishKind[] LastWishRoots = { WishKind.Strength, WishKind.Reward, WishKind.Candle, WishKind.YardRight };
 
-        /// <summary>…но загадать его можно, только когда начаты все четыре ветки и найдено достаточно воспоминаний.</summary>
+        /// <summary>…но загадать его можно только на последней стадии, когда начаты все четыре ветки и найдено достаточно воспоминаний.</summary>
         public static bool LastWishReady => LastWishVisible && string.IsNullOrEmpty(LastWishHint);
 
         /// <summary>Чего не хватает для последнего желания. Пусто — можно загадывать.</summary>
@@ -61,7 +61,8 @@ namespace HBA
             {
                 foreach (var k in LastWishRoots) if (Progress.Level(k) == 0) return "Сначала загадай хоть что-то в каждой ветке";
                 int left = LastWishMemories - Progress.Memories;
-                return left > 0 ? $"Сначала вспомни. Осталось найти: {left}" : "";
+                if (left > 0) return $"Сначала вспомни. Осталось найти: {left}";
+                return Stage < Max ? "Ещё не сейчас. Праздник не кончился" : "";
             }
         }
 

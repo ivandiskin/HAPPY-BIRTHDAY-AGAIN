@@ -234,7 +234,7 @@ namespace HBA
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             GUI.enabled = g.Phase == Phase.Day && !g.Cinematic && !g.HudHidden;
-            if (GUILayout.Button("Закончить день")) { Close(); Progress.UseTestSave(); g.OnPinataHit(null); g.AdminEndDay(); }
+            if (GUILayout.Button("Закончить день")) { Close(); Progress.UseTestSave(); g.AdminEndDay(); }
             GUI.enabled = g.Phase == Phase.Night;
             if (GUILayout.Button("Лечь спать")) { Close(); Progress.UseTestSave(); g.AdminSleepNow(); }
             GUI.enabled = g.finale;
@@ -250,6 +250,8 @@ namespace HBA
         {
             Progress.UseTestSave();
             Progress.D.seen = 0; // однократные события можно увидеть ещё раз
+            Progress.D.finaleQueued = false; // нужен обычный день, а не финал
+            Progress.D.wish[(int)WishKind.LastWish] = 0;
             Dread.Override = stage;
             Game.I.AdminGoTo(day);
         }

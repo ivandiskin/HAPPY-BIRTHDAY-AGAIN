@@ -115,12 +115,34 @@ namespace HBA
 
         public static void Load()
         {
-            D = new ProgressData();
+            D = Stored();
+        }
+
+        /// <summary>То, что лежит на диске (обычно — последнее утро), а не то, что сейчас в игре.</summary>
+        public static ProgressData Stored()
+        {
             string json = PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetString(Key)
                 : !TestSave && PlayerPrefs.HasKey(LegacyKey) ? PlayerPrefs.GetString(LegacyKey) : null;
-            if (string.IsNullOrEmpty(json)) return;
-            try { D = Parse(json); }
-            catch (Exception e) { Debug.LogWarning("[HBA] сохранение не прочиталось: " + e.Message); }
+            if (string.IsNullOrEmpty(json)) return new ProgressData();
+            try { return Parse(json); }
+            catch (Exception e)
+            {
+                // следующее утро запишется поверх, поэтому нечитаемое откладываем в сторону
+                PlayerPrefs.SetString(Key + "_broken", json);
+                Debug.LogWarning("[HBA] сохранение не прочиталось, копия в " + Key + "_broken: " + e.Message);
+                return new ProgressData();
+            }
+        }
+
+        /// <summary>Найденная вещь записывается сразу, но только она: конфеты и желания этого дня сохранит утро,
+        /// иначе день можно переигрывать с уже собранными конфетами.</summary>
+        public static void FindMemory(MemoryKind kind)
+        {
+            D.fragments |= 1 << (int)kind;
+            var saved = Stored();
+            if ((saved.fragments | D.fragments) == saved.fragments) return;
+            saved.fragments |= D.fragments;
+            Write(saved);
         }
 
         /// <summary>Прочитать сохранение любой версии и привести к текущей.</summary>
@@ -145,11 +167,16 @@ namespace HBA
             return d;
         }
 
-        public static void Save()
+        public static void Save() => Write(D);
+
+        static void Write(ProgressData d)
         {
-            PlayerPrefs.SetString(Key, JsonUtility.ToJson(D));
+            PlayerPrefs.SetString(Key, JsonUtility.ToJson(d));
             PlayerPrefs.Save();
         }
+
+        /// <summary>Убрать за собой тестовое сохранение (бот).</summary>
+        public static void DeleteTestSave() => PlayerPrefs.DeleteKey(TestKey);
 
         /// <summary>Начать заново. Пустое сохранение записываем, а не удаляем: иначе снова подхватится старый формат.</summary>
         public static void Reset()

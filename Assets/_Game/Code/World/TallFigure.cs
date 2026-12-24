@@ -17,7 +17,7 @@ namespace HBA
 
         enum Mode { Hidden, Glimpse, Watch, Scripted }
         Mode _mode = Mode.Hidden;
-        float _stare, _sway;
+        float _stare, _sway, _stareLimit, _vanishAt;
         Quaternion _armLRest = Quaternion.identity, _armRRest = Quaternion.identity;
         Quaternion _armRPose = Quaternion.identity;
         bool _init;
@@ -49,8 +49,12 @@ namespace HBA
             gameObject.SetActive(true);
         }
 
-        public void Glimpse(Vector3 pos, Vector3 faceTo, bool withBat = false)
+        /// <param name="vanishAt">С какого расстояния исчезает (0 — обычное).</param>
+        /// <param name="stare">Сколько секунд выдерживает прямой взгляд (0 — обычное).</param>
+        public void Glimpse(Vector3 pos, Vector3 faceTo, bool withBat = false, float vanishAt = 0, float stare = 0)
         {
+            _vanishAt = vanishAt > 0 ? vanishAt : vanishDistance;
+            _stareLimit = stare > 0 ? stare : stareTime;
             Place(pos, faceTo);
             if (bat) bat.gameObject.SetActive(withBat);
             _mode = Mode.Glimpse;
@@ -90,7 +94,7 @@ namespace HBA
                 bool seen = ang < 11f && !Blocked(cam.position, head);
                 _stare = seen ? _stare + dt : Mathf.Max(0, _stare - dt);
                 float flat = new Vector2(to.x, to.z).magnitude;
-                if (_stare > stareTime || flat < vanishDistance)
+                if (_stare > _stareLimit || flat < _vanishAt)
                 {
                     Hide();
                     Vanished?.Invoke();

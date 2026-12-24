@@ -178,6 +178,7 @@ namespace HBA
             _eyeOpen = false;
             RestorePanels();
             if (_silence) EndSilence();
+            if (_pulse) { _pulse = false; Soundscape.I?.Silence(false); }
         }
 
         void ApplyHeight(bool small)
@@ -201,6 +202,7 @@ namespace HBA
 
         public void EndDay()
         {
+            if (_silence && _g) _g.Hud.SetFade(0); // день кончился на чёрном кадре остановки
             Abort();
             if (figure && _stage < 6) figure.Hide();
         }
@@ -240,7 +242,7 @@ namespace HBA
                     StartCoroutine(EyeGlimpse(Random.Range(2.6f, 4f)));
                     nextEye = Time.time + Random.Range(22f, 35f);
                 }
-                if (s >= 4 && !_silenceDone && !Progress.HasSeen(Seen.Silence) && g.cake.Burning && Time.time - t0 > 9f && !MemoryView.IsOpen)
+                if (s >= 4 && !_silenceDone && !Progress.HasSeen(Seen.Silence) && g.cake.Burning && !g.cake.BurnedOut && Time.time - t0 > 9f && !MemoryView.IsOpen)
                 {
                     _silenceDone = true;
                     yield return Silence();
@@ -300,11 +302,15 @@ namespace HBA
             _panel0 = null;
         }
 
+        bool _pulse;
+
         IEnumerator SilencePulse(float seconds)
         {
+            _pulse = true;
             Soundscape.I?.Silence(true);
             yield return new WaitForSeconds(seconds);
             Soundscape.I?.Silence(false);
+            _pulse = false;
         }
 
         // ---------------- глаз в потолке ----------------
@@ -423,9 +429,11 @@ namespace HBA
             ApplyHeight(false);
             if (stage >= 6 && figure && _g && _g.house)
             {
-                // он стоит в дверях дома, спиной к свету, и отходит, только когда игрок подходит
+                // он стоит перед дверью, спиной к свету, и исчезает, только когда игрок подошёл или долго смотрит.
+                // Дальше от двери, чем достаёт её створка; двор тесный, поэтому расстояние меньше дневного
                 Vector3 door = _g.house.door ? _g.house.door.position : _g.house.transform.position;
-                figure.Glimpse(door + Vector3.forward * 1.4f + Vector3.right * 1.1f, _g.player.transform.position, true);
+                door.x = _g.house.transform.position.x;
+                figure.Glimpse(door + Vector3.forward * 1.2f, _g.player.transform.position, true, 1.7f, 1.5f);
             }
         }
 

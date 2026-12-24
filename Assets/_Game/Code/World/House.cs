@@ -38,6 +38,7 @@ namespace HBA
         public void CloseInstant()
         {
             Init();
+            StopSwing();
             if (door) door.localRotation = _doorClosed;
             if (doorBlocker) doorBlocker.enabled = true;
         }
@@ -51,6 +52,14 @@ namespace HBA
         }
 
         float _ajar, _ajarCheck;
+        Coroutine _swing;
+
+        void StopSwing()
+        {
+            if (_swing != null) StopCoroutine(_swing);
+            _swing = null;
+            _ajar = 0f;
+        }
 
         void Update()
         {
@@ -63,7 +72,7 @@ namespace HBA
             if (Vector3.Distance(g.player.transform.position, door.position) < 2.2f)
             {
                 _ajar = 0;
-                StartCoroutine(SwingTo(_doorClosed, 1.6f));
+                _swing = StartCoroutine(SwingTo(_doorClosed, 1.6f));
                 if (g.sfx) Sfx.Play(g.sfx.creak, door.position, 0.35f, 0.6f);
             }
         }
@@ -88,6 +97,7 @@ namespace HBA
         public IEnumerator OpenDoor()
         {
             Init();
+            StopSwing();
             var g = Game.I;
             if (g && g.sfx && door)
             {

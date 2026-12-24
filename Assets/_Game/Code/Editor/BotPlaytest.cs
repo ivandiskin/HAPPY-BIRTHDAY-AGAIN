@@ -1,73 +1,95 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace HBA.EditorTools
 {
-    /// <summary>Бот проходит несколько дней рождения подряд: утро перед домом, лама на ветке, кулаки, конфеты,
-    /// гаснут свечи, дверь, ночная лама, спальня, кровать, «Загадай желание!», дерево желаний, «Доброе утро».
-    /// Пишет лог и скриншоты в Screenshots/.
-    /// Batchmode: Unity -batchmode -projectPath . -executeMethod HBA.EditorTools.BotPlaytest.RunBatch (без -quit и -nographics).</summary>
+    /// <summary>Бот-тестер. Играет только на тестовом сохранении: настоящий прогресс не читает и не пишет.
+    /// Проверки идут частями, каждую можно запустить отдельно: логика и миграция сохранений, дни подряд с покупками,
+    /// все стадии распада, вещи и последнее желание с финалом, меню F1 и режимы вида.
+    /// Лог, итог PASS/FAIL и снимки — в Screenshots/.
+    /// Batchmode: Unity -batchmode -projectPath . -executeMethod HBA.EditorTools.BotPlaytest.RunBatch [-hbaBot logic,days,stages,finale,look] (без -quit и -nographics).</summary>
     [InitializeOnLoad]
     public static class BotPlaytest
     {
         const string Key = "hba_bot";
-        const string SaveKey = "hba_yard_save_v2";
+        public const string All = "logic,look,days,stages,finale";
 
         static BotPlaytest()
         {
+            // Перезагрузка домена при входе в игру: сохранение выбираем до того, как проснётся сцена.
+            if (Parts != "") Progress.UseTestSave();
             EditorApplication.playModeStateChanged += s =>
             {
-                if (s == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Key, false))
-                    new GameObject("Bot").AddComponent<Bot>();
-                if (s == PlayModeStateChange.EnteredEditMode && SessionState.GetBool(Key, false))
+                if (Parts == "") return;
+                if (s == PlayModeStateChange.EnteredPlayMode) new GameObject("Bot").AddComponent<Bot>().parts = Parts.Split(',');
+                if (s == PlayModeStateChange.EnteredEditMode)
                 {
-                    SessionState.SetBool(Key, false);
-                    PlayerPrefs.DeleteKey(SaveKey);
-                    if (Application.isBatchMode) EditorApplication.Exit(Bot.ExitCode);
+                    int code = SessionState.GetInt(Key + "_code", 1);
+                    Parts = "";
+                    Progress.DeleteTestSave();
+                    Progress.UseMainSave();
+                    if (Application.isBatchMode) EditorApplication.Exit(code);
                 }
             };
         }
 
-        [MenuItem("HBA/Бот: пройти 7 дней и финал")]
-        public static void Run()
+        static string Parts { get => SessionState.GetString(Key, ""); set => SessionState.SetString(Key, value); }
+
+        [MenuItem("HBA/Бот/Все проверки")] static void MenuAll() => Run(All);
+        [MenuItem("HBA/Бот/Дни подряд")] static void MenuDays() => Run("days");
+        [MenuItem("HBA/Бот/Стадии распада")] static void MenuStages() => Run("stages");
+        [MenuItem("HBA/Бот/Последнее желание и финал")] static void MenuFinale() => Run("finale");
+
+        public static void Run(string parts)
         {
             if (EditorApplication.isPlaying) return;
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EditorSceneManager.OpenScene(SceneBuilder.ScenePath);
-            PlayerPrefs.DeleteKey(SaveKey);
-            SessionState.SetBool(Key, true);
+            var problems = SceneCheck.Problems();
+            SessionState.SetString(Key + "_scene", string.Join("\n", problems));
+            SessionState.SetInt(Key + "_code", 1);
+            Progress.UseTestSave();
+            Progress.Reset();
+            Parts = parts;
             EditorApplication.isPlaying = true;
         }
 
-        public static void RunBatch() => Run();
+        public static string SceneProblems => SessionState.GetString(Key + "_scene", "");
+        public static void SetResult(int code) => SessionState.SetInt(Key + "_code", code);
 
-        [MenuItem("HBA/Бот: только финал")]
-        public static void RunFinale()
+        public static void RunBatch()
         {
-            SessionState.SetBool(Key + "_finale", true);
-            Run();
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-hbaBot");
+            Run(i >= 0 && i + 1 < args.Length ? args[i + 1] : All);
         }
 
-        public static void RunFinaleBatch() => RunFinale();
-        public static bool FinaleOnly { get => SessionState.GetBool(Key + "_finale", false); set => SessionState.SetBool(Key + "_finale", value); }
-
         /// <summary>Снимок того, что видит активная камера (игрока или камера сцены у кровати), вместе с интерфейсом.</summary>
-        public static void Shot(string name, int w = 1600, int h = 900)
+        public static Texture2D Grab(int w = 1280, int h = 720)
         {
             var cam = Camera.allCameras.Where(c => c.enabled && c.targetTexture == null).OrderByDescending(c => c.depth).FirstOrDefault();
-            if (!cam) return;
+            if (!cam) return null;
             var canvases = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
             foreach (var c in canvases) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.02f; }
             Canvas.ForceUpdateCanvases();
+            // Экран желаний в игре рисуется поверх эффектов камеры, а здесь — через неё: снимаем его без эффектов.
+            var urp = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            bool post = urp && urp.renderPostProcessing, flat = urp && Game.I && Game.I.Wishes.IsOpen;
+            float psx = Shader.GetGlobalFloat("_HBAPsx");
+            if (flat) { urp.renderPostProcessing = false; Shader.SetGlobalFloat("_HBAPsx", 0f); }
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
             var prev = cam.targetTexture;
             cam.targetTexture = rt;
             cam.Render();
             cam.targetTexture = prev;
+            if (flat) { urp.renderPostProcessing = post; Shader.SetGlobalFloat("_HBAPsx", psx); }
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             var active = RenderTexture.active;
             RenderTexture.active = rt;
@@ -76,21 +98,32 @@ namespace HBA.EditorTools
             RenderTexture.active = active;
             RenderTexture.ReleaseTemporary(rt);
             foreach (var c in canvases) c.renderMode = RenderMode.ScreenSpaceOverlay;
+            return tex;
+        }
+
+        public static void Shot(string name)
+        {
+            var tex = Grab();
+            if (!tex) return;
             Directory.CreateDirectory("Screenshots");
-            File.WriteAllBytes($"Screenshots/{name}.png", tex.EncodeToPNG());
+            File.WriteAllBytes($"Screenshots/{name}.jpg", tex.EncodeToJPG(88));
             Object.DestroyImmediate(tex);
         }
     }
 
     public class Bot : MonoBehaviour
     {
-        public static int ExitCode;
-        const float Speed = 2.5f;
-        const int Days = 7;
+        public string[] parts;
+        /// <summary>Шаг игрового времени в кадре. Бот не ждёт реальных секунд: игра идёт так быстро, как считает компьютер.</summary>
+        const float Step = 1f / 40f;
+        const int MaxDays = 16;
 
         readonly StringBuilder _log = new();
-        int _errors;
+        readonly List<string> _failed = new();
+        int _errors, _passed;
         float _t0;
+        Game g;
+        PlayerMotor p;
 
         void Awake()
         {
@@ -98,15 +131,19 @@ namespace HBA.EditorTools
             Application.logMessageReceived += OnLog;
         }
 
-        void OnDestroy() => Application.logMessageReceived -= OnLog;
+        void OnDestroy()
+        {
+            Application.logMessageReceived -= OnLog;
+            Time.captureDeltaTime = 0f;
+        }
 
         void OnLog(string msg, string stack, LogType type)
         {
-            if (type is LogType.Error or LogType.Exception or LogType.Assert)
-            {
-                _errors++;
-                if (_errors < 20) _log.AppendLine($"  !! {type}: {msg}\n{stack}");
-            }
+            if (type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
+            // Поиск самого редактора иногда падает при старте в batchmode — это не игра.
+            if (stack.Contains("UnityEditor.Search.")) { Log("  ошибка редактора Unity (не игра): SearchDatabase"); return; }
+            _errors++;
+            if (_errors < 20) _log.AppendLine($"  !! {type}: {msg}\n{stack}");
         }
 
         void Log(string s)
@@ -116,204 +153,549 @@ namespace HBA.EditorTools
             Debug.Log("[BOT] " + line);
         }
 
+        void Check(bool ok, string what)
+        {
+            if (ok) _passed++; else _failed.Add(what);
+            Log((ok ? "  PASS " : "  FAIL ") + what);
+        }
+
         IEnumerator Start()
         {
             _t0 = Time.realtimeSinceStartup;
             StartCoroutine(Watchdog());
             while (Game.I == null) yield return null;
-            var g = Game.I;
-            var p = g.player;
+            g = Game.I;
+            p = g.player;
             p.BotDriven = true;
-
-            if (BotPlaytest.FinaleOnly)
+            Time.captureDeltaTime = Step;
+            Check(Progress.TestSave, "бот работает на тестовом сохранении");
+            Check(BotPlaytest.SceneProblems == "", "ссылки и скрипты сцены Main целы" + (BotPlaytest.SceneProblems == "" ? "" : ":\n" + BotPlaytest.SceneProblems));
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            foreach (var part in parts)
             {
-                BotPlaytest.FinaleOnly = false;
-                while (g.Phase != Phase.Day) yield return null;
-                Dread.Override = Dread.Max;
-                g.AdminEndDay();
-                while (g.Phase != Phase.Night) yield return null;
-                while (g.Phase == Phase.Night) { g.RequestSleep(); yield return new WaitForSeconds(0.5f); }
-                while (g.Phase != Phase.Wishing) yield return null;
-                yield return new WaitForSecondsRealtime(0.4f);
-                var lw = g.wishes.First(x => x.kind == WishKind.LastWish);
-                Log($"последнее желание: {g.Wishes.StateOf(lw)}");
-                g.Wishes.TryBuy(lw);
-                yield return new WaitForSecondsRealtime(2.5f);
-                yield return WatchFinale(g, p);
-                Finish();
-                yield break;
+                Log("=== " + part);
+                switch (part)
+                {
+                    case "logic": Logic(); yield return Upgrades(); break;
+                    case "days": yield return PlayDays(); break;
+                    case "stages": yield return Stages(); break;
+                    case "finale": yield return LastWish(); break;
+                    case "look": yield return Look(); break;
+                }
             }
-
-            for (int day = 1; day <= Days; day++)
-            {
-                while (g.Phase != Phase.Day) yield return null;
-                Time.timeScale = 1f;
-                yield return new WaitForSeconds(0.3f);
-                Snap($"d{day}_1_morning");
-                int candy0 = Progress.D.candy, broken0 = Progress.D.broken;
-                Log($"  стадия распада {Dread.Stage}, вещей во дворе {(g.unraveling && g.unraveling.memories != null ? g.unraveling.memories.Count(m => m && m.gameObject.activeSelf) : 0)}");
-                yield return LookAtMemories(g, p, day);
-                Log($"День {Progress.D.day}: свечей {g.cake.Count}, ударов на ламу {g.HitsNeeded}, стадия рук {Progress.FringeStage}, точек {g.spots.spots.Count(s => s.active)}");
-                HitStop.BaseScale = Speed;
-                Time.timeScale = Speed;
-                bool closeShot = false, maskTried = false;
-                while (g.Phase == Phase.Day)
-                {
-                    var target = g.spots.Hanging.OrderBy(x => (x.Center - p.transform.position).sqrMagnitude).FirstOrDefault();
-                    if (target == null) { p.BotMove = Vector2.zero; yield return null; continue; }
-                    Vector3 c = target.Center;
-                    Vector3 flat = new(c.x - p.transform.position.x, 0, c.z - p.transform.position.z);
-                    if (flat.magnitude > 0.95f)
-                    {
-                        Walk(p, c);
-                    }
-                    else
-                    {
-                        p.BotMove = flat.magnitude < 0.6f ? new Vector2(0, -1) : Vector2.zero;
-                        p.LookAt(c);
-                        if (!closeShot && day == 1) { closeShot = true; Time.timeScale = 1; yield return null; Snap($"d{day}_2_llama"); Time.timeScale = Speed; }
-                        g.fists.RequestPunch();
-                        if (!maskTried && EchoMask.Unlocked)
-                        {
-                            maskTried = true;
-                            g.ToggleMask();
-                            yield return new WaitForSeconds(0.6f);
-                            Snap($"d{day}_mask");
-                            g.ToggleMask();
-                        }
-                    }
-                    yield return null;
-                }
-                p.BotMove = Vector2.zero;
-                Time.timeScale = 1f;
-                Log($"  ночь: разбито {Progress.D.broken - broken0}, конфет за день ~{Progress.D.candy - candy0}");
-                yield return new WaitForSeconds(3.5f);
-                // обернуться к дому
-                p.LookAt(g.house.door ? g.house.door.position + Vector3.up * 0.5f : Vector3.back);
-                yield return new WaitForSeconds(0.4f);
-                Snap($"d{day}_3_night_door");
-                p.LookAt(g.stalker.body ? g.stalker.body.position : Vector3.forward);
-                yield return null;
-                Snap($"d{day}_4_night_llama");
-                Time.timeScale = Speed;
-
-                // домой: к двери, внутрь, к кровати
-                yield return WalkTo(p, new Vector3(0, 0, 0.3f), 0.35f);
-                yield return WalkTo(p, new Vector3(0, 0, -2.3f), 0.35f);
-                Time.timeScale = 1f;
-                var mirror = Object.FindFirstObjectByType<Mirror>();
-                if (mirror && (day == 1 || day == 3 || day == 5))
-                {
-                    // встать перед зеркалом: в отражении должен быть цветастый силуэт
-                    Vector3 front = mirror.glass.position - mirror.glass.forward * 1.6f;
-                    yield return WalkTo(p, new Vector3(front.x, 0, front.z), 0.3f);
-                    Time.timeScale = 1f;
-                    p.LookAt(mirror.glass.position);
-                    yield return new WaitForSeconds(0.3f);
-                    Snap($"d{day}_5_mirror");
-                    Time.timeScale = Speed;
-                }
-                var bed = Object.FindFirstObjectByType<BedSpot>();
-                p.LookAt(bed.transform.position + Vector3.up * 0.4f);
-                yield return new WaitForSeconds(0.2f);
-                Snap($"d{day}_6_bedroom");
-                Time.timeScale = Speed;
-                yield return WalkTo(p, bed.transform.position, 1.4f);
-                p.LookAt(bed.transform.position + Vector3.up * 0.3f);
-                yield return null;
-                var f = p.Focused;
-                Log($"  у кровати: в фокусе «{(f ? f.Prompt : "-")}»");
-                if (f is BedSpot) f.Interact(); else { Log("  !! кровать не в фокусе, ложусь напрямую"); g.RequestSleep(); }
-
-                Time.timeScale = 1f;
-                while (g.Phase != Phase.Bedtime) yield return null;
-                yield return new WaitForSeconds(1.6f);
-                Snap($"d{day}_7_bedtime");
-                while (g.Phase != Phase.Wishing) yield return null;
-                yield return new WaitForSeconds(0.3f);
-                Snap($"d{day}_8_wishes");
-                int bought = 0;
-                while (true)
-                {
-                    var w = g.wishes.Where(x => x.kind != WishKind.LastWish && g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable)
-                        .OrderBy(x => x.kind is WishKind.YardRight or WishKind.Arch ? 0 : 1)
-                        .ThenBy(x => x.CostAt(Progress.Level(x.kind))).FirstOrDefault();
-                    if (w == null || !g.Wishes.TryBuy(w)) break;
-                    bought++;
-                    Log($"  загадал «{w.title}» → ур. {Progress.Level(w.kind)}");
-                }
-                Log($"  желаний: {bought}, осталось конфет {Progress.D.candy}");
-                Snap($"d{day}_9_wishes_after");
-                var last = g.wishes.FirstOrDefault(x => x.kind == WishKind.LastWish);
-                if (day == Days && last)
-                {
-                    Log($"  последнее желание: {g.Wishes.StateOf(last)}");
-                    if (g.Wishes.StateOf(last) != WishScreen.NodeState.Affordable) Dread.Override = Dread.Max;
-                    g.Wishes.Open();
-                    yield return new WaitForSecondsRealtime(0.3f);
-                    Snap($"d{day}_9b_last_wish");
-                    g.Wishes.TryBuy(last);
-                    Log($"  купил последнее желание, финал: {Progress.D.finaleQueued}");
-                    yield return new WaitForSecondsRealtime(2.5f);
-                    yield return WatchFinale(g, p);
-                    break;
-                }
-                g.Wishes.Close();
-            }
-            while (g.Phase != Phase.Day) yield return null;
-            yield return new WaitForSeconds(0.5f);
-            Snap("d_after_morning");
-            Log($"Итог: день {Progress.D.day}, конфет {Progress.D.candy}, разбито {Progress.D.broken}, ночей с желаниями {Progress.D.wishNights}");
             Finish();
         }
 
-        /// <summary>Подойти к ближайшей вещи из детства, посмотреть её вблизи (снимок) и закрыть.</summary>
-        IEnumerator LookAtMemories(Game g, PlayerMotor p, int day)
-        {
-            if (!g.unraveling || g.unraveling.memories == null) yield break;
-            var m = g.unraveling.memories.Where(x => x && x.gameObject.activeInHierarchy && x.kind != MemoryKind.MusicBox)
-                .OrderBy(x => (x.transform.position - p.transform.position).sqrMagnitude).FirstOrDefault();
-            if (!m) yield break;
-            Time.timeScale = Speed;
-            yield return WalkTo(p, m.transform.position, 1.3f);
-            Time.timeScale = 1f;
-            p.LookAt(m.transform.position + Vector3.up * 0.15f);
-            yield return null;
-            Snap($"d{day}_0_memory_{m.kind}_world");
-            m.Interact();
-            yield return new WaitForSecondsRealtime(0.8f);
-            Snap($"d{day}_0_memory_{m.kind}_view");
-            MemoryView.Close();
-            Log($"  посмотрел {m.kind}");
-        }
-
-        /// <summary>Финал идёт сам; бот только подходит к ламе и снимает кадры.</summary>
-        IEnumerator WatchFinale(Game g, PlayerMotor p)
+        /// <summary>Ждать условие не дольше seconds игровых секунд.</summary>
+        IEnumerator Until(System.Func<bool> done, float seconds)
         {
             float t0 = Time.realtimeSinceStartup;
-            while (g.Phase != Phase.Day && Time.realtimeSinceStartup - t0 < 60) yield return null;
-            yield return new WaitForSeconds(2.8f);
-            Snap("f1_morning");
-            var pin = g.spots.spots[0].pinata;
-            yield return WalkTo(p, pin.Center, 2.5f);
-            Log("  подошёл к ламе");
-            int n = 0;
-            float next = 0;
-            while (g.Phase != Phase.Title && Time.realtimeSinceStartup - t0 < 150)
+            for (float t = 0; t < seconds && !done() && Time.realtimeSinceStartup - t0 < 90f;)
             {
-                if (Time.realtimeSinceStartup > next && g.Hud.Fade < 0.9f)
+                if (!HitStop.Paused) t += Step; // мир может замереть — это время не считаем
+                yield return null;
+            }
+        }
+
+        IEnumerator Wait(float seconds) { for (float t = 0; t < seconds; t += Step) yield return null; }
+
+        // ================= логика без сцены =================
+
+        void Logic()
+        {
+            var old = Progress.Parse("{\"day\":5,\"candy\":42,\"wish\":[3,1,2,1,0,0,1,2,1,0,0,0,0,0,0,0],\"wishNights\":4,\"broken\":9,\"balloonGiven\":true}");
+            Check(old.day == 5 && old.candy == 42 && old.broken == 9 && old.wishNights == 4 && old.balloonGiven, "старое сохранение: день, конфеты и счётчики на месте");
+            Check(old.wish[7] == 2 && old.wish[8] == 1 && old.wish[(int)WishKind.LastWish] == 0, "старое сохранение: «Быстрые руки» остались навыком, а не последним желанием");
+            Check(old.version == Progress.Version && old.wish.Length >= 24, "старое сохранение: версия и 24 места под желания");
+            var horror = Progress.Parse("{\"day\":9,\"candy\":3,\"wish\":[1,1,1,1,1,0,0,1],\"wishNights\":6,\"broken\":30,\"balloonGiven\":true,\"fragments\":7,\"seen\":1,\"finaleQueued\":true,\"loops\":0}");
+            Check(horror.wish[7] == 0 && horror.wish[15] == 1 && horror.finaleQueued && horror.fragments == 7, "сохранение хоррор-ветки: последнее желание переехало в слот 15, вещи целы");
+            var horror2 = Progress.Parse("{\"day\":12,\"wish\":[1,1,1,1,1,0,0,1],\"finaleQueued\":false,\"loops\":1}");
+            Check(horror2.wish[7] == 0 && horror2.wish[15] == 0 && horror2.loops == 1, "сохранение хоррор-ветки после финала: лишних навыков нет");
+            var fresh = new ProgressData { day = 7, candy = 11, stage = 3, fragments = 5, seen = 2, loops = 1 };
+            fresh.wish[7] = 3;
+            string json = JsonUtility.ToJson(fresh);
+            Check(JsonUtility.ToJson(Progress.Parse(json)) == json, "новое сохранение читается без изменений");
+
+            var keep = Progress.D;
+            Progress.D = new ProgressData { day = 30, fragments = 31 };
+            for (int i = 0; i < 15; i++) Progress.D.wish[i] = 3;
+            int prev = 0, jump = 0;
+            for (int i = 0; i < 8; i++) { Dread.Advance(); jump = Mathf.Max(jump, Progress.D.stage - prev); prev = Progress.D.stage; }
+            Check(jump == 1 && prev == Dread.Max, "стадия растёт по одной за утро и доходит до последней");
+            Progress.D = new ProgressData { day = 30 };
+            for (int i = 0; i < 8; i++) Dread.Advance();
+            Check(Progress.D.stage == 0, "одни только дни без желаний и вещей распад не двигают");
+            Progress.D = new ProgressData { day = 2, fragments = 31 };
+            for (int i = 0; i < 15; i++) Progress.D.wish[i] = 3;
+            for (int i = 0; i < 8; i++) Dread.Advance();
+            Check(Progress.D.stage == 0, "первые два дня спокойны при любом прогрессе");
+            Progress.D = new ProgressData { stage = 6, fragments = 7 };
+            Check(Dread.LastWishVisible && !Dread.LastWishReady, "последнее желание закрыто, пока не начаты все ветки");
+            foreach (var k in new[] { WishKind.Strength, WishKind.Reward, WishKind.Candle, WishKind.YardRight }) Progress.D.wish[(int)k] = 1;
+            Check(Dread.LastWishReady, "последнее желание открывается: четыре ветки и три вещи");
+            Progress.D.stage = 5;
+            Check(Dread.LastWishVisible && !Dread.LastWishReady, "на пятой стадии последнее желание видно, но ещё закрыто");
+            Progress.D.stage = 6;
+            Progress.D.fragments = 3;
+            Check(!Dread.LastWishReady, "двух вещей для последнего желания мало");
+            Progress.D = new ProgressData { stage = 4, fragments = 31 };
+            for (int i = 0; i < 15; i++) Progress.D.wish[i] = 3;
+            Check(!Dread.LastWishVisible, "до пятой стадии последнее желание не видно");
+            Progress.D = keep;
+        }
+
+        /// <summary>Каждый из 15 навыков: покупается, пишется в сохранение и действительно что-то меняет.</summary>
+        IEnumerator Upgrades()
+        {
+            Progress.D = new ProgressData { candy = 100000 };
+            string Effect(WishKind k) => k switch
+            {
+                WishKind.Candle => g.Candles.ToString(),
+                WishKind.Strength => g.HitsNeeded + "/" + g.Damage,
+                WishKind.Reach => g.MagnetRadius.ToString("0.00"),
+                WishKind.Reward => g.ScaleCandy(100).ToString(),
+                WishKind.SleepMask => EchoMask.Unlocked.ToString(),
+                WishKind.Speed => g.PunchTempo.ToString("0.00"),
+                WishKind.Heavy => g.HeavyDamage.ToString("0.00"),
+                WishKind.Counter => g.CounterDamage.ToString("0.00"),
+                WishKind.GoldWrap => g.GoldBonusChance.ToString("0.00"),
+                WishKind.Wax => g.SecondsPerCandle.ToString("0.0"),
+                WishKind.ExtraTime => g.SecondsPerBreak.ToString("0.0"),
+                WishKind.Respawn => g.RespawnFactor.ToString("0.00"),
+                WishKind.Festive => g.FestiveChance.ToString("0.00"),
+                WishKind.YardRight => g.pavilion.wideYardOnly.Count(x => x && x.activeSelf) + "/" + g.spots.spots.Count(s => s.active),
+                WishKind.Arch => g.pavilion.archOnly.Count(x => x && x.activeSelf) + "/" + g.spots.spots.Count(s => s.active),
+                _ => "",
+            };
+            void Rebuild() { g.pavilion.Apply(); g.spots.Prepare(); }
+            var todo = g.wishes.Where(w => w.kind != WishKind.LastWish).ToList();
+            Check(todo.Count == 15, "в дереве 15 навыков");
+            for (int guard = 0; todo.Count > 0 && guard < 40; guard++)
+            {
+                var w = todo.FirstOrDefault(x => g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable);
+                if (!w) break;
+                todo.Remove(w);
+                Rebuild();
+                string before = Effect(w.kind), values = before;
+                bool grows = true;
+                for (int l = 0; l < w.maxLevel; l++)
                 {
-                    next = Time.realtimeSinceStartup + 1.4f;
-                    Snap($"f2_{n++:00}");
+                    g.Wishes.TryBuy(w);
+                    Rebuild();
+                    string now = Effect(w.kind);
+                    grows &= now != before;
+                    before = now;
+                    values += " → " + now;
+                }
+                int level = Progress.Level(w.kind), candy = Progress.D.candy;
+                Progress.Save();
+                Progress.Load();
+                bool saved = Progress.Level(w.kind) == level && Progress.D.candy == candy;
+                Check(level == w.maxLevel && grows && saved && !g.Wishes.TryBuy(w), $"навык «{w.title}»: {values}");
+            }
+            Check(todo.Count == 0, "все навыки можно открыть по порядку" + (todo.Count == 0 ? "" : ": остались " + string.Join(", ", todo.Select(x => x.title))));
+            Check(Progress.Level(WishKind.LastWish) == 0, "покупка навыков не трогает последнее желание");
+            Check(g.fists && g.spots.spots.Count(s => s.active) == 3, "со всеми навыками во дворе три места для пиньят");
+            yield return FreshDay();
+        }
+
+        IEnumerator FreshDay()
+        {
+            Progress.Reset();
+            Dread.Override = -1;
+            g.AdminGoTo(1);
+            yield return Until(() => g.Phase == Phase.Day, 20);
+        }
+
+        // ================= дни подряд =================
+
+        IEnumerator PlayDays()
+        {
+            yield return FreshDay();
+            int lastWishDay = 0;
+            var stageByDay = new List<int>();
+            for (int n = 1; n <= MaxDays && lastWishDay == 0; n++)
+            {
+                yield return Until(() => g.Phase == Phase.Day, 30);
+                yield return Wait(0.5f);
+                int day = Progress.D.day, candy0 = Progress.D.candy, broken0 = Progress.D.broken;
+                stageByDay.Add(Dread.Stage);
+                if (n == 1)
+                {
+                    Check(PsxLook.Instance.Amount == 0f && !RenderSettings.fog, "первое утро: чистая рисованная картинка, без тумана и PSX");
+                    Check(!g.unraveling.tape.Any(x => x.activeSelf) && !g.unraveling.guestTable.activeSelf && !g.unraveling.eye.gameObject.activeSelf, "первое утро: ни скотча, ни стола, ни глаза");
+                    Check(g.wishes.All(w => w), "желания сцены на месте");
+                }
+                BotPlaytest.Shot($"day{day:00}_1_morning");
+                yield return TouchMemories();
+                yield return Fight(day == 1);
+                yield return Until(() => g.Phase == Phase.Night, 5);
+                p.BotMove = Vector2.zero;
+                yield return Wait(4.5f);
+                int earned = Progress.D.candy - candy0;
+                if (n == 1) yield return WalkHome();
+                else if (n % 3 == 0) { p.LookAt(g.house.door.position + Vector3.up); yield return null; BotPlaytest.Shot($"day{day:00}_2_night"); }
+                g.RequestSleep();
+                yield return Until(() => g.Phase == Phase.Bedtime, 10);
+                yield return Wait(1.8f);
+                if (n == 1 || n % 4 == 0) BotPlaytest.Shot($"day{day:00}_3_bedtime");
+                yield return Until(() => g.Phase == Phase.Wishing, 20);
+                yield return Wait(0.3f);
+                BotPlaytest.Shot($"day{day:00}_4_wishes");
+                var names = new List<string>();
+                for (var w = Next(); w && g.Wishes.TryBuy(w); w = Next()) names.Add(w.title);
+                var last = g.wishes.First(w => w.kind == WishKind.LastWish);
+                Log($"День {day}: стадия {Dread.Stage}, очки {Dread.Score}, вещей {Progress.Memories}; разбито {Progress.D.broken - broken0}, конфет {earned}; загадано: {(names.Count == 0 ? "—" : string.Join(", ", names))}; последнее желание: {g.Wishes.StateOf(last)}");
+                if (n == 1) Check(Progress.D.broken > broken0 && earned > 0 && names.Count > 0, "первый день: ламы разбиты, конфеты собраны, желание куплено");
+                if (g.Wishes.StateOf(last) == WishScreen.NodeState.Affordable) lastWishDay = day;
+                int levels = Progress.WishLevels;
+                g.Wishes.Close();
+                yield return Until(() => g.Phase != Phase.Wishing, 5);
+                if (n == 1)
+                {
+                    yield return Until(() => g.Phase == Phase.Day, 20);
+                    int inMemory = Progress.WishLevels;
+                    Progress.Load();
+                    Check(Progress.D.day == 2 && Progress.WishLevels == levels && inMemory == levels, "второе утро: день и покупка записаны в сохранение");
+                }
+            }
+            Log("Стадии по дням: " + string.Join(" ", stageByDay));
+            Check(stageByDay.Take(2).All(s => s == 0), "первые два дня без распада");
+            Check(stageByDay.Zip(stageByDay.Skip(1), (a, b) => b - a).All(d => d is 0 or 1), "стадии идут подряд, без скачков");
+            Check(lastWishDay >= 10, $"последнее желание открылось честной игрой, когда пройдены все стадии (день {lastWishDay})");
+        }
+
+        WishData Next() => g.wishes.Where(x => x.kind != WishKind.LastWish && g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable)
+            .OrderBy(x => x.kind is WishKind.YardRight or WishKind.Arch ? 0 : 1).ThenBy(x => x.CostAt(Progress.Level(x.kind))).FirstOrDefault();
+
+        /// <summary>Бить ближайшую ламу, пока горят свечи.</summary>
+        IEnumerator Fight(bool shots)
+        {
+            int before = Progress.D.candy, broken = Progress.D.broken;
+            bool early = false;
+            float t = 0;
+            Pinata seen = null;
+            while (g.Phase == Phase.Day && t < 400)
+            {
+                t += Time.deltaTime; // мир может замереть — это время не считаем
+                if (Progress.D.broken == broken && Progress.D.candy != before) early = true;
+                var target = g.spots.Hanging.OrderBy(x => (x.Center - p.transform.position).sqrMagnitude).FirstOrDefault();
+                if (!target) { p.BotMove = Vector2.zero; yield return null; continue; }
+                Vector3 c = target.Center, flat = new(c.x - p.transform.position.x, 0, c.z - p.transform.position.z);
+                if (flat.magnitude > 0.95f) Walk(c);
+                else
+                {
+                    p.BotMove = flat.magnitude < 0.6f ? new Vector2(0, -1) : Vector2.zero;
+                    p.LookAt(c);
+                    g.fists.RequestPunch();
+                    if (shots && !seen) { seen = target; yield return Wait(0.6f); BotPlaytest.Shot("day01_2_hit"); }
                 }
                 yield return null;
             }
-            yield return new WaitForSecondsRealtime(0.5f);
-            Snap("f3_title_again");
-            Log($"Финал: петель {Progress.D.loops}, стадия {Dread.Stage}, видел финал {Progress.HasSeen(Seen.Ending)}");
+            p.BotMove = Vector2.zero;
+            if (shots) Check(!early, "пока лама не разбита, конфеты не начисляются");
         }
 
-        void Walk(PlayerMotor p, Vector3 target)
+        IEnumerator WalkHome()
+        {
+            Vector3 door = g.house.door.position;
+            Vector3 way = new(g.house.momLookAt ? g.house.momLookAt.position.x : door.x, 0, door.z);
+            p.LookAt(way + Vector3.up);
+            yield return null;
+            BotPlaytest.Shot("day01_2_night");
+            yield return WalkTo(way + Vector3.forward * 1.6f, 0.4f);
+            yield return WalkTo(way + Vector3.back * 0.9f, 0.4f);
+            var bed = Object.FindFirstObjectByType<BedSpot>();
+            yield return WalkTo(bed.transform.position, 1.4f);
+            p.LookAt(bed.transform.position + Vector3.up * 0.3f);
+            yield return null;
+            yield return null;
+            BotPlaytest.Shot("day01_3_bedroom");
+            Check(p.Focused is BedSpot, "ночью можно дойти до кровати и лечь");
+            if (p.Focused is BedSpot) p.Focused.Interact();
+        }
+
+        IEnumerator TouchMemories()
+        {
+            foreach (var m in g.unraveling.memories.Where(x => x.gameObject.activeInHierarchy && !MemoryObject.Has(x.kind)).ToArray())
+            {
+                if (g.Phase != Phase.Day) yield break;
+                yield return WalkTo(m.transform.position, 1.4f);
+                p.LookAt(m.transform.position + Vector3.up * 0.1f);
+                yield return null;
+                yield return null;
+                bool reachable = p.Focused == m;
+                if (m.CanInteract) m.Interact();
+                yield return Wait(1.2f);
+                if (MemoryView.IsOpen) { BotPlaytest.Shot($"day{Progress.D.day:00}_memory_{m.kind}"); MemoryView.Close(); yield return Wait(0.1f); }
+                Check(reachable && MemoryObject.Has(m.kind), $"вещь «{m.Prompt}»: до неё можно дойти, посмотреть, она засчитана");
+            }
+        }
+
+        // ================= стадии распада =================
+
+        IEnumerator Stages()
+        {
+            float lastPsx = -1f;
+            for (int s = 0; s <= Dread.Max; s++)
+            {
+                Progress.Reset();
+                Progress.D.wish[(int)WishKind.Candle] = 8;
+                AdminMenu.GoTo(1 + s * 2, s);
+                yield return Until(() => g.Phase == Phase.Day, 20);
+                yield return Wait(0.6f);
+                var u = g.unraveling;
+                Log($"--- стадия {s}");
+                BotPlaytest.Shot($"stage{s}_1_yard");
+                p.LookAt(g.cake.transform.position + Vector3.up);
+                yield return null;
+                BotPlaytest.Shot($"stage{s}_2_left");
+                Check(PsxLook.Instance.Amount > lastPsx || (s <= 1 && PsxLook.Instance.Amount == 0f), $"стадия {s}: PSX-эффект {PsxLook.Instance.Amount:0.00}, растёт постепенно");
+                lastPsx = PsxLook.Instance.Amount;
+                Check(u.tape.All(x => x.activeSelf == s >= 2) && u.peel.All(x => x.activeSelf == s >= 5) && u.guestTable.activeSelf == s >= 3, $"стадия {s}: скотч, картон и стол для гостей");
+                Check(u.ceilingWhole.activeSelf == s < 4 && u.ceilingHoled.activeSelf == s >= 4 && u.eye.gameObject.activeSelf == s >= 4, $"стадия {s}: потолок с люком и глазом");
+                Check(u.memories.Count(m => m.gameObject.activeSelf) == u.memories.Count(m => m.minStage <= s), $"стадия {s}: вещей во дворе {u.memories.Count(m => m.gameObject.activeSelf)}");
+                Check(Mirror.FigureStill == s >= 3 && Mirror.FigureAway == s >= 6, $"стадия {s}: отражение в зеркале");
+                if (s == 5) Check(p.HeadHeight < 1.2f && Progress.HasSeen(Seen.SmallDay), "стадия 5: день, когда игрок снова маленький");
+                Check(g.HitsNeeded == 8 && g.Candles == 9, $"стадия {s}: навыки действуют как раньше");
+
+                // события дня: ждём их, глядя во двор; удар запускает свечи
+                g.OnPinataHit(null);
+                p.SetPose(new Vector3(0, 0, 0.2f), 0, 0);
+                bool figure = false, flicker = false, eyeOpen = false, silence = false, silenceShot = false, eyeShot = false, figureShot = false;
+                float panel0 = g.atmosphere.panelLights[0].intensity;
+                Quaternion lid = u.eyeLidUp ? u.eyeLidUp.localRotation : default;
+                for (float t = 0; t < 75f && g.Phase == Phase.Day; t += Step)
+                {
+                    if (HitStop.Paused)
+                    {
+                        silence = true;
+                        if (!silenceShot && t > 1f) { yield return new WaitForSecondsRealtime(3.2f); BotPlaytest.Shot($"stage{s}_4_silence"); silenceShot = true; }
+                        yield return null;
+                        continue;
+                    }
+                    if (u.figure.Visible)
+                    {
+                        figure = true;
+                        if (!figureShot) { figureShot = true; p.LookAt(u.figure.transform.position + Vector3.up * 1.6f); yield return null; BotPlaytest.Shot($"stage{s}_3_figure"); }
+                    }
+                    if (Mathf.Abs(g.atmosphere.panelLights[0].intensity - panel0) > panel0 * 0.5f) flicker = true;
+                    if (u.eyeLidUp && u.eye.gameObject.activeSelf && Quaternion.Angle(lid, u.eyeLidUp.localRotation) > 25f)
+                    {
+                        eyeOpen = true;
+                        if (!eyeShot) { eyeShot = true; p.LookAt(u.eye.position); yield return null; BotPlaytest.Shot($"stage{s}_5_eye"); p.SetPose(new Vector3(0, 0, 0.2f), 0, 0); }
+                    }
+                    if (figure == s >= 2 && flicker == s >= 3 && eyeOpen == s >= 4 && silence == s >= 4 && t > (s < 2 ? 12f : 3f)) break;
+                    yield return null;
+                }
+                Check(figure == s >= 2, $"стадия {s}: высокий {(s >= 2 ? "мелькнул" : "не появляется")}");
+                Check(flicker == s >= 3, $"стадия {s}: свет {(s >= 3 ? "моргает" : "ровный")}");
+                Check(eyeOpen == s >= 4, $"стадия {s}: глаз {(s >= 4 ? "открылся" : "спрятан")}");
+                Check(silence == s >= 4, $"стадия {s}: {(s >= 4 ? "мир замер" : "время не останавливается")}");
+                yield return Until(() => !HitStop.Paused, 60);
+                Check(!HitStop.Paused && Time.timeScale > 0.5f && !g.mom.Frozen, $"стадия {s}: после событий время и мама идут дальше");
+
+                // ночь этой стадии: игрок стоит там, где кончил бить, — у ветки
+                Vector3 tree = g.spots.spots[0].hook.position;
+                p.SetPose(new Vector3(tree.x, 0, tree.z - 1.6f), 0, 0);
+                g.AdminEndDay();
+                yield return Until(() => g.Phase == Phase.Night, 5);
+                yield return null;
+                Check(u.figure.Visible == s >= 6, $"стадия {s}: ночью у двери {(s >= 6 ? "стоит высокий" : "никого")} (от ветки {Vector3.Distance(p.transform.position, u.figure.transform.position):0.0} м)");
+                if (s >= 6)
+                {
+                    yield return Wait(4f); // дверь открылась, за ним свет
+                    Check(u.figure.Visible, "стадия 6: высокий ждёт, пока на него не посмотрят");
+                    p.LookAt(u.figure.transform.position + Vector3.up * 1.6f);
+                    yield return null;
+                    BotPlaytest.Shot($"stage{s}_5_night_figure");
+                }
+                yield return Wait(s >= 6 ? 0.5f : 4.5f);
+                p.SetPose(new Vector3(g.house.transform.position.x, 0, g.house.door.position.z + 2.8f), 180f, 0); // подошёл к дому
+                p.LookAt(g.house.door.position + Vector3.up);
+                yield return null;
+                yield return null;
+                Check(!u.figure.Visible, $"стадия {s}: в дом можно войти");
+                BotPlaytest.Shot($"stage{s}_6_night");
+                var mirror = Object.FindFirstObjectByType<Mirror>();
+                if (mirror && s is 1 or 3 or 5 or 6)
+                {
+                    Vector3 at = mirror.glass.position - mirror.glass.forward * 1.5f;
+                    p.SetPose(new Vector3(at.x, 0, at.z), 0, 0);
+                    p.LookAt(mirror.glass.position);
+                    yield return Wait(0.3f);
+                    BotPlaytest.Shot($"stage{s}_7_mirror");
+                }
+                g.RequestSleep();
+                yield return Until(() => g.Phase == Phase.Wishing, 30);
+                yield return Wait(0.4f);
+                BotPlaytest.Shot($"stage{s}_8_wishes");
+                var lastWish = g.wishes.First(w => w.kind == WishKind.LastWish);
+                Check(g.Wishes.StateOf(lastWish) == WishScreen.NodeState.Locked, $"стадия {s}: последнее желание закрыто без вещей и веток");
+            }
+            // четыре картинки каждой вещи на разных стадиях
+            foreach (var (kind, s) in new[] { (MemoryKind.Photo, 1), (MemoryKind.Photo, 6), (MemoryKind.Drawing, 2), (MemoryKind.Drawing, 6), (MemoryKind.Card, 3), (MemoryKind.Gift, 5) })
+            {
+                var tex = kind switch { MemoryKind.Photo => MemoryArt.Photo(s), MemoryKind.Drawing => MemoryArt.Drawing(s), MemoryKind.Card => MemoryArt.Card(s), _ => MemoryArt.Gift(s) };
+                Check(tex, $"картинка {kind} стадии {s}");
+            }
+        }
+
+        // ================= последнее желание и финал =================
+
+        IEnumerator LastWish()
+        {
+            Progress.Reset();
+            foreach (var k in new[] { WishKind.Strength, WishKind.Reward, WishKind.Candle, WishKind.YardRight }) Progress.D.wish[(int)k] = 1;
+            AdminMenu.GoTo(12, 6);
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            foreach (var m in g.unraveling.memories)
+            {
+                m.Interact();
+                yield return Wait(1.3f);
+                if (m.kind != MemoryKind.MusicBox) { Check(MemoryView.IsOpen, $"{m.kind}: открывается вблизи"); BotPlaytest.Shot($"memory_{m.kind}"); }
+                else Check(Soundscape.I.BoxPlaying, "шкатулка заводится");
+                if (m.kind == MemoryKind.Gift) Check(m.Prompt == "заглянуть внутрь", "подарок открыт");
+                MemoryView.Close();
+                yield return Wait(0.1f);
+            }
+            Check(Progress.Memories == 5, "все пять вещей найдены");
+            Progress.AddCandy(60);
+            g.AdminEndDay();
+            yield return Until(() => g.Phase == Phase.Night, 5);
+            yield return Wait(4f);
+            g.RequestSleep();
+            yield return Until(() => g.Phase == Phase.Wishing, 30);
+            yield return Wait(0.4f);
+            BotPlaytest.Shot("finale_0_last_wish");
+            var last = g.wishes.First(w => w.kind == WishKind.LastWish);
+            Check(g.Wishes.StateOf(last) == WishScreen.NodeState.Affordable, "последнее желание можно загадать");
+            Check(g.Wishes.TryBuy(last) && Progress.D.finaleQueued && Progress.D.candy == 0, "последнее желание забирает всё и ставит финал");
+            yield return Until(() => g.finale.Running, 200);
+            Check(g.finale.Running, "финал начался после экрана желаний");
+            Check(Progress.Stored().finaleQueued, "последнее желание записано: выход из игры его не теряет");
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            Progress.D.wish[(int)WishKind.SleepMask] = 1;
+            g.ToggleMask();
+            Check(!g.echo.On, "маска сна в финале не надевается");
+            yield return Wait(3f);
+            BotPlaytest.Shot("finale_1_morning");
+            yield return WalkTo(g.spots.spots[0].pinata.Center, 2.6f);
+            float next = 0;
+            int n = 0;
+            bool savedAtTitle = false;
+            float t0 = Time.realtimeSinceStartup;
+            for (float t = 0; g.finale.Running && Time.realtimeSinceStartup - t0 < 120; t += Step)
+            {
+                if (g.Phase == Phase.Title) savedAtTitle |= Progress.Stored().loops == 1 && Progress.Stored().stage == 2;
+                if (t > next && g.Hud.Fade < 0.9f) { next = t + 2.5f; BotPlaytest.Shot($"finale_2_{n++:00}"); }
+                yield return null;
+            }
+            Check(n > 6 && !g.finale.Running, $"финал дошёл до конца, кадров {n}");
+            Check(savedAtTitle, "на титре «Снова» финал уже сохранён");
+            yield return Until(() => g.Phase == Phase.Day, 60);
+            yield return Wait(0.5f);
+            BotPlaytest.Shot("finale_3_again");
+            Check(Progress.D.loops == 1 && Progress.HasSeen(Seen.Ending) && !Progress.D.finaleQueued, "после финала новый круг, финал повторно не стоит");
+            Check(Progress.D.stage == 2 && Dread.Stage == 2, $"новый круг начинается уже треснувшим (стадия {Dread.Stage})");
+            Check(Progress.Level(WishKind.LastWish) == 0 && Progress.Memories == 5, "последнее желание снято, найденные вещи остались");
+            WorldIsBack("после финала");
+
+            // F1 посреди финала: прервать и вернуться к обычному дню
+            Dread.Override = -1;
+            AdminMenu.GoToFinale();
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            p.SetPose(new Vector3(g.spots.spots[0].pinata.Center.x, 0, 1.2f), 0, 0);
+            t0 = Time.realtimeSinceStartup;
+            while (!g.finale.roomCam.enabled && Time.realtimeSinceStartup - t0 < 60) yield return null;
+            Check(g.finale.roomCam.enabled, "финал запускается из F1");
+            yield return Wait(2f);
+            AdminMenu.GoTo(3, 0);
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            yield return Wait(0.5f);
+            WorldIsBack("после прерванного финала");
+            BotPlaytest.Shot("finale_4_aborted");
+
+            // игру закрыли посреди финала: при новом запуске он продолжается сразу, без лишнего дня
+            Progress.D.finaleQueued = true;
+            g.AdminGoTo(Progress.D.day);
+            yield return null;
+            yield return null;
+            Check(g.finale.Running, "после перезапуска незаконченный финал идёт сразу");
+            AdminMenu.GoTo(3, 0);
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            Check(!g.finale.Running && g.Phase == Phase.Day, "F1 «Начать этот день» отменяет ждущий финал");
+
+            // вещь сохраняется сразу, а конфеты дня — нет
+            Progress.D.fragments = 0;
+            Progress.Save();
+            int candyWas = Progress.Stored().candy;
+            Progress.AddCandy(77);
+            Progress.FindMemory(MemoryKind.Photo);
+            Check(Progress.Stored().fragments == 1 << (int)MemoryKind.Photo && Progress.Stored().candy == candyWas, "найденная вещь записана сразу, конфеты дня — только утром");
+        }
+
+        void WorldIsBack(string when)
+        {
+            Check(p.cam.enabled && p.cam.GetComponent<AudioListener>().enabled && !g.finale.roomCam.enabled && !g.finale.room.activeSelf, $"{when}: камера и слух снова у игрока");
+            Check(!g.HudHidden && !g.Cinematic && !p.Frozen && !g.mom.Frozen && !g.finale.fringeVeil.activeSelf, $"{when}: управление и интерфейс вернулись");
+            Check((g.unraveling.ceilingWhole.activeSelf ^ g.unraveling.ceilingHoled.activeSelf) && AudioListener.volume > 0.9f, $"{when}: потолок и звук на месте");
+            Check(g.spots.Hanging.Any(x => x.visual.gameObject.activeSelf), $"{when}: лама снова висит на ветке");
+        }
+
+        // ================= F1 и вид =================
+
+        IEnumerator Look()
+        {
+            yield return FreshDay();
+            yield return Wait(0.5f);
+            PlayerMotor.LockCursor(true);
+            var es = EventSystem.current;
+            AdminMenu.Toggle();
+            yield return null;
+            Check(AdminMenu.IsOpen && HitStop.Paused && Time.timeScale == 0f && Cursor.lockState == CursorLockMode.None && !g.fists.Ready, "F1 открыт: игра на паузе, курсор свободен, удары заблокированы");
+            AdminMenu.Toggle();
+            for (int i = 0; i < 6; i++) yield return null;
+            Check(!AdminMenu.IsOpen && !AdminMenu.BlocksInput && !HitStop.Paused && Time.timeScale > 0.9f && (!es || es.enabled), "F1 закрыт: время и ввод вернулись");
+            Check(Cursor.visible == false, "F1 закрыт: курсор снова у камеры");
+
+            var style = WorldStyle.Instance;
+            var cam = CameraLook.Instance;
+            var psx = PsxLook.Instance;
+            Check(style.Mode == 4 && !style.Outline && cam.Mode == 1 && psx.Mode == 0, "по умолчанию: рисованный стиль без обводки, мягкая камера, PSX по сюжету");
+            var ids = new HashSet<string>();
+            string Pic(string name) { var t = BotPlaytest.Grab(320, 180); string h = Hash128.Compute(t.GetRawTextureData()).ToString(); DestroyImmediate(t); BotPlaytest.Shot("look_" + name); return h; }
+            for (int i = 0; i < WorldStyle.Names.Length; i++) { style.SetMode(i); yield return null; ids.Add(Pic("style_" + WorldStyle.Names[i])); }
+            Check(ids.Count == WorldStyle.Names.Length, "все стили мира дают разную картинку");
+            style.ResetLook();
+            ids.Clear();
+            style.SetOutline(true, 1.6f, 0.9f);
+            yield return null;
+            ids.Add(Pic("outline"));
+            style.ResetLook();
+            for (int i = 0; i < CameraLook.Names.Length; i++) { cam.SetMode(i); yield return Wait(0.3f); ids.Add(Pic("camera_" + CameraLook.Names[i])); }
+            Check(ids.Count == CameraLook.Names.Length + 1, "обводка и все наборы камеры видны на картинке");
+            AdminMenu.ResetLook();
+            psx.Set(2, 1f);
+            yield return Wait(0.1f);
+            Check(psx.Amount > 0.9f, "PSX «Всегда» включает эффект в любой день");
+            Pic("psx_always");
+            psx.Set(1, 1f);
+            Dread.Override = 6;
+            yield return Wait(0.1f);
+            Check(psx.Amount == 0f, "PSX «Выкл» убирает эффект и на последней стадии");
+            Dread.Override = -1;
+            style.SetMode(0);
+            style.SetOutline(true, 2f, 1f);
+            cam.SetMode(3);
+            AdminMenu.ResetLook();
+            yield return null;
+            Check(style.Mode == 4 && !style.Outline && cam.Mode == 1 && psx.Mode == 0 && psx.Strength == 1f, "«Вернуть вид по умолчанию» возвращает всё");
+        }
+
+        // ================= движение =================
+
+        void Walk(Vector3 target)
         {
             Vector3 d = target - p.transform.position;
             d.y = 0;
@@ -322,21 +704,20 @@ namespace HBA.EditorTools
             p.BotMove = new Vector2(0, 1);
         }
 
-        IEnumerator WalkTo(PlayerMotor p, Vector3 target, float tol)
+        IEnumerator WalkTo(Vector3 target, float tol)
         {
-            float t = 0, stuck = 0;
+            float stuck = 0;
             Vector3 last = p.transform.position;
-            while (t < 25f)
+            for (float t = 0; t < 20f; t += Step)
             {
                 Vector3 d = target - p.transform.position;
                 d.y = 0;
                 if (d.magnitude < tol) break;
-                Walk(p, target);
-                t += Time.deltaTime;
-                stuck += Time.deltaTime;
-                if (stuck > 1.5f)
+                Walk(target);
+                stuck += Step;
+                if (stuck > 1.2f)
                 {
-                    if ((p.transform.position - last).magnitude < 0.2f) { Log($"  !! застрял у {p.transform.position}, иду к {target}"); p.BotMove = new Vector2(1, 0.3f); yield return new WaitForSeconds(0.5f); }
+                    if ((p.transform.position - last).magnitude < 0.25f) { p.BotMove = new Vector2(Random.value < 0.5f ? 1 : -1, 0.2f); yield return Wait(0.6f); }
                     last = p.transform.position;
                     stuck = 0;
                 }
@@ -345,18 +726,14 @@ namespace HBA.EditorTools
             p.BotMove = Vector2.zero;
         }
 
-        void Snap(string name)
-        {
-            BotPlaytest.Shot(name);
-            Log($"  снимок {name}");
-        }
-
         void Finish()
         {
-            Log($"Ошибок в логе: {_errors}");
-            ExitCode = _errors > 0 ? 1 : 0;
+            Check(_errors == 0, $"ошибок в консоли: {_errors}");
+            Log($"ИТОГ: PASS {_passed}, FAIL {_failed.Count}{(_failed.Count > 0 ? "\n  - " + string.Join("\n  - ", _failed) : "")}");
+            BotPlaytest.SetResult(_failed.Count > 0 ? 1 : 0);
             Directory.CreateDirectory("Screenshots");
-            File.WriteAllText("Screenshots/bot_log.txt", _log.ToString());
+            File.WriteAllText($"Screenshots/bot_log_{string.Join("_", parts)}.txt", _log.ToString());
+            Time.captureDeltaTime = 0f;
             Time.timeScale = 1;
             EditorApplication.isPlaying = false;
         }
@@ -364,7 +741,7 @@ namespace HBA.EditorTools
         IEnumerator Watchdog()
         {
             yield return new WaitForSecondsRealtime(900f);
-            Log("!! таймаут 15 минут");
+            _failed.Add("таймаут 15 минут");
             Finish();
         }
     }

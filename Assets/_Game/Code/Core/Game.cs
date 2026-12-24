@@ -104,7 +104,7 @@ namespace HBA
             {
                 Phase = Phase.Title;
                 bool reset = false;
-                yield return Hud.Title(Progress.HasSave && Progress.D.day > 1, r => reset = r);
+                yield return Hud.Title(Progress.HasSave && (Progress.D.day > 1 || Progress.D.loops > 0), r => reset = r);
                 if (reset) { Progress.Reset(); PrepareMorning(); }
             }
             yield return Days();
@@ -114,16 +114,27 @@ namespace HBA
         {
             while (true)
             {
-                yield return Morning();
-                yield return Day();
-                yield return Night();
-                yield return BedtimeAndWishes();
+                // последнее желание уже загадано, а из игры вышли до конца финала — продолжаем с него
+                if (!FinaleNext)
+                {
+                    yield return Morning();
+                    yield return Day();
+                    yield return Night();
+                    yield return BedtimeAndWishes();
+                }
                 // последнее желание исполнено: утра в обычном смысле больше не будет
-                if (Progress.D.finaleQueued && finale) yield return finale.Run();
+                if (FinaleNext)
+                {
+                    Progress.Save();
+                    yield return finale.Run();
+                    Dread.Override = -1; // стадия, выбранная в F1, в новый круг не переходит
+                }
                 else Progress.D.day++;
                 NextMorning();
             }
         }
+
+        bool FinaleNext => Progress.D.finaleQueued && finale;
 
         void NextMorning()
         {
@@ -250,7 +261,9 @@ namespace HBA
         // ---------- админ-режим (F1) ----------
         public void AdminEndDay()
         {
-            if (Phase == Phase.Day && cake) cake.Extinguish();
+            if (Phase != Phase.Day || !cake) return;
+            _firstHit = true;
+            cake.Extinguish();
         }
 
         public void AdminSleepNow()
@@ -290,7 +303,7 @@ namespace HBA
 
         public void ToggleMask()
         {
-            if (Phase != Phase.Day || !EchoMask.Unlocked) return;
+            if (Phase != Phase.Day || Cinematic || HudHidden || !EchoMask.Unlocked) return;
             echo.SetOn(!echo.On);
         }
 

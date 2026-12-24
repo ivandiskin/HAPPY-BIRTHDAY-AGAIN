@@ -16,11 +16,27 @@ namespace HBA
 
         public bool Active { get; private set; }
 
-        void Awake() => End();
+        Quaternion _heroRest;
+        Vector3 _flameRest;
+
+        void Awake()
+        {
+            if (hero) _heroRest = hero.localRotation;
+            if (flame) _flameRest = flame.localScale;
+            End();
+        }
+
+        /// <summary>Задувание могли прервать на середине (F1): поза и огонёк — как были.</summary>
+        void Rest()
+        {
+            if (hero) hero.localRotation = _heroRest;
+            if (flame) flame.localScale = _flameRest;
+        }
 
         public void Begin(int stage)
         {
             Active = true;
+            Rest();
             if (hero) hero.gameObject.SetActive(true);
             Set(fringeA, stage >= 1);
             Set(fringeB, stage >= 3);
@@ -36,6 +52,7 @@ namespace HBA
         public void End()
         {
             Active = false;
+            Rest();
             if (hero) hero.gameObject.SetActive(false);
             if (sideCam) sideCam.enabled = false;
             if (playerCam) playerCam.enabled = true;
@@ -51,20 +68,17 @@ namespace HBA
         public IEnumerator Blow()
         {
             var g = Game.I;
-            Quaternion r0 = hero ? hero.localRotation : Quaternion.identity;
-            Vector3 s0 = flame ? flame.localScale : Vector3.one;
             if (g && g.sfx) Sfx.Play2D(g.sfx.blow, 0.5f); // выдох — вместе с наклоном
             for (float t = 0; t < 0.45f; t += Time.deltaTime)
             {
-                if (hero) hero.localRotation = r0 * Quaternion.Euler(Mathf.Sin(t / 0.45f * Mathf.PI) * 7f, 0, 0);
-                if (flame) flame.localScale = s0 * (1f - t / 0.45f * 0.7f) * (1f + Mathf.Sin(t * 70f) * 0.25f);
+                if (hero) hero.localRotation = _heroRest * Quaternion.Euler(Mathf.Sin(t / 0.45f * Mathf.PI) * 7f, 0, 0);
+                if (flame) flame.localScale = _flameRest * (1f - t / 0.45f * 0.7f) * (1f + Mathf.Sin(t * 70f) * 0.25f);
                 yield return null;
             }
-            if (hero) hero.localRotation = r0;
+            Rest();
             if (flame)
             {
                 flame.gameObject.SetActive(false);
-                flame.localScale = s0;
                 Fx.Smoke(flame.position, 10, 0.35f);
             }
             if (g && g.sfx) Sfx.Play2D(g.sfx.candleOut, 0.75f, 0.9f); // и шипение фитиля следом

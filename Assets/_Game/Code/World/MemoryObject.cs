@@ -100,8 +100,7 @@ namespace HBA
         {
             var g = Game.I;
             if (!g) return;
-            Progress.D.fragments |= 1 << (int)kind;
-            Progress.Save();
+            Progress.FindMemory(kind);
             if (g.sfx) Sfx.Play(g.sfx.nudge, transform.position, 0.6f);
             switch (kind)
             {
@@ -127,13 +126,15 @@ namespace HBA
 
         IEnumerator OpenGift()
         {
-            if (!_opened && lid)
+            if (!_opened)
             {
                 _opened = true;
                 var g = Game.I;
                 if (g && g.sfx) Sfx.Play(g.sfx.pop, transform.position, 0.5f, 0.8f);
-                Vector3 p0 = lid.localPosition;
-                for (float t = 0; t < 0.5f; t += Time.deltaTime)
+                // у нынешней модели крышка не отделяется: тогда только хлопок и короткая пауза
+                if (!lid) yield return new WaitForSeconds(0.3f);
+                Vector3 p0 = lid ? lid.localPosition : default;
+                for (float t = 0; lid && t < 0.5f; t += Time.deltaTime)
                 {
                     lid.localPosition = p0 + new Vector3(0.15f * t, Mathf.Sin(t / 0.5f * Mathf.PI) * 0.25f + t * 0.1f, 0);
                     lid.localRotation = _lidRot * Quaternion.Euler(0, 0, -100f * t / 0.5f);
