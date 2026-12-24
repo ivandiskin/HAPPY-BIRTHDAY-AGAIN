@@ -239,7 +239,7 @@ namespace HBA
             float groupWidth=visualIconWidth+gap+width;
             Place(_buyIcon.rectTransform,(visualIconWidth-groupWidth)*.5f,1,iconSize,iconSize);
             // The handwritten UI face has a slightly low optical baseline.
-            Place(_buyText.rectTransform,(groupWidth-width)*.5f,4,width,46);
+            Place(_buyText.rectTransform,(groupWidth-width)*.5f,10f*_buyText.fontSize/32f,width,46);
         }
 
         void BuildTree(RectTransform frame)
