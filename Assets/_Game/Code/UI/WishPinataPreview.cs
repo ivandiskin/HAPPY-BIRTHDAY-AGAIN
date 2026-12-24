@@ -42,13 +42,15 @@ namespace HBA
         RawImage _image;
         Camera _camera;
         RenderTexture _rt;
-        Transform _turn, _mesh, _wall, _string;
+        Transform _turn, _mesh, _wall;
+        LineRenderer _thread;
         MeshCollider _surface;
         Material _mural;
         Bounds _bounds;
         Shader _shader;
         bool _longX, _open, _drag;
         float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw;
+        float _zoom=1f, _targetZoom=1f;
         WishData _selected;
         Action<WishData> _select;
         Func<WishData, WishScreen.NodeState> _state;
@@ -115,9 +117,9 @@ namespace HBA
             BuildCharms();
             // The paper model hangs from an unobtrusive thread which does not rotate with the body.
             var rope=Part("Thread",transform).AddComponent<LineRenderer>();
-            _string=rope.transform;rope.useWorldSpace=false;rope.positionCount=2;
-            rope.SetPosition(0,new Vector3(0,1.64f,0));rope.SetPosition(1,new Vector3(0,2.8f,0));
-            rope.startWidth=.015f;rope.endWidth=.015f;rope.numCapVertices=2;
+            _thread=rope;rope.useWorldSpace=false;rope.positionCount=2;
+            UpdateThread();
+            rope.startWidth=.012f;rope.endWidth=.012f;rope.numCapVertices=2;
             var ropeMat=Make("Wish thread");ropeMat.SetColor("_BaseColor",new Color(.8f,.70f,.55f));rope.sharedMaterial=ropeMat;
             var wall=GameObject.CreatePrimitive(PrimitiveType.Quad);wall.name="Actual painted yard wall";wall.layer=Layer;
             wall.transform.SetParent(transform,false);Destroy(wall.GetComponent<Collider>());
@@ -133,7 +135,7 @@ namespace HBA
             // Both quality pipelines have renderer 1 reserved for this clean, forward-only preview.
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset && asset.rendererDataList.Length>1) data.SetRenderer(1);
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;
-            _turn.localRotation=Quaternion.Euler(0,_yaw,0);
+            _turn.localRotation=Quaternion.Euler(0,_yaw,0);UpdateThread();
             ApplyZones(true);
             gameObject.SetActive(false);
         }
@@ -153,7 +155,10 @@ namespace HBA
                 Vector3 n=_mesh.InverseTransformDirection(hit.normal).normalized;
                 // Avoid tiny edges and the thin, rear-facing sides of fringe strips.
                 if(Vector3.Dot(n,outward)<.28f)continue;
-                samples.Add(new Sample{p=_mesh.InverseTransformPoint(hit.point),n=n,uv=new Vector2(u,v)});
+                Vector3 point=_mesh.InverseTransformPoint(hit.point);
+                // The two built-in suspension ropes run down the model centreline. Never attach a wish to them.
+                if(Vector3.Dot(point-_bounds.center,outward)<depth*.095f)continue;
+                samples.Add(new Sample{p=point,n=n,uv=new Vector2(u,v)});
             }
             return samples;
         }
@@ -164,8 +169,8 @@ namespace HBA
             {
                 float min=1;
                 foreach(var s in used)min=Mathf.Min(min,Vector2.Distance(s.uv,samples[i].uv));
-                float q=-Vector2.Distance(preferred,samples[i].uv)*.65f+Mathf.Min(.26f,min);
-                if(min<.13f)q-=1.0f;
+                float q=-Vector2.Distance(preferred,samples[i].uv)*.65f+Mathf.Min(.27f,min);
+                if(min<.16f)q-=1.1f;
                 if(q>score){score=q;best=i;}
             }
             if(best>=0){var result=samples[best];samples.RemoveAt(best);used.Add(result);return result;}
@@ -179,7 +184,7 @@ namespace HBA
             // First four root wishes on the starting flank; deeper wishes arranged on both flanks.
             WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.YardRight,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
               WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.LastWish};
-            Vector2[] layout={new(0,-.01f),new(-.25f,.02f),new(.25f,.02f),new(0,-.22f),new(-.30f,-.30f),new(.28f,-.30f),new(-.28f,.24f),new(.28f,.24f)};
+            Vector2[] layout={new(0,-.01f),new(-.25f,.01f),new(.27f,.015f),new(.02f,-.20f),new(-.27f,-.32f),new(.29f,-.31f),new(-.30f,.24f),new(.22f,.15f)};
             // Camera is on -Z. With +90 yaw, local +X points toward it.
             int front=_longX?-1:1;
             List<Sample> a=FindSamples(front),b=FindSamples(-front),ua=new(),ub=new();
@@ -200,7 +205,7 @@ namespace HBA
                 if(!mesh || !render)continue;
                 // Strip the pickup halo; this preview has its own material and colour states.
                 foreach(Transform child in candy.transform)child.gameObject.SetActive(false);
-                float desired=i==0?.37f:wish.maxLevel<=1?.34f:.27f;
+                float desired=i==0?.43f:wish.maxLevel<=1?.36f:.33f;
                 float size=desired/Mathf.Max(.001f,Mathf.Max(mesh.bounds.size.x,Mathf.Max(mesh.bounds.size.y,mesh.bounds.size.z)));
                 candy.transform.localScale=Vector3.one*size;
                 candy.transform.localPosition=-mesh.bounds.center*size;
@@ -215,10 +220,11 @@ namespace HBA
         public void Open(WishData selection,int stage)
         {
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
-            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;_drag=false;
+            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;_drag=false; _zoom=_targetZoom=1;
+            _turn.localScale=Vector3.one; _turn.localPosition=new Vector3(0,.35f,0);
             var initial=_charms.Find(c=>c.wish==selection);
             if(initial!=null && Vector3.Dot(Quaternion.Euler(0,_yaw,0)*initial.normal,Vector3.back)<-.1f)_yaw=_targetYaw=_yaw+180;
-            _turn.localRotation=Quaternion.Euler(0,_yaw,0);
+            _turn.localRotation=Quaternion.Euler(0,_yaw,0);UpdateThread();
             SizeTarget();_camera.enabled=true;Refresh(selection,stage,true);
         }
         public void Hide()
@@ -228,6 +234,15 @@ namespace HBA
             if(_surface)_surface.enabled=false;
             gameObject.SetActive(false);
             if(_rt){_image.texture=null;_camera.targetTexture=null;_rt.Release();Destroy(_rt);_rt=null;}
+        }
+        void UpdateThread()
+        {
+            if(!_thread||!_mesh)return;
+            // The source intact FBX already contains two suspension strings; their top meets at local X/Z = 0.
+            var apex=_mesh.TransformPoint(new Vector3(0,_bounds.max.y,0));
+            var start=transform.InverseTransformPoint(apex);
+            _thread.SetPosition(0,start);
+            _thread.SetPosition(1,new Vector3(start.x,3.1f,start.z));
         }
         void SizeTarget()
         {
@@ -292,13 +307,24 @@ namespace HBA
                 if(mouse.rightButton.wasPressedThisFrame)_drag=true;
                 if(!mouse.rightButton.isPressed)_drag=false;
                 if(_drag){var d=mouse.delta.ReadValue();_targetYaw-=d.x*.24f;_targetPitch+=d.y*.20f;}
+                float scroll=mouse.scroll.ReadValue().y;
+                if(Mathf.Abs(scroll)>.001f)
+                {
+                    // Windows devices can report either detents or 120 units per detent.
+                    float steps=Mathf.Abs(scroll)>8?scroll/120f:scroll;
+                    _targetZoom=Mathf.Clamp(_targetZoom*Mathf.Exp(Mathf.Clamp(steps,-4,4)*.105f),.58f,1.20f);
+                }
             }
             else _drag=false;
             _targetPitch=Mathf.Clamp(_targetPitch,-24,24);
             _yaw=Mathf.LerpAngle(_yaw,_targetYaw,1-Mathf.Exp(-dt*14));_pitch=Mathf.Lerp(_pitch,_targetPitch,1-Mathf.Exp(-dt*14));
             // Keep angle bounded so very long rotations do not accumulate float error.
             if(Mathf.Abs(_targetYaw)>720)_targetYaw=Mathf.Repeat(_targetYaw,360);
-            _turn.localRotation=Quaternion.Euler(_pitch,_yaw,0);
+            _zoom=Mathf.Lerp(_zoom,_targetZoom,1-Mathf.Exp(-dt*13));
+            _turn.localScale=Vector3.one*_zoom;
+            // Lift slightly when close so the model never covers the purchase interface.
+            _turn.localPosition=new Vector3(0,.35f+Mathf.Max(0,_zoom-1)*.62f,0);
+            _turn.localRotation=Quaternion.Euler(_pitch,_yaw,0);UpdateThread();
             foreach(var c in _charms)
             {
                 c.bounce=Mathf.MoveTowards(c.bounce,0,dt*2.25f);
@@ -328,9 +354,9 @@ namespace HBA
                 if(!c.visible)continue;
                 Vector3 center=c.renderer.bounds.center;
                 float depth=Vector3.Dot(center-ray.origin,ray.direction);
-                if(depth<0||hasBody&&depth>bodyHit.distance+.10f)continue;
+                if(depth<0||hasBody&&depth>bodyHit.distance+.10f*_zoom)continue;
                 float distance=Vector3.Distance(ray.origin+ray.direction*depth,center);
-                float radius=c.size*.52f*c.scale;
+                float radius=c.size*.52f*c.scale*_zoom;
                 if(distance>radius)continue;
                 float rank=distance/radius+depth*.012f;
                 if(rank<nearest){nearest=rank;best=c;}

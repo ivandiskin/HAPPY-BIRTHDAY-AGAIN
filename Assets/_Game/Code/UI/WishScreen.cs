@@ -125,6 +125,7 @@ namespace HBA
             _buyFace=Ui.Box(details,Gold,"Buy selected wish");
             _buyFace.sprite=TicketSprite();_buyFace.type=Image.Type.Simple;Place(_buyFace.rectTransform,0,-92,250,74);
             _buy=MakeButton(_buyFace);
+            _buy.navigation=new Navigation{mode=Navigation.Mode.None};
             _buyIcon=Icon(_buyFace.transform,_candyIcon,Color.white,-49,0,62,60,"Price candy");
             _buyText=Label(_buyFace.transform,"",37,TextAnchor.MiddleLeft,Ink,-7,0,145,55,true,new Vector2(0,.5f));
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
@@ -132,11 +133,12 @@ namespace HBA
             var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-43,56),new Vector2(355,85),new Vector2(1,.5f));
             var nextImg=Ui.Box(nextArea,new Color(1,1,1,.001f),"Next hit area");Ui.Stretch(nextImg.rectTransform,0);
             _morning=MakeButton(nextImg);
+            _morning.navigation=new Navigation{mode=Navigation.Mode.None};
             _morningText=Label(nextImg.transform,"Доброе утро  →",29,TextAnchor.MiddleRight,Cream,0,0,346,70,true);
             Ui.Shadowed(_morningText,2);
             _morning.onClick.AddListener(()=>{ClickSound();Close();});
             var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(42,52),new Vector2(480,95),new Vector2(0,.5f));
-            var help=Label(controls,"ПКМ / WASD — вращать\nЛКМ — выбрать",21,TextAnchor.MiddleLeft,C(0xE7DCCD),-240,0,470,84,false,new Vector2(0,.5f));
+            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать",21,TextAnchor.MiddleLeft,C(0xE7DCCD),-240,0,470,84,false,new Vector2(0,.5f));
             Ui.Shadowed(help,1);
             return true;
         }
