@@ -598,7 +598,8 @@ namespace HBA
         void StepEntrance(float dt)
         {
             if(_entryElapsed>=DropDuration)return;
-            _entryElapsed=Mathf.Min(DropDuration,_entryElapsed+dt);
+            // Keep the entrance visible even if first-render/shader warm-up stalls.
+            _entryElapsed=Mathf.Min(DropDuration,_entryElapsed+Mathf.Min(dt,.10f));
             if(_entryElapsed<DropFall)
             {
                 float t=_entryElapsed/DropFall;
