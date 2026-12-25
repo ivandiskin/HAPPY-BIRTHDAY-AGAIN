@@ -41,7 +41,7 @@ namespace HBA
         Canvas _canvas;
         GameObject _root;
         Text _candy,_header,_morningText,_branch,_title,_level,_infoBody,_now,_next,_nextCaption,_hint,_buyText;
-        Image _buyFace,_buyIcon,_bg;
+        Image _buyFace,_buyIcon,_bg,_morningFade;
         Button _buy,_morning;
         readonly Dictionary<WishData,Card> _nodes=new();
         readonly Dictionary<WishKind,Sprite> _icons=new();
@@ -91,13 +91,23 @@ namespace HBA
             _candyIcon=Sticker(WishKind.Reward);
             foreach(WishKind k in System.Enum.GetValues(typeof(WishKind))) { WishKind captured=k;_icons[k]=MaskIcon("WishGlyph_"+k,(x,y)=>WishGlyph(captured,x,y)); }
 
-            if(BuildPinataMenu())return;
+            if(BuildPinataMenu()){BuildMorningFade();return;}
             var bg=Ui.Box(_root.transform,Color.white,"BirthdayNight");
             bg.sprite=Backdrop();Ui.Stretch(bg.rectTransform,0);bg.raycastTarget=true;_bg=bg;
             var frame=Ui.Rect("DesignFrame",_root.transform,new Vector2(.5f,.5f),Vector2.zero,new Vector2(1920,1080));
             _header=Label(frame,"Загадай желание",54,TextAnchor.MiddleLeft,Cream,-890,470,900,90,true,new Vector2(0,.5f));
             BuildTree(frame);
             BuildPanel(frame);
+            BuildMorningFade();
+        }
+
+        void BuildMorningFade()
+        {
+            // Built once; covers the diorama and interface only during the morning transition.
+            _morningFade=Ui.Box(_root.transform,Color.clear,"Sleep curtain");
+            Ui.Stretch(_morningFade.rectTransform,0);
+            _morningFade.raycastTarget=true;
+            _morningFade.gameObject.SetActive(false);
         }
 
 
@@ -149,7 +159,7 @@ namespace HBA
             Ui.Shadowed(_morningText,1.5f);
             // The text itself gets the existing button hover/press fade.
             _morning.targetGraphic=_morningText;
-            _morning.onClick.AddListener(()=>{ClickSound();Close();});
+            _morning.onClick.AddListener(BeginMorning);
 
             var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,44),new Vector2(440,107),new Vector2(0,0));
             var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.LowerLeft,new Color(.86f,.81f,.94f,.70f),-220,0,440,107,false,new Vector2(0,.5f));
@@ -292,7 +302,7 @@ namespace HBA
             var morning=Rounded(frame,"GoodMorning",C(0x5B55A8),PanelX,-440,460,92);
             _morningText=Label(morning.transform,"Доброе утро  →",32,TextAnchor.MiddleCenter,Cream,0,0,420,78,true);
             _morning=MakeButton(morning);
-            _morning.onClick.AddListener(()=>{ClickSound();Close();});
+            _morning.onClick.AddListener(BeginMorning);
         }
 
         // Не чаще раза в 60 мс: быстрый проезд мышью по созвездию не должен трещать.
@@ -423,6 +433,35 @@ namespace HBA
         /// <summary>Последнее желание стоит ровно столько, сколько у тебя есть.</summary>
         public static int CostOf(WishData w)=>w.kind==WishKind.LastWish?Progress.D.candy:w.CostAt(Progress.Level(w.kind));
 
+        void BeginMorning()
+        {
+            if(!IsOpen||_closing||!_g||_g.Phase!=Phase.Wishing)return;
+            _closing=true;
+            _buy.interactable=_morning.interactable=false;
+            if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
+            ClickSound();
+            StartCoroutine(FadeToMorning());
+        }
+
+        System.Collections.IEnumerator FadeToMorning()
+        {
+            if(!_morningFade){Close();yield break;}
+            _morningFade.color=Color.clear;
+            _morningFade.gameObject.SetActive(true);
+            const float duration=.55f;
+            for(float elapsed=0;elapsed<duration;elapsed+=Time.unscaledDeltaTime)
+            {
+                if(!IsOpen)yield break;
+                if(!_g||_g.Phase!=Phase.Wishing){Close();yield break;}
+                _morningFade.color=new Color(0,0,0,Mathf.SmoothStep(0,1,elapsed/duration));
+                yield return null;
+            }
+            // HUD under the diorama is already black from bedtime; hold one fully dark frame.
+            _morningFade.color=Color.black;
+            yield return null;
+            Close();
+        }
+
         System.Collections.IEnumerator AutoClose()
         {
             _buy.interactable=_morning.interactable=false;
@@ -455,7 +494,7 @@ namespace HBA
 
         public void Open()
         {
-            IsOpen=true;_closing=false;_hover=null;
+            IsOpen=true;_closing=false;_hover=null; if(_morningFade)_morningFade.gameObject.SetActive(false);
             ApplyDread();
             if(_preview)
             {
@@ -477,7 +516,7 @@ namespace HBA
             if(!IsOpen)return;IsOpen=false;
             StopAllCoroutines();
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
-            if(_preview)_preview.Hide(); _root.SetActive(false);_closing=false;_g.OnWishesClosed();
+            if(_preview)_preview.Hide(); _root.SetActive(false);if(_morningFade)_morningFade.gameObject.SetActive(false);_closing=false;_g.OnWishesClosed();
         }
         void Update()
         {
