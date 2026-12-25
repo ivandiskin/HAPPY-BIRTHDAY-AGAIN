@@ -68,7 +68,7 @@ namespace HBA
 
         [Header("Ночная лама")]
         public float stalkerDistance = 2.6f;
-        public float stalkerSpeed = 1.1f;
+        public float stalkerSpeed = 0.6f;
 
         [Header("Сочность удара")]
         public float hitStop = 0.05f;

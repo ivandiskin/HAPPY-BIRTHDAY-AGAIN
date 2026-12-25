@@ -168,7 +168,7 @@ namespace HBA
         void Follow(Game g, Vector3 p, float dt)
         {
             float dist = g ? g.balance.stalkerDistance : 2.6f;
-            float speed = g ? g.balance.stalkerSpeed : 1.1f;
+            float speed = g ? g.balance.stalkerSpeed : 0.6f;
             Vector3 flat = new(_anchor.x - p.x, 0, _anchor.z - p.z);
             if (flat.sqrMagnitude < 0.01f) flat = -_player.transform.forward;
             Vector3 target = InYard(p + flat.normalized * dist);
@@ -199,7 +199,7 @@ namespace HBA
                 Vector3 hang = (_bodyPos - _anchor).normalized;
                 Vector3 look = new(p.x - _bodyPos.x, 0, p.z - _bodyPos.z);
                 if (look.sqrMagnitude > 0.01f)
-                    _yaw = Mathf.MoveTowardsAngle(_yaw, Quaternion.LookRotation(look).eulerAngles.y + FaceYaw, 40f * dt);
+                    _yaw = Mathf.MoveTowardsAngle(_yaw, Quaternion.LookRotation(look).eulerAngles.y + FaceYaw, 28f * dt);
                 body.SetPositionAndRotation(_bodyPos, Quaternion.FromToRotation(Vector3.down, hang) * Quaternion.Euler(0, _yaw, 0));
             }
             if (rope)
