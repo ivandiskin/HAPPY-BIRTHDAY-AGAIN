@@ -150,7 +150,7 @@ namespace HBA
 
             // 30s seamless authentic room recording; quiet under localized creaks & gameplay.
             bool night = g && g.Phase == Phase.Night;
-            UpdateBed(_nightBed, bank ? bank.nightTone : null, ref _nightVol, night ? NightVolume : 0f, dt * 0.22f);
+            UpdateBed(_nightBed, bank ? bank.nightTone : null, ref _nightVol, night ? NightVolume * 0.35f : 0f, dt * 0.22f);
 
             // дневной двор затихает вместе со светом: на последней свече птиц почти не слышно
             bool day = g && g.Phase is Phase.Morning or Phase.Day;

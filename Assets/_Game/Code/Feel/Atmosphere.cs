@@ -49,10 +49,10 @@ namespace HBA
             float e = T;
             if (top)
             {
-                top.color = Color.Lerp(topDay, topNight, e);
-                top.intensity = Mathf.Lerp(topDayIntensity, topNightIntensity, e);
+                top.color = Color.Lerp(topDay, new Color(0.58f, 0.68f, 0.95f), e);
+                top.intensity = Mathf.Lerp(topDayIntensity, Mathf.Max(0.38f, topNightIntensity), e);
             }
-            float panel = 1f - Mathf.InverseLerp(0.25f, 0.6f, e);
+            float panel = Mathf.Lerp(1f, 0.16f, Mathf.SmoothStep(0f, 1f, e));
             if (gladeLight)
             {
                 // The arch can be unlocked while its light is inactive; keep its
@@ -65,16 +65,16 @@ namespace HBA
             if (panels != null && panelOn && panelOff)
                 foreach (var r in panels) if (r) r.sharedMaterial = WorldStyle.Resolve(panel > 0.5f ? panelOn : panelOff);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(ambSkyDay, ambSkyNight, e);
-            RenderSettings.ambientEquatorColor = Color.Lerp(ambEqDay, ambEqNight, e);
-            RenderSettings.ambientGroundColor = Color.Lerp(ambGroundDay, ambGroundNight, e);
+            RenderSettings.ambientSkyColor = Color.Lerp(ambSkyDay, new Color(0.26f, 0.33f, 0.48f), e);
+            RenderSettings.ambientEquatorColor = Color.Lerp(ambEqDay, new Color(0.20f, 0.26f, 0.37f), e);
+            RenderSettings.ambientGroundColor = Color.Lerp(ambGroundDay, new Color(0.15f, 0.20f, 0.29f), e);
             // ночью — тёмный туман; днём он появляется только вместе с распадом
-            RenderSettings.fog = dayFogDensity > 0.0005f || e > 0.3f;
+            RenderSettings.fog = dayFogDensity > 0.0005f;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = dayFogDensity > 0.0005f ? Color.Lerp(dayFogColor, bgNight, Mathf.InverseLerp(0.1f, 0.7f, e)) : bgNight;
-            RenderSettings.fogDensity = Mathf.Lerp(dayFogDensity, 0.05f, e);
-            if (cam) cam.backgroundColor = Color.Lerp(bgDay, bgNight, e);
-            if (nightVolume) nightVolume.weight = Mathf.InverseLerp(0.2f, 1f, e);
+            RenderSettings.fogDensity = dayFogDensity;
+            if (cam) cam.backgroundColor = Color.Lerp(bgDay, new Color(0.12f, 0.18f, 0.32f), e);
+            if (nightVolume) nightVolume.weight = Mathf.InverseLerp(0.2f, 1f, e) * 0.25f;
         }
 
         public IEnumerator Fade(float to, float duration)

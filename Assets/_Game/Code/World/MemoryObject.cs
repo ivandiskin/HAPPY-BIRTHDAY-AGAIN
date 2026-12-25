@@ -100,7 +100,7 @@ namespace HBA
         {
             var g = Game.I;
             if (!g) return;
-            Progress.FindMemory(kind);
+            if (!CanInteract) return; // Birthday props do not advance narrative progress.
             if (g.sfx) Sfx.Play(g.sfx.nudge, transform.position, 0.6f);
             switch (kind)
             {
@@ -121,7 +121,7 @@ namespace HBA
                     Soundscape.I?.PlayBox(box, transform.position, 0.85f, _stage >= 5 ? 0.8f : 1f);
                     break;
             }
-            if (g.unraveling) g.unraveling.OnMemoryTouched(this);
+            // No story reaction in Prototype A.
         }
 
         IEnumerator OpenGift()

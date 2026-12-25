@@ -84,7 +84,7 @@ namespace HBA
 
             idleClock += dt;
             bobClock += dt * (moving ? 9f : 1.6f);
-            boundWeight = Mathf.MoveTowards(boundWeight, night ? 1f : 0f, Mathf.Max(0, dt) * bindTransitionSpeed);
+            boundWeight = 0f; // Prototype A: keep the hands relaxed and unbound at night.
             bool useBat = !night && batEquipped && EnsureBat();
             bool punching = !night && !useBat && activeSide >= 0 && attackPhase < 1f;
             if (punching)

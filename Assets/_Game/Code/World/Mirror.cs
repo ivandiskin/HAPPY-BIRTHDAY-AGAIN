@@ -64,27 +64,8 @@ namespace HBA
             float side = Vector3.Dot(eye - c, n);
             bool active = side > 0.05f && (eye - c).magnitude < maxDistance && g.Phase is Phase.Night or Phase.Bedtime;
             mirrorCam.enabled = active;
-            if (reflection)
-            {
-                bool showFigure = active && g.Phase == Phase.Night;
-                reflection.gameObject.SetActive(showFigure);
-                if (showFigure)
-                {
-                    // фигура стоит там же, где игрок, и смотрит туда же…
-                    var body = g.player.transform;
-                    Quaternion rot = body.rotation;
-                    // …пока не перестаёт: поздно ночью она не поворачивается вслед, а смотрит прямо в стекло
-                    if (FigureStill)
-                    {
-                        Vector3 toGlass = Vector3.ProjectOnPlane(c - body.position, Vector3.up);
-                        rot = toGlass.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toGlass) : rot;
-                        if (!_turnMarked && Vector3.Angle(body.forward, toGlass) > 60f) { _turnMarked = true; Progress.MarkSeen(Seen.MirrorTurn); }
-                    }
-                    if (FigureAway) rot *= Quaternion.Euler(0, 180f, 0);
-                    reflection.SetPositionAndRotation(body.position, rot);
-                    reflection.localScale = Vector3.one * FigureScale;
-                }
-            }
+            // The mirror reflects the room, not a transformed player.
+            if (reflection) reflection.gameObject.SetActive(false);
             if (!active) return;
 
             Vector3 eyeR = eye - 2f * side * n;  // отражённый глаз за стеклом

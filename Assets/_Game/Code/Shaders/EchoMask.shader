@@ -96,7 +96,7 @@ Shader "HBA/EchoMask"
                 half3 tint = half3(0.55, 0.75, 1.0);
                 half3 lum = dot(col.rgb, half3(0.3, 0.59, 0.11)).xxx;
                 half3 shown = lerp(lum, col.rgb, 0.45) * 1.25 + tint * saturate(ringSum) * 0.55;
-                return half4(shown * saturate(k), 1);
+                return half4(lerp(col.rgb, shown, saturate(k * 0.35)), col.a); // Gentle echo highlights; never obscure the world.
             }
             ENDHLSL
         }

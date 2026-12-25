@@ -115,7 +115,7 @@ namespace HBA
             Shader.SetGlobalFloat(Psx, Amount);
             Shader.SetGlobalFloat(Rows, StageRows[stage]);
             Shader.SetGlobalFloat(Levels, StageLevels[stage]);
-            Shader.SetGlobalFloat(DreadId, Mathf.Clamp01(d * d * 0.7f + _glitch));
+            Shader.SetGlobalFloat(DreadId, 0f); // Retain pixel styling, never horror glitches.
             GateRenderPasses();
         }
 

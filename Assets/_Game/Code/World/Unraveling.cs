@@ -109,7 +109,13 @@ namespace HBA
             }
 
             if (figure) figure.Hide();
-            if (memories != null) foreach (var m in memories) if (m) m.Prepare(stage);
+            if (memories != null) foreach (var m in memories) if (m)
+            {
+                // Keep birthday props, not story fragments. The music box always plays cleanly.
+                if (m.kind == MemoryKind.Gift) m.Prepare(m.minStage);
+                else if (m.kind == MemoryKind.MusicBox) m.Prepare(0);
+                else m.gameObject.SetActive(false);
+            }
             Set(guestTable, stage >= 3);
             Set(tape, stage >= 2);
             Set(peel, stage >= 5);
