@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HBA
 {
     /// <summary>Одна конфета: вылетает, падает и остаётся на земле до ручного взаимодействия.
-    /// В любое время её можно взять только клавишей E, наведя прицел.</summary>
+    /// Днём её можно взять клавишей E; ночью она медленно уходит под землю.</summary>
     [RequireComponent(typeof(Rigidbody))]
     public class Candy : Interactable
     {
@@ -11,7 +11,7 @@ namespace HBA
         public bool IsGold { get; private set; }
         public override string Prompt => IsRemnant ? "взять… это" : IsGold ? "взять золотую конфету" : "взять конфету";
         /// <summary>Только что вылетевшую не хватаем: пусть россыпь сначала будет видно.</summary>
-        public override bool CanInteract => !_frozen && Game.I && Game.I.Phase == Phase.Day && !_flying && !_sinking && _age > 0.25f;
+        public override bool CanInteract => Game.I && Game.I.Phase == Phase.Day && !_flying && !_sinking && _age > 0.25f;
         const float GrabSpeed = 7f;
         float _focus;
 
@@ -34,8 +34,11 @@ namespace HBA
         CandyPool _pool;
         float _age, _sinkT;
         bool _flying, _sinking, _landed;
-        bool _frozen, _wasKinematic;
-        Vector3 _frozenVelocity, _frozenAngularVelocity;
+        public bool IsSinking => _sinking;
+        const float NightDescentSpeed = .85f, NightSinkDuration = 2.4f;
+        static readonly RaycastHit[] SinkHits = new RaycastHit[24];
+        float _sinkSurfaceY, _sinkDepth;
+        Vector3 _sinkScale;
         static float _lastLandAt;
         float _flySpeed;
         public const float BaseSizeMultiplier = 1.25f;
@@ -89,7 +92,7 @@ namespace HBA
                 CandyVisual.SetVariant(_visualMesh, _visualRenderer,
                     IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
             _age = 0;
-            _flying = _sinking = _landed = _frozen = false;
+            _flying = _sinking = _landed = false;
             _focus = 0f;
             _flySpeed = 2f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
@@ -106,33 +109,7 @@ namespace HBA
             _rb.isKinematic = false;
             _rb.linearVelocity = velocity;
             _rb.angularVelocity = Random.insideUnitSphere * 12f;
-            if (Game.I && Game.I.Phase != Phase.Day) SetFrozen(true);
-            if (IsGold && !_frozen) Fx.Sparks(pos, 5);
-        }
-
-        // Pause both rigidbody physics and scripted motion exactly at the day boundary.
-        // Store velocities only for dynamic bodies; homing/sink animations resume separately.
-        public void SetFrozen(bool frozen)
-        {
-            if (_frozen == frozen) return;
-            _frozen = frozen;
-            if (frozen)
-            {
-                _wasKinematic = _rb.isKinematic;
-                if (!_wasKinematic)
-                {
-                    _frozenVelocity = _rb.linearVelocity;
-                    _frozenAngularVelocity = _rb.angularVelocity;
-                    _rb.isKinematic = true;
-                }
-            }
-            else if (!_wasKinematic)
-            {
-                _rb.isKinematic = false;
-                _rb.linearVelocity = _frozenVelocity;
-                _rb.angularVelocity = _frozenAngularVelocity;
-                IgnorePlayerCollision();
-            }
+            if (IsGold && (!Game.I || Game.I.Phase == Phase.Day)) Fx.Sparks(pos, 5);
         }
 
         public void IgnorePlayerCollision()
@@ -156,7 +133,7 @@ namespace HBA
         /// <summary>Первое касание земли — еле слышный стук, один на всю россыпь раз в 60 мс.</summary>
         void OnCollisionEnter(Collision c)
         {
-            if (_frozen || _landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
+            if (_landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
             _landed = true;
             float now = Time.unscaledTime, speed = c.relativeVelocity.magnitude;
             if (speed < 1f || Mathf.Abs(now - _lastLandAt) < 0.06f) return;
@@ -181,28 +158,69 @@ namespace HBA
             DisablePhysicsForAnimation();
         }
 
-        /// <summary>Убрать без награды (не используется в цикле, оставлено для отладки).</summary>
+        /// <summary>Ночью убрать без награды, медленно погружая под землю.</summary>
         public void Sink()
         {
-            if (_flying || _sinking) return;
+            if (_sinking) return;
+            // Even a candy already flying to the player is lost at night; no currency.
+            _flying = false;
             _sinking = true;
             _sinkT = 0;
+            _sinkScale = transform.localScale;
+            Vector3 p = transform.position;
+            Bounds visual = _visualRenderer ? _visualRenderer.bounds : new Bounds(p, Vector3.one * .2f);
+            float bottom = Mathf.Max(0f, p.y - visual.min.y);
+            _sinkDepth = Mathf.Max(.15f, visual.size.y + .05f);
             DisablePhysicsForAnimation();
+
+            // Once per candy at dusk: find a walkable surface beneath it. No moving
+            // bodies, characters or triggers; horizontal candy position stays fixed.
+            float surface = float.NegativeInfinity;
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * .25f, Vector3.down, SinkHits,
+                100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var g = Game.I;
+            for (int i = 0; i < n; i++)
+            {
+                var hit = SinkHits[i];
+                if (hit.rigidbody || hit.normal.y < .35f ||
+                    (g && g.player && hit.collider.transform.IsChildOf(g.player.transform))) continue;
+                surface = Mathf.Max(surface, hit.point.y);
+            }
+            // If a candy escaped the yard, the spawn marks ground height.
+            if (float.IsNegativeInfinity(surface))
+                surface = g && g.spawn ? g.spawn.position.y : p.y - bottom;
+            _sinkSurfaceY = Mathf.Min(p.y, surface + bottom);
+        }
+
+        void UpdateSink(float dt)
+        {
+            Vector3 p = transform.position;
+            if (_sinkT <= 0f && p.y > _sinkSurfaceY + .001f)
+            {
+                p.y = Mathf.MoveTowards(p.y, _sinkSurfaceY, NightDescentSpeed * dt);
+                transform.position = p;
+                if (p.y > _sinkSurfaceY + .001f) return;
+            }
+
+            _sinkT += dt;
+            float progress = Mathf.Clamp01(_sinkT / NightSinkDuration);
+            p.y = _sinkSurfaceY - _sinkDepth * Mathf.SmoothStep(0f, 1f, progress);
+            transform.position = p;
+            // Ground naturally occludes most of the model; taper last visible scraps.
+            transform.localScale = _sinkScale * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, 1f, progress)));
+            if (progress >= 1f) _pool.Return(this);
         }
 
         void Update()
         {
-            if (_frozen || !Game.I || Game.I.Phase != Phase.Day) return;
             float dt = Time.deltaTime;
-            _age += dt;
             if (_sinking)
             {
-                _sinkT += dt;
-                transform.position += Vector3.down * dt * 0.25f;
-                transform.localScale = _launchScale * Mathf.Max(0, 1f - _sinkT / 0.8f);
-                if (_sinkT > 0.8f) _pool.Return(this);
+                UpdateSink(dt);
                 return;
             }
+            if (!Game.I || Game.I.Phase != Phase.Day) return;
+            _age += dt;
             if (IsGold && _age >= _nextSpark)
             {
                 _nextSpark = _age + .85f;
@@ -235,7 +253,7 @@ namespace HBA
 
         void Collect(Game g)
         {
-            if (_frozen || !g || g.Phase != Phase.Day) return;
+            if (_sinking || !g || g.Phase != Phase.Day) return;
             Progress.AddCandy(Value);
             if (IsGold) Fx.Sparks(transform.position, 8);
             _pool.NoteCollected();

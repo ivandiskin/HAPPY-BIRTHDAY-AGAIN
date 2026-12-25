@@ -50,7 +50,11 @@ namespace HBA
             private set
             {
                 _phase = value;
-                if (candy) candy.SetFrozen(value != Phase.Day);
+                if (candy)
+                {
+                    if (value == Phase.Night) candy.SinkAll();
+                    else if (value == Phase.Morning || value == Phase.Day) candy.ClearSinking();
+                }
             }
         }
         /// <summary>Режиссёрская сцена: игрок не управляет ни ходьбой, ни ударами.</summary>
@@ -224,7 +228,7 @@ namespace HBA
             echo.SetOn(false);
             if (unraveling) unraveling.Night(Dread.Stage);
             spots.EndDay();
-            // конфеты замирают до следующего дня.
+            // конфеты постепенно уходят под землю без начисления награды.
             mom.Waving = false;
             StartCoroutine(atmosphere.Fade(1f, 2.6f));
             yield return new WaitForSeconds(1.2f);

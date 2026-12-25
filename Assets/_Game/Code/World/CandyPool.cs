@@ -78,11 +78,13 @@ namespace HBA
             // Стоимость та же: считается как конфета, выглядит как то, что осталось после.
             if (!gold && remnants != null && remnants.Length > 0 && Random.value < Dread.RemnantShare(Dread.Stage))
                 c.ShowRemnant(remnants[Random.Range(0, remnants.Length)]);
+            if (Game.I && Game.I.Phase != Phase.Day) c.Sink();
         }
 
-        public void SetFrozen(bool frozen)
+        public void ClearSinking()
         {
-            for (int i = 0; i < _live.Count; i++) _live[i].SetFrozen(frozen);
+            for (int i = _live.Count - 1; i >= 0; i--)
+                if (_live[i].IsSinking) Return(_live[i]);
         }
 
         public void NoteCollected()
