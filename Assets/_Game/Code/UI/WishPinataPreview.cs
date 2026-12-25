@@ -56,7 +56,7 @@ namespace HBA
         Vector2 _grabScreen, _grabStart, _tether, _tetherVelocity, _pullTarget;
         Vector3 _grabPoint;
         const float PullLimitX=.54f, PullDown=.28f, PullUp=.34f;
-        float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw;
+        float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw, _pitchVelocity;
         float _zoom=1f, _targetZoom=1f;
         WishData _selected;
         Action<WishData> _select;
@@ -246,7 +246,7 @@ namespace HBA
         public void Open(WishData selection,int stage)
         {
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
-            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=0;_drag=false; _zoom=_targetZoom=1;
+            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=_pitchVelocity=0;_drag=false; _zoom=_targetZoom=1;
             ResetTether();
 
             var initial=_charms.Find(c=>c.wish==selection);
@@ -552,16 +552,18 @@ namespace HBA
             if(!_open)return;SizeTarget();
             float dt=Time.unscaledDeltaTime;
             var mouse=Mouse.current;var key=Keyboard.current;
+            bool pitchHeld=false;
             if(inputAllowed && key!=null)
             {
                 _targetYaw+=((key.dKey.isPressed?1:0)-(key.aKey.isPressed?1:0))*100*dt;
+                pitchHeld=key.sKey.isPressed||key.wKey.isPressed;
                 _targetPitch+=((key.sKey.isPressed?1:0)-(key.wKey.isPressed?1:0))*65*dt;
             }
             if(inputAllowed && mouse!=null)
             {
                 if(mouse.rightButton.wasPressedThisFrame)_drag=true;
                 if(!mouse.rightButton.isPressed)_drag=false;
-                if(_drag){var d=mouse.delta.ReadValue();_targetYaw-=d.x*.24f;_targetPitch+=d.y*.20f;}
+                if(_drag){var d=mouse.delta.ReadValue();_targetYaw-=d.x*.24f;_targetPitch+=d.y*.20f;pitchHeld=true;}
                 float scroll=mouse.scroll.ReadValue().y;
                 if(Mathf.Abs(scroll)>.001f)
                 {
@@ -572,7 +574,20 @@ namespace HBA
             }
             else _drag=false;
             _targetPitch=Mathf.Clamp(_targetPitch,-24,24);
-            _yaw=Mathf.LerpAngle(_yaw,_targetYaw,1-Mathf.Exp(-dt*14));_pitch=Mathf.Lerp(_pitch,_targetPitch,1-Mathf.Exp(-dt*14));
+            _yaw=Mathf.LerpAngle(_yaw,_targetYaw,1-Mathf.Exp(-dt*14));
+            // Only vertical tilt returns to its natural hanging position. Keep
+            // horizontal orbit exactly where the player chose to inspect.
+            if(pitchHeld)
+            {
+                _pitch=Mathf.Lerp(_pitch,_targetPitch,1-Mathf.Exp(-dt*14));
+                _pitchVelocity=0;
+            }
+            else
+            {
+                _targetPitch=0;
+                _pitch=Mathf.SmoothDamp(_pitch,0,ref _pitchVelocity,.23f,Mathf.Infinity,dt);
+                if(Mathf.Abs(_pitch)<.015f&&Mathf.Abs(_pitchVelocity)<.08f)_pitch=_pitchVelocity=0;
+            }
             // Keep angle bounded so very long rotations do not accumulate float error.
             if(Mathf.Abs(_targetYaw)>720)_targetYaw=Mathf.Repeat(_targetYaw,360);
             _zoom=Mathf.Lerp(_zoom,_targetZoom,1-Mathf.Exp(-dt*13));
