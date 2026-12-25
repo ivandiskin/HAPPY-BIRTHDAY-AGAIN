@@ -100,6 +100,8 @@ namespace HBA
             bool alpha = source.IsKeywordEnabled("_ALPHATEST_ON");
             var m = new Material(source) { shader = _shader, name = source.name + " (HBA Style)", hideFlags = HideFlags.DontSave };
             m.renderQueue = source.renderQueue;
+            // Preserve authored culling when the runtime material changes shader.
+            if (source.HasProperty("_Cull")) m.SetFloat("_Cull", source.GetFloat("_Cull"));
             // Only the painted pavilion should have neutral flat lighting across its corners.
             var texture = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : null;
             bool mural = source.name == "Mural" || source.name == "Ceiling" || source.name == "MuralTree" ||

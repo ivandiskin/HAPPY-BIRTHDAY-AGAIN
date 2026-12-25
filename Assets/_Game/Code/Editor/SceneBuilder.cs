@@ -376,6 +376,10 @@ namespace HBA.EditorTools
         static Atmosphere BuildPavilion(Transform env, Pavilion pav, WorldKit kit, out Transform bigHook)
         {
             var wall = TexMat("Mural", "Mural_Wall.png", Vector2.one, 0.06f);
+            // The painted wall and arch are single-surface meshes visible from both rooms.
+            wall.SetFloat("_Cull", (float)CullMode.Off);
+            wall.doubleSidedGI = true;
+            EditorUtility.SetDirty(wall);
             var ceil = TexMat("Ceiling", "Mural_Ceiling.png", Vector2.one, 0.04f);
             var turf = TexMat("Turf", "Turf_Albedo.png", Vector2.one, 0.08f, "Turf_Normal.png");
             var trim = Mat("Skirting", new Color(0.24f, 0.55f, 0.27f), 0.2f);

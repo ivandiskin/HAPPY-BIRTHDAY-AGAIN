@@ -141,7 +141,7 @@ Shader "HBA/StylizedWorld"
                 return max(vivid,0) * tone * lerp(.95,1.045,stroke);
             }
 
-            half4 frag(Varyings i) : SV_Target
+            half4 frag(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
             {
               UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
               half4 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
@@ -160,6 +160,8 @@ Shader "HBA/StylizedWorld"
                 clip(base.a - _Cutoff);
               #endif
               half3 n = normalize(i.normalWS);
+              // Backdrop panels are thin, so shade their back with the opposite normal.
+              if (_HBABackdrop > 0.5) n *= IS_FRONT_VFACE(face, 1.0, -1.0);
               half facing = dot(n, normalize(half3(-0.45, 0.85, 0.4))) * 0.5 + 0.5;
               half3 rgb = base.rgb;
               half luminance = dot(rgb, half3(0.2126,0.7152,0.0722));
