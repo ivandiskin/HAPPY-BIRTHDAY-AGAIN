@@ -115,3 +115,4 @@ MonoBehaviour:
   - {fileID: 8300000, guid: de39c621d03b7ba4abc2db47be8d7854, type: 3}
   - {fileID: 8300000, guid: d368f0fa01482154182619780490702d, type: 3}
   dayTone: {fileID: 8300000, guid: 5e5d02d632ba9c346aea7b966b1a9a95, type: 3}
+  musicBox: {fileID: 8300000, guid: 85d80fc7ff804384b8b1cb4d6367383d, type: 3}

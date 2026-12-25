@@ -80,6 +80,7 @@
 | tick_1.wav | blukotek | [ticking of the clock 01.wav](https://freesound.org/people/blukotek/sounds/412751/) |
 | tick_2.wav | blukotek | [ticking of the clock 01.wav](https://freesound.org/people/blukotek/sounds/412751/) |
 | day_ambience.wav | Cinetony | [Blackbird singing in garden with rustling trees in background](https://freesound.org/people/Cinetony/sounds/565058/) |
+| music_box.mp3 | DRFX | [Music Box Melody 1](https://freesound.org/people/DRFX/sounds/338986/) - original composition, CC0 1.0; public HQ MP3 preview |
 
 ## Модели
 Все модели сделаны скриптами Blender в `ArtSource/blender/`. Чужих моделей нет.

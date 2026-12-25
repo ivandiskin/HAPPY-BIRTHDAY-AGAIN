@@ -185,6 +185,7 @@ namespace HBA.EditorTools
             Set(ref a.tick, "tick_1", "tick_2");
             SetOne(ref a.nightTone, "room_tone");
             SetOne(ref a.dayTone, "day_ambience");
+            if (force || !a.musicBox) a.musicBox = AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/music_box.mp3");
             EditorUtility.SetDirty(a);
         }
 
