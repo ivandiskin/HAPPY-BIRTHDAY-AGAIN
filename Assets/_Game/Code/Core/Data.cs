@@ -66,8 +66,28 @@ namespace HBA
         public const int Version = 3;
         /// <summary>Общий ключ двух старых веток. Только читаем: старая сборка откроет своё сохранение как раньше.</summary>
         const string LegacyKey = "hba_yard_save_v2";
+#if UNITY_EDITOR
+        // Play Mode has its own checkpoints. Never overwrite a build or legacy save.
+        const string MainKey = "hba_yard_save_v3_editor";
+        const string TestKey = "hba_yard_save_v3_editor_test";
+#else
         const string MainKey = "hba_yard_save_v3";
         const string TestKey = "hba_yard_save_v3_test";
+#endif
+
+#if UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void BeginEditorPlay()
+        {
+            // Once per Play session, including when domain reload is disabled.
+            TestSave = false;
+            D = new ProgressData();
+            Game.SkipTitle = false;
+            PlayerPrefs.DeleteKey(MainKey);
+            PlayerPrefs.DeleteKey(TestKey);
+            PlayerPrefs.Save();
+        }
+#endif
 
         /// <summary>Тестовое сохранение: бот и кнопки проверки в F1 не трогают настоящий прогресс.</summary>
         public static bool TestSave { get; private set; }
@@ -80,7 +100,8 @@ namespace HBA
         public static event Action Changed;
 
         public static int Level(WishKind k) => D.wish[(int)k];
-        public static bool HasSave => PlayerPrefs.HasKey(Key) || (!TestSave && PlayerPrefs.HasKey(LegacyKey));
+        static bool HasLegacySave => !Application.isEditor && !TestSave && PlayerPrefs.HasKey(LegacyKey);
+        public static bool HasSave => PlayerPrefs.HasKey(Key) || HasLegacySave;
 
         /// <summary>Стадия превращения рук: 0 — обычные, 1 — два обрывка, 2 — ряд бахромы, 3 — бахрома по предплечьям.
         /// Считаем ночи с покупками, чтобы несколько покупок за вечер не пропускали стадии.</summary>
@@ -122,7 +143,7 @@ namespace HBA
         public static ProgressData Stored()
         {
             string json = PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetString(Key)
-                : !TestSave && PlayerPrefs.HasKey(LegacyKey) ? PlayerPrefs.GetString(LegacyKey) : null;
+                : HasLegacySave ? PlayerPrefs.GetString(LegacyKey) : null;
             if (string.IsNullOrEmpty(json)) return new ProgressData();
             try { return Parse(json); }
             catch (Exception e)

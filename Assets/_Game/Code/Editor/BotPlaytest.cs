@@ -127,6 +127,8 @@ namespace HBA.EditorTools
 
         void Awake()
         {
+            // Editor startup resets both checkpoint slots and the selected slot.
+            Progress.UseTestSave();
             Game.SkipTitle = true;
             Application.logMessageReceived += OnLog;
         }
