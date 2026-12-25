@@ -59,6 +59,8 @@ namespace HBA
         float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw, _pitchVelocity;
         float _zoom=1f, _targetZoom=1f;
         float _idlePhase, _idleWeight;
+        const float DropFall=.54f, DropSettle=.37f, DropDuration=DropFall+DropSettle;
+        float _entryElapsed=DropDuration, _entryHeight, _entryOffset, _ceilingY=3.1f;
         WishData _selected;
         Action<WishData> _select;
         Func<WishData, WishScreen.NodeState> _state;
@@ -256,12 +258,19 @@ namespace HBA
 
             var initial=_charms.Find(c=>c.wish==selection);
             if(initial!=null && Vector3.Dot(Quaternion.Euler(0,_yaw,0)*initial.normal,Vector3.back)<-.1f)_yaw=_targetYaw=_yaw+180;
+            SizeTarget();
+            // Begin just beyond the visible top edge, including non-landscape
+            // viewports. The suspension anchor is fixed above this entire path.
+            _entryElapsed=0;
+            _entryHeight=_camera.orthographicSize+ModelHeight*.5f-.35f+.10f;
+            _entryOffset=_entryHeight;
+            _ceilingY=Mathf.Max(3.1f,_entryHeight+.35f+ModelHeight*.5f+.20f);
             ApplyTetherPose();
-            SizeTarget();_camera.enabled=true;Refresh(selection,stage,true);
+            _camera.enabled=true;Refresh(selection,stage,true);
         }
         public void Hide()
         {
-            _open=false;_drag=false;ResetTether();
+            _open=false;_drag=false;ResetTether();_entryElapsed=DropDuration;_entryOffset=0;
             if(_camera)_camera.enabled=false;
             if(_surface)_surface.enabled=false;
             gameObject.SetActive(false);
@@ -332,7 +341,7 @@ namespace HBA
             Vector3 start=transform.InverseTransformPoint(_mesh.TransformPoint(RopeApex));
             Vector3 front=transform.InverseTransformPoint(_mesh.TransformPoint(RopeFront));
             Vector3 rear=transform.InverseTransformPoint(_mesh.TransformPoint(RopeRear));
-            Vector3 ceiling=new Vector3(0,3.1f,0);
+            Vector3 ceiling=new Vector3(0,_ceilingY,0);
             float slack=Mathf.Max(0,_tether.y)*.29f*(_tether.x<=0?1:-1);
             _rope.SetPose(start,ceiling,front,rear,slack);
         }
@@ -430,7 +439,7 @@ namespace HBA
                 }
                 FillTube(KnotRings,.012f,ref cursor);
                 _geometry.vertices=_vertices;_geometry.normals=_normals;_geometry.uv=_uv;
-                _geometry.bounds=new Bounds(new Vector3(0,1.6f,0),new Vector3(5,4.6f,5));
+                _geometry.bounds=new Bounds(new Vector3(0,(ceiling.y-1.5f)*.5f,0),new Vector3(5,ceiling.y+1.9f,5));
             }
             public void Dispose(){if(_geometry)Destroy(_geometry);}
         }
@@ -586,10 +595,34 @@ namespace HBA
                 _pullTarget=Vector2.zero;
             }
         }
+        void StepEntrance(float dt)
+        {
+            if(_entryElapsed>=DropDuration)return;
+            _entryElapsed=Mathf.Min(DropDuration,_entryElapsed+dt);
+            if(_entryElapsed<DropFall)
+            {
+                float t=_entryElapsed/DropFall;
+                // Ballistic acceleration as the cord pays out, followed by a
+                // small elastic catch once the llama reaches the resting length.
+                _entryOffset=_entryHeight*(1-t*t);
+            }
+            else if(_entryElapsed<DropDuration)
+            {
+                float t=(_entryElapsed-DropFall)/DropSettle;
+                float decay=1-t;
+                _entryOffset=-.24f*Mathf.Sin(t*2*Mathf.PI)*decay*decay;
+            }
+            else _entryOffset=0;
+        }
         public void Tick(bool inputAllowed)
         {
             if(!_open)return;SizeTarget();
             float dt=Time.unscaledDeltaTime;
+            StepEntrance(dt);
+            bool entering=_entryElapsed<DropDuration;
+            // Prevent a pointer press from starting a grab on a moving model;
+            // UI buttons are independent and remain immediately usable.
+            inputAllowed &= _entryElapsed>=DropFall;
             var mouse=Mouse.current;var key=Keyboard.current;
             bool pitchHeld=false;
             if(inputAllowed && key!=null)
@@ -635,7 +668,7 @@ namespace HBA
             // A slow visual-only drift; fade it out during interaction and
             // spring recovery. It shares the existing pivot and suspension.
             bool orbitHeld=_drag||(inputAllowed&&key!=null&&(key.aKey.isPressed||key.dKey.isPressed));
-            bool idle=!pitchHeld&&!orbitHeld&&!_grabCandidate&&!_grabActive
+            bool idle=!entering&&!pitchHeld&&!orbitHeld&&!_grabCandidate&&!_grabActive
                 && Mathf.Abs(_pitch)<.2f && Mathf.Abs(Mathf.DeltaAngle(_yaw,_targetYaw))<.2f
                 && Mathf.Abs(_zoom-_targetZoom)<.005f && _tether.sqrMagnitude<.0001f && _tetherVelocity.sqrMagnitude<.0004f;
             _idleWeight=Mathf.MoveTowards(_idleWeight,idle?1:0,dt*(idle?.45f:4f));
@@ -658,7 +691,7 @@ namespace HBA
             Vector3 localKnot=_mesh.localPosition+_mesh.localRotation*Vector3.Scale(RopeApex,_mesh.localScale);
             Vector3 neutralKnot=orbit*Vector3.Scale(localKnot,_turn.localScale);
             float arc=_tether.x*_tether.x*.32f;
-            Vector3 position=new Vector3(_tether.x-neutralKnot.x,.35f+Mathf.Max(0,_zoom-1)*.62f+_tether.y+arc,-neutralKnot.z);
+            Vector3 position=new Vector3(_tether.x-neutralKnot.x,.35f+_entryOffset+Mathf.Max(0,_zoom-1)*.62f+_tether.y+arc,-neutralKnot.z);
             if(_turn.localPosition!=position)_turn.localPosition=position;
             // Roll and rock in camera space; do not subtract the live swing, so
             // a pull still visibly stretches and tilts the upper cord.
