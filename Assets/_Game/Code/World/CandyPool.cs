@@ -80,6 +80,11 @@ namespace HBA
                 c.ShowRemnant(remnants[Random.Range(0, remnants.Length)]);
         }
 
+        public void SetFrozen(bool frozen)
+        {
+            for (int i = 0; i < _live.Count; i++) _live[i].SetFrozen(frozen);
+        }
+
         public void NoteCollected()
         {
             Combo = Time.time - _lastCollect < 0.35f ? Combo + 1 : 0;

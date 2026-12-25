@@ -43,7 +43,16 @@ namespace HBA
 
         public Hud Hud { get; private set; }
         public WishScreen Wishes { get; private set; }
-        public Phase Phase { get; private set; } = Phase.Title;
+        Phase _phase = Phase.Title;
+        public Phase Phase
+        {
+            get => _phase;
+            private set
+            {
+                _phase = value;
+                if (candy) candy.SetFrozen(value != Phase.Day);
+            }
+        }
         /// <summary>Режиссёрская сцена: игрок не управляет ни ходьбой, ни ударами.</summary>
         public bool Cinematic { get; set; }
         /// <summary>Спрятать интерфейс, не отнимая управления (финал).</summary>
@@ -215,7 +224,7 @@ namespace HBA
             echo.SetOn(false);
             if (unraveling) unraveling.Night(Dread.Stage);
             spots.EndDay();
-            // конфеты остаются на траве: ночью их собирают руками, [E]
+            // конфеты замирают до следующего дня.
             mom.Waving = false;
             StartCoroutine(atmosphere.Fade(1f, 2.6f));
             yield return new WaitForSeconds(1.2f);

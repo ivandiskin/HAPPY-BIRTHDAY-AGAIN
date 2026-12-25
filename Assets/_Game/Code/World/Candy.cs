@@ -11,7 +11,7 @@ namespace HBA
         public bool IsGold { get; private set; }
         public override string Prompt => IsRemnant ? "взять… это" : IsGold ? "взять золотую конфету" : "взять конфету";
         /// <summary>Только что вылетевшую не хватаем: пусть россыпь сначала будет видно.</summary>
-        public override bool CanInteract => !_flying && !_sinking && _age > 0.25f;
+        public override bool CanInteract => !_frozen && Game.I && Game.I.Phase == Phase.Day && !_flying && !_sinking && _age > 0.25f;
         const float GrabSpeed = 7f;
         float _focus;
 
@@ -34,6 +34,8 @@ namespace HBA
         CandyPool _pool;
         float _age, _sinkT;
         bool _flying, _sinking, _landed;
+        bool _frozen, _wasKinematic;
+        Vector3 _frozenVelocity, _frozenAngularVelocity;
         static float _lastLandAt;
         float _flySpeed;
         public const float BaseSizeMultiplier = 1.25f;
@@ -87,7 +89,7 @@ namespace HBA
                 CandyVisual.SetVariant(_visualMesh, _visualRenderer,
                     IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
             _age = 0;
-            _flying = _sinking = _landed = false;
+            _flying = _sinking = _landed = _frozen = false;
             _focus = 0f;
             _flySpeed = 2f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
@@ -104,7 +106,33 @@ namespace HBA
             _rb.isKinematic = false;
             _rb.linearVelocity = velocity;
             _rb.angularVelocity = Random.insideUnitSphere * 12f;
-            if (IsGold) Fx.Sparks(pos, 5);
+            if (Game.I && Game.I.Phase != Phase.Day) SetFrozen(true);
+            if (IsGold && !_frozen) Fx.Sparks(pos, 5);
+        }
+
+        // Pause both rigidbody physics and scripted motion exactly at the day boundary.
+        // Store velocities only for dynamic bodies; homing/sink animations resume separately.
+        public void SetFrozen(bool frozen)
+        {
+            if (_frozen == frozen) return;
+            _frozen = frozen;
+            if (frozen)
+            {
+                _wasKinematic = _rb.isKinematic;
+                if (!_wasKinematic)
+                {
+                    _frozenVelocity = _rb.linearVelocity;
+                    _frozenAngularVelocity = _rb.angularVelocity;
+                    _rb.isKinematic = true;
+                }
+            }
+            else if (!_wasKinematic)
+            {
+                _rb.isKinematic = false;
+                _rb.linearVelocity = _frozenVelocity;
+                _rb.angularVelocity = _frozenAngularVelocity;
+                IgnorePlayerCollision();
+            }
         }
 
         public void IgnorePlayerCollision()
@@ -128,7 +156,7 @@ namespace HBA
         /// <summary>Первое касание земли — еле слышный стук, один на всю россыпь раз в 60 мс.</summary>
         void OnCollisionEnter(Collision c)
         {
-            if (_landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
+            if (_frozen || _landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
             _landed = true;
             float now = Time.unscaledTime, speed = c.relativeVelocity.magnitude;
             if (speed < 1f || Mathf.Abs(now - _lastLandAt) < 0.06f) return;
@@ -164,6 +192,7 @@ namespace HBA
 
         void Update()
         {
+            if (_frozen || !Game.I || Game.I.Phase != Phase.Day) return;
             float dt = Time.deltaTime;
             _age += dt;
             if (_sinking)
@@ -206,6 +235,7 @@ namespace HBA
 
         void Collect(Game g)
         {
+            if (_frozen || !g || g.Phase != Phase.Day) return;
             Progress.AddCandy(Value);
             if (IsGold) Fx.Sparks(transform.position, 8);
             _pool.NoteCollected();
