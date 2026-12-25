@@ -16,7 +16,7 @@ namespace HBA
             Mouse.current != null && Mouse.current.leftButton.isPressed));
 
         bool _open, _wasPaused, _waitForMouseRelease;
-        int _closeFrame = -10, _day, _stage = -1;
+        int _closeFrame = -10, _day;
         Vector2 _scroll;
         EventSystem _eventSystem;
         bool _eventSystemWasEnabled;
@@ -69,7 +69,6 @@ namespace HBA
             if (!Game.I) return;
             _open = true;
             _day = Progress.D.day;
-            _stage = Dread.Override;
             _wasPaused = HitStop.Paused;
             HitStop.SetPaused(true);
             CaptureEventSystem();
@@ -219,7 +218,7 @@ namespace HBA
         void DrawChecks(Game g)
         {
             Head("Проверка");
-            GUILayout.Label($"Сейчас: {g.Phase}, день {Progress.D.day}, стадия {Dread.Stage}, очки {Dread.Score}, найдено вещей {Progress.Memories}, конфет {Progress.D.candy}", _note);
+            GUILayout.Label($"Сейчас: {g.Phase}, день {Progress.D.day}, конфет {Progress.D.candy}", _note);
             GUILayout.Label(Progress.TestSave ? "Тестовое сохранение. Свой прогресс не меняется." : "Любая кнопка ниже включит тестовое сохранение.", _note);
 
             GUILayout.BeginHorizontal();
@@ -228,11 +227,7 @@ namespace HBA
             GUILayout.Label(_day.ToString(), GUILayout.Width(28));
             if (GUILayout.Button("+", GUILayout.Width(28))) _day++;
             GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Стадия", GUILayout.Width(46));
-            _stage = GUILayout.Toolbar(_stage + 1, new[] { "Авто", "0", "1", "2", "3", "4", "5", "6" }, GUILayout.Width(_width - 54)) - 1;
-            GUILayout.EndHorizontal();
-            if (GUILayout.Button("Начать этот день")) { Close(); GoTo(_day, _stage); }
+            if (GUILayout.Button("Начать этот день")) { Close(); GoTo(_day, 0); }
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("+100 конфет")) AddCandy(100);
@@ -243,8 +238,6 @@ namespace HBA
             if (GUILayout.Button("Закончить день")) { Close(); Progress.UseTestSave(); g.AdminEndDay(); }
             GUI.enabled = g.Phase == Phase.Night;
             if (GUILayout.Button("Лечь спать")) { Close(); Progress.UseTestSave(); g.AdminSleepNow(); }
-            GUI.enabled = g.finale;
-            if (GUILayout.Button("Финал")) { Close(); GoToFinale(); }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
             if (Progress.TestSave && GUILayout.Button("Вернуться к своему сохранению")) { Close(); BackToMainSave(); }
@@ -258,15 +251,15 @@ namespace HBA
             Progress.D.seen = 0; // однократные события можно увидеть ещё раз
             Progress.D.finaleQueued = false; // нужен обычный день, а не финал
             Progress.D.wish[(int)WishKind.LastWish] = 0;
-            Dread.Override = stage;
+            Dread.Override = -1;
             Game.I.AdminGoTo(day);
         }
 
         public static void GoToFinale()
         {
-            Progress.UseTestSave();
-            Dread.Override = Dread.Max;
-            Game.I.AdminGoTo(Progress.D.day, true);
+            // Retained for compatibility with the historical editor test harness;
+            // the gameplay prototype has no finale.
+            GoTo(Progress.D.day, 0);
         }
 
         public static void BackToMainSave()

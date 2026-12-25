@@ -171,10 +171,10 @@ namespace HBA
 
         void SelectWish(WishData wish)
         {
-            if(!IsOpen||_closing||!wish||wish==_hover)return;
+            if(!IsOpen||_closing||!VisibleWish(wish)||wish==_hover)return;
             _hover=wish;HoverSound();Refresh();
         }
-        bool VisibleWish(WishData wish)=>wish&&(wish.kind!=WishKind.LastWish||Dread.LastWishVisible||Progress.Level(WishKind.LastWish)>0);
+        bool VisibleWish(WishData wish)=>wish&&wish.kind!=WishKind.LastWish;
         WishData InitialWish()
         {
             if(_g.wishes==null)return null;
@@ -195,7 +195,7 @@ namespace HBA
                 WishKind.Reach=>"Собирай конфеты с большего расстояния",
                 WishKind.YardRight=>"Открой второе место для пиньяты",
                 WishKind.Arch=>"Открой радужную арку",
-                WishKind.SleepMask=>"Открой второй режим [Q]",
+                WishKind.SleepMask=>"Надевай маску [Q] и получай больше конфет",
                 WishKind.Speed=>"Быстрее бей пиньяту",
                 WishKind.Heavy=>"Усиль тяжёлый удар",
                 WishKind.Counter=>"Усиль встречный удар",
@@ -266,7 +266,7 @@ namespace HBA
             Icon(stars,MaskIcon("RootCake",(x,y)=>Mathf.Max(Mathf.Max(Box(x,y,0,-.46f,.66f,.22f),Box(x,y,0,-.02f,.44f,.18f)),
                 Mathf.Max(Box(x,y,0,.32f,.07f,.17f),Ell(x,y,0,.66f,.11f,.17f)))),C(0x3B2869),rootPos.x,rootPos.y+3,80,80,"RootCake");
             if(_g.wishes==null)return;
-            foreach(var w in _g.wishes)if(w)BuildCard(stars,w);
+            foreach(var w in _g.wishes)if(VisibleWish(w))BuildCard(stars,w);
             var tops=new Dictionary<WishBranch,(float min,float max)>();
             foreach(var kv in _nodes)
             {
@@ -407,7 +407,7 @@ namespace HBA
             rt.anchoredPosition=new Vector2(x,y);rt.sizeDelta=new Vector2(w,h);
         }
         public enum NodeState {Locked,Maxed,Affordable,TooExpensive}
-        static bool Unlocked(WishData w)=>w.kind==WishKind.LastWish?Dread.LastWishReady:!w.requires||Progress.Level(w.requires.kind)>=w.requiresLevel;
+        static bool Unlocked(WishData w)=>w.kind!=WishKind.LastWish&&(!w.requires||Progress.Level(w.requires.kind)>=w.requiresLevel);
         public NodeState StateOf(WishData w)
         {
             int lvl=Progress.Level(w.kind);
@@ -417,17 +417,10 @@ namespace HBA
         }
         public bool TryBuy(WishData w)
         {
-            if(!w||_closing||StateOf(w)!=NodeState.Affordable)return false;
+            if(!VisibleWish(w)||_closing||StateOf(w)!=NodeState.Affordable)return false;
             if(_preview)_preview.BeginPurchase();
             if(!Progress.Spend(CostOf(w)))return false;
             Progress.LevelUp(w.kind);
-            if(w.kind==WishKind.LastWish)
-            {
-                // Отдано всё, что было. Экран закрывается сам: больше выбирать нечего.
-                Progress.D.finaleQueued=true; _closing=true;
-                if(_g.sfx)Sfx.Play2D(_g.sfx.blow,.9f);
-                StartCoroutine(AutoClose());
-            }
             // A short, soft Magic Mallet reward from the existing licensed bank,
             // rather than the longer lyre swell. Keep all other gameplay cues unchanged.
             if(_g.sfx)Sfx.Play2D(_g.sfx.pickup is {Length:>0}?_g.sfx.pickup:_g.sfx.buy,.52f,.94f,.015f);

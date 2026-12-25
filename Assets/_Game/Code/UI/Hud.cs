@@ -17,10 +17,7 @@ namespace HBA
         Canvas _canvas;
         Text _candy, _prompt, _subtitle, _big, _mask;
         Image _fade, _flash, _cross, _candyIcon, _barTop, _barBottom;
-        readonly Image[] _found = new Image[5];
-        Image _tooth;
-        float _subtitleUntil, _candyPulse, _hitPulse, _flashA, _letterbox, _letterboxTarget, _nextLie, _lieUntil;
-        int _lie;
+        float _subtitleUntil, _candyPulse, _hitPulse, _flashA, _letterbox, _letterboxTarget;
         Color _hitColor = Color.white;
         int _shownCandy = -1;
         GameObject _title;
@@ -106,22 +103,7 @@ namespace HBA
             var gr = Ui.Rect("Gain", cr, new Vector2(0, 0.5f), new Vector2(-12, 0), new Vector2(260, 70), new Vector2(1, 0.5f));
             _gain = CounterPixel(gr, 42, TextAnchor.MiddleRight);
 
-            // Счётчик однажды оказывается не про конфеты (поздние стадии), а под ним — ряд найденных вещей.
-            _tooth = Ui.Box(_candyIcon.transform.parent, Color.white, "Tooth");
-            _tooth.sprite = MemoryIcon("tooth");
-            _tooth.preserveAspect = true;
-            Place(_tooth.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78, 78));
-            _tooth.enabled = false;
             countRect.SetAsLastSibling();
-            string[] icons = { "photo", "drawing", "card", "gift", "box" };
-            for (int i = 0; i < _found.Length; i++)
-            {
-                _found[i] = Ui.Box(root, Color.white, "Found_" + icons[i]);
-                _found[i].sprite = MemoryIcon(icons[i]);
-                _found[i].preserveAspect = true;
-                _found[i].enabled = false;
-                Place(_found[i].rectTransform, Vector2.one, new Vector2(-68, -176), new Vector2(44, 44));
-            }
 
             var pr = Ui.Rect("Prompt", root, new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(900, 60));
             _prompt = Ui.Label(pr, "", 38, TextAnchor.MiddleCenter, Cream);
@@ -184,12 +166,10 @@ namespace HBA
         public IEnumerator Title(bool hasSave, System.Action<bool> chosen)
         {
             _title = Ui.Rect("Title", _canvas.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600, 700)).gameObject;
-            bool again = Progress.D.loops > 0; // после финала праздник начинается снова
-            var t1 = Ui.Label(_title.transform, again ? "С ДНЁМ РОЖДЕНИЯ." : "С ДНЁМ РОЖДЕНИЯ!", 110, TextAnchor.MiddleCenter, again ? new Color(0.86f, 0.74f, 0.82f) : Pink);
-            if (again) t1.rectTransform.localRotation = Quaternion.Euler(0, 0, -1.5f);
+            var t1 = Ui.Label(_title.transform, "С ДНЁМ РОЖДЕНИЯ!", 110, TextAnchor.MiddleCenter, Pink);
             t1.rectTransform.anchoredPosition = new Vector2(0, 140);
             t1.rectTransform.sizeDelta = new Vector2(1600, 160);
-            var t2 = Ui.Label(_title.transform, again ? "СНОВА" : "HAPPY BIRTHDAY AGAIN", 44, TextAnchor.MiddleCenter, Cream);
+            var t2 = Ui.Label(_title.transform, "HAPPY BIRTHDAY AGAIN", 44, TextAnchor.MiddleCenter, Cream);
             t2.rectTransform.anchoredPosition = new Vector2(0, 40);
             t2.rectTransform.sizeDelta = new Vector2(1600, 70);
             string hint = hasSave ? "ЛКМ — продолжить праздник\nR — начать заново" : "ЛКМ — начать праздник";
@@ -282,7 +262,7 @@ namespace HBA
             float half = ((RectTransform)_canvas.transform).rect.height * 0.5f;
             Vector2 from = new(Random.Range(-130f, 130f), -half * Random.Range(0.55f, 0.75f)), to = CounterPoint();
             var img = Ui.Box(_canvas.transform, gold ? new Color(1f, 0.9f, 0.45f) : Color.white, "CandyFly");
-            img.sprite = Dread.Stage >= 5 ? _tooth.sprite : _candyIcon.sprite;
+            img.sprite = _candyIcon.sprite;
             img.preserveAspect = true;
             img.enabled = false;
             Place(img.rectTransform, new Vector2(0.5f, 0.5f), from, Vector2.one * (gold ? 104f : 80f));
@@ -424,15 +404,7 @@ namespace HBA
                 if (_shownCandy >= 0 && total > _shownCandy) _candyPulse = 1f;
                 _shownCandy = total;
             }
-            // Поздние стадии: на мгновение счётчик показывает не то число. Настоящая сумма не меняется.
-            int stage = Dread.Stage;
-            if (stage >= 3 && Time.time > _nextLie)
-            {
-                _nextLie = Time.time + Random.Range(6f, 16f) * (stage >= 5 ? 0.5f : 1f);
-                _lieUntil = Time.time + 0.12f;
-                _lie = stage >= 5 && Random.value < 0.5f ? Progress.D.day : Random.Range(0, 99999);
-            }
-            _candy.text = (Time.time < _lieUntil ? _lie : _shownCandy).ToString();
+            _candy.text = _shownCandy.ToString();
             float udt = Time.unscaledDeltaTime;
             _candyPulse = Mathf.MoveTowards(_candyPulse, 0, udt * 4f);
             _goldPulse = Mathf.MoveTowards(_goldPulse, 0, udt * 1.6f);
@@ -449,15 +421,7 @@ namespace HBA
             gc.a = Mathf.Clamp01(gainLeft * 3f);
             _gain.color = gc;
             _candy.enabled = _plate.enabled = _plateEdge.enabled = _gain.enabled = hudOn;
-            _candyIcon.enabled = hudOn && stage < 5;
-            _tooth.enabled = hudOn && stage >= 5;
-            int slot = 0;
-            for (int i = _found.Length - 1; i >= 0; i--)
-            {
-                bool has = MemoryObject.Has((MemoryKind)i);
-                _found[i].enabled = hudOn && has;
-                if (has) _found[i].rectTransform.anchoredPosition = new Vector2(-68 - 52 * slot++, -176);
-            }
+            _candyIcon.enabled = hudOn;
 
             _mask.text = EchoMask.Unlocked && phase == Phase.Day && hudOn
                 ? (_g.echo.On ? $"Маска надета: конфеты ×{_g.balance.maskMultiplier:0.#}   [Q] снять" : "[Q] надеть маску сна")

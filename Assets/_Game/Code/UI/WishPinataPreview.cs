@@ -229,7 +229,7 @@ namespace HBA
         {
             // First four root wishes on the starting flank; deeper wishes arranged on both flanks.
             WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.YardRight,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
-              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.LastWish};
+              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive};
             Vector2[] layout={new(0,.015f),new(-.17f,.015f),new(.25f,.025f),new(-.10f,-.20f),new(-.21f,-.32f),new(.29f,-.30f),new(-.30f,.24f),new(.16f,-.105f)};
             // Camera is on -Z. With +90 yaw, local +X points toward it.
             int front=_longX?-1:1;
@@ -464,7 +464,7 @@ namespace HBA
             if(_mural)_mural.SetFloat("_Dread",Mathf.Clamp01((stage-2)/4f));
             foreach(var c in _charms)
             {
-                c.visible=c.wish.kind!=WishKind.LastWish||Dread.LastWishVisible||Progress.Level(WishKind.LastWish)>0;
+                c.visible=true;
 
                 int level=Progress.Level(c.wish.kind);
                 c.goal=level<=0?0:Mathf.Lerp(.56f,1,level/(float)Mathf.Max(1,c.wish.maxLevel));
