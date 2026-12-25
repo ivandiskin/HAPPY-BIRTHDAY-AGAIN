@@ -35,7 +35,7 @@ namespace HBA
         float _yaw, _creakIn, _dropT, _rope, _lightIn;
         bool _lit;
         Material _eyeMat;
-        Mesh _eyeMesh;
+        Light _eyeLight;
 
         /// <summary>Свет над ламой горит: она уже спустилась и ходит за игроком.</summary>
         public bool Lit => _lit && gameObject.activeSelf;
@@ -108,63 +108,43 @@ namespace HBA
         void BuildEyes()
         {
             if (_eyeMat || !body) return;
-            // The original llama pupils are flat ink discs in Whole submesh 7.
-            // Match their imported vertices exactly, rather than detached spheres
-            // (which used legacy coordinates and floated above the face).
+            // The pupil disc centers and normals come from the imported Whole
+            // mesh's M_Ink geometry. Keep the original spherical look, but seat
+            // each 50mm sphere 12mm into its eye so no orb floats above the head.
             MeshFilter whole = null;
             foreach (var mf in body.GetComponentsInChildren<MeshFilter>(true))
                 if (mf.sharedMesh && mf.sharedMesh.name == "Whole") { whole = mf; break; }
             if (!whole) return;
 
-            var root = new GameObject("RedEyes") { layer = whole.gameObject.layer };
-            root.transform.SetParent(whole.transform, false);
+            var root = new GameObject("RedEyes") { layer = whole.gameObject.layer }.transform;
+            root.SetParent(whole.transform, false);
             _eyeMat = RedEyes.CreateMaterial();
-            var vertices = new Vector3[]
-            {
-                new(-.317543f,-.127870f, .081071f), new(-.322046f,-.148416f, .087241f),
-                new(-.316128f,-.138143f, .086832f), new(-.339753f,-.148416f, .074319f),
-                new(-.331832f,-.152671f, .082058f), new(-.335250f,-.127870f, .068149f),
-                new(-.341169f,-.138143f, .068558f), new(-.325464f,-.123615f, .073332f),
-                new(-.339439f,-.136893f,-.069187f), new(-.342386f,-.156870f,-.072754f),
-                new(-.344187f,-.146881f,-.068266f), new(-.326576f,-.156870f,-.085814f),
-                new(-.335091f,-.161007f,-.080023f), new(-.323629f,-.136893f,-.082247f),
-                new(-.321828f,-.146881f,-.086735f), new(-.330924f,-.132755f,-.074978f)
-            };
-            var side = new[] { 0,1,2, 0,3,1, 1,3,4, 3,0,5, 3,5,6, 5,0,7 };
-            var triangles = new int[side.Length * 2];
-            for (int i = 0; i < side.Length; i++)
-            {
-                triangles[i] = side[i];
-                triangles[i + side.Length] = side[i] + 8;
-            }
-            // Displace each disc by a fraction of a millimetre along its actual
-            // outward normal to avoid z-fighting without covering the cream rim.
-            for (int i = 0; i < 16; i += 8)
-            {
-                Vector3 normal = Vector3.Cross(vertices[i + 1] - vertices[i], vertices[i + 2] - vertices[i]).normalized;
-                if (normal.z * vertices[i].z < 0f) normal = -normal;
-                for (int j = i; j < i + 8; j++) vertices[j] += normal * .0008f;
-            }
-            _eyeMesh = new Mesh { name = "Night llama pupil glow", hideFlags = HideFlags.DontSave };
-            _eyeMesh.vertices = vertices;
-            _eyeMesh.triangles = triangles;
-            _eyeMesh.RecalculateNormals();
-            _eyeMesh.RecalculateBounds();
-            root.AddComponent<MeshFilter>().sharedMesh = _eyeMesh;
-            var renderer = root.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = _eyeMat;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
+
+            Vector3 left = new(-.328648f,-.138143f, .077695f);
+            Vector3 right = new(-.333008f,-.146881f,-.077501f);
+            Vector3 leftNormal = new(-.552581f,.348470f, .757115f);
+            Vector3 rightNormal = new(-.620365f,.225639f,-.751155f);
+            RedEyes.Pair(root, left - leftNormal * .012f, right - rightNormal * .012f, .05f, _eyeMat);
+
+            // A small red spill preserves the horror feel without washing out the face.
+            _eyeLight = new GameObject("EyeGlow").AddComponent<Light>();
+            _eyeLight.transform.SetParent(root, false);
+            _eyeLight.transform.localPosition = (left + right) * .5f + Vector3.left * .024f;
+            _eyeLight.type = LightType.Point;
+            _eyeLight.color = new Color(1f, .06f, .03f);
+            _eyeLight.range = .55f;
+            _eyeLight.shadows = LightShadows.None;
         }
 
         void PulseEyes()
         {
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.3f);
-            if (_eyeMat) RedEyes.SetGlow(_eyeMat, pulse * .62f);
+            if (_eyeMat) RedEyes.SetGlow(_eyeMat, pulse * .85f);
+            if (_eyeLight) _eyeLight.intensity = .28f * pulse;
 
         }
 
-        void OnDestroy() { if (_eyeMat) Destroy(_eyeMat); if (_eyeMesh) Destroy(_eyeMesh); }
+        void OnDestroy() { if (_eyeMat) Destroy(_eyeMat); }
 
         /// <summary>Редкий тихий скрип подвеса: слышно, где она, раньше, чем видно.</summary>
         void Creak(Game g, float dt)
