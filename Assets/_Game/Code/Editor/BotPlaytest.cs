@@ -19,7 +19,7 @@ namespace HBA.EditorTools
     public static class BotPlaytest
     {
         const string Key = "hba_bot";
-        public const string All = "logic,look,days,stages,finale";
+        public const string All = "prototype-a";
 
         static BotPlaytest()
         {
@@ -42,10 +42,10 @@ namespace HBA.EditorTools
 
         static string Parts { get => SessionState.GetString(Key, ""); set => SessionState.SetString(Key, value); }
 
-        [MenuItem("HBA/Бот/Все проверки")] static void MenuAll() => Run(All);
-        [MenuItem("HBA/Бот/Дни подряд")] static void MenuDays() => Run("days");
-        [MenuItem("HBA/Бот/Стадии распада")] static void MenuStages() => Run("stages");
-        [MenuItem("HBA/Бот/Последнее желание и финал")] static void MenuFinale() => Run("finale");
+        [MenuItem("HBA/Bot/Prototype A - smoke test")] static void MenuAll() => Run(All);
+        [MenuItem("HBA/Bot/Legacy horror tests/All days")] static void MenuDays() => Run("days");
+        [MenuItem("HBA/Bot/Legacy horror tests/Stages")] static void MenuStages() => Run("stages");
+        [MenuItem("HBA/Bot/Legacy horror tests/Finale")] static void MenuFinale() => Run("finale");
 
         public static void Run(string parts)
         {
@@ -178,6 +178,7 @@ namespace HBA.EditorTools
                 Log("=== " + part);
                 switch (part)
                 {
+                    case "prototype-a": yield return PrototypeA(); break;
                     case "logic": Logic(); yield return Upgrades(); break;
                     case "days": yield return PlayDays(); break;
                     case "stages": yield return Stages(); break;
@@ -203,6 +204,76 @@ namespace HBA.EditorTools
 
         // ================= логика без сцены =================
 
+        // Gameplay-only smoke test. Never uses main save or legacy narrative assumptions.
+        IEnumerator PrototypeA()
+        {
+            yield return FreshDay();
+            Check(g.Phase == Phase.Day && Progress.D.day == 1 && Dread.Stage == 0, "Fresh calm day");
+            Check(!g.stalker.gameObject.activeSelf && !g.finale.Running &&
+                !Object.FindFirstObjectByType<HorrorMode>(), "No active horror director, stalker or finale");
+            Check(g.spots.Hanging.Any(), "Starting pinata is available");
+            Check(g.wishes.Count(w => w && w.kind != WishKind.LastWish) == 15, "15 progression wishes");
+
+            g.OnPinataHit(null);
+            yield return Until(() => g.TimerRunning, 5);
+            Check(g.TimerRunning, "Day timer runs");
+            int candyBefore = Progress.D.candy;
+            g.candy.Burst(p.transform.position + p.transform.forward * .8f + Vector3.up * .5f, 2, 2, 0f, Vector3.zero);
+            yield return Wait(.5f);
+            var drop = g.candy.Live.FirstOrDefault(c => c && c.CanInteract);
+            Check(drop && Progress.D.candy == candyBefore, "Nearby candy is not auto-collected");
+            if (drop)
+            {
+                int value = drop.Value;
+                drop.Interact();
+                yield return Until(() => Progress.D.candy > candyBefore, 5);
+                Check(Progress.D.candy == candyBefore + value, "Candy Interact awards exactly its value");
+            }
+
+            g.AdminEndDay();
+            yield return Until(() => g.Phase == Phase.Night, 5);
+            Check(g.Phase == Phase.Night && !g.stalker.gameObject.activeSelf, "Night without a stalker");
+            int nightCandy = Progress.D.candy;
+            Check(g.candy.LiveCount > 0 && g.candy.Live.All(c => c.IsSinking && !c.CanInteract),
+                "Remaining candy sinks and cannot be collected at night");
+            foreach (var c in g.candy.Live.ToArray()) c.Interact();
+            yield return Until(() => g.candy.LiveCount == 0, 12);
+            Check(g.candy.LiveCount == 0 && Progress.D.candy == nightCandy, "Night candy disappears without rewards");
+            g.RequestSleep();
+            yield return Until(() => g.Phase == Phase.Bedtime, 10);
+            Check(g.Phase == Phase.Bedtime, "Normal bedtime reached");
+            yield return Until(() => g.Phase == Phase.Wishing, 30);
+            Check(g.Phase == Phase.Wishing && g.Wishes.IsOpen, "Wish screen opens");
+            yield return Wait(.4f);
+            var strength = g.wishes.First(w => w.kind == WishKind.Strength);
+            var candle = g.wishes.First(w => w.kind == WishKind.Candle);
+            var last = g.wishes.FirstOrDefault(w => w.kind == WishKind.LastWish);
+            int hitsBefore = g.HitsNeeded, candlesBefore = g.Candles;
+            Progress.AddCandy(WishScreen.CostOf(strength) + WishScreen.CostOf(candle));
+            int totalBefore = Progress.D.candy;
+            int totalCost = WishScreen.CostOf(strength) + WishScreen.CostOf(candle);
+            Check(g.Wishes.TryBuy(strength) && Progress.Level(WishKind.Strength) == 1 &&
+                g.HitsNeeded < hitsBefore, "Strength purchase changes hit count");
+            Check(g.Wishes.TryBuy(candle) && Progress.Level(WishKind.Candle) == 1 &&
+                g.Candles == candlesBefore + 1, "Candle purchase adds candle");
+            Check(Progress.D.candy == totalBefore - totalCost, "Wishes deduct the listed price");
+
+            // Simulate a stale horror checkpoint without touching the real save.
+            Progress.D.stage = Dread.Max;
+            Progress.D.finaleQueued = true;
+            Dread.Override = Dread.Max;
+            Check(Dread.Stage == 0 && !Dread.LastWishVisible && (!last || !g.Wishes.TryBuy(last)),
+                "Legacy horror stage and finale wish are ignored");
+            g.Wishes.Close();
+            yield return Until(() => g.Phase == Phase.Day, 20);
+            Check(g.Phase == Phase.Day && Progress.D.day == 2 && Dread.Stage == 0 &&
+                !Progress.D.finaleQueued && !g.finale.Running, "Next birthday begins without finale");
+            var saved = Progress.Stored();
+            Check(saved.day == 2 && saved.candy == Progress.D.candy &&
+                saved.wish[(int)WishKind.Strength] == 1 && saved.wish[(int)WishKind.Candle] == 1 &&
+                saved.stage == 0 && !saved.finaleQueued, "Day, candy and purchases persist in test save");
+            yield return Upgrades();
+        }
         void Logic()
         {
             var old = Progress.Parse("{\"day\":5,\"candy\":42,\"wish\":[3,1,2,1,0,0,1,2,1,0,0,0,0,0,0,0],\"wishNights\":4,\"broken\":9,\"balloonGiven\":true}");
