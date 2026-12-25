@@ -23,6 +23,7 @@ namespace HBA
         float idleClock, bobClock, boundWeight;
         WoodenBatView batView;
         GameObject cachedRig, rope, leftWrap, rightWrap, bridge;
+        Animator poseAnimator;
         Mesh cuffMesh, bridgeMesh;
         Material fallbackRopeMaterial;
         Transform leftUpper, leftFore, leftHand, rightUpper, rightFore, rightHand;
@@ -81,6 +82,7 @@ namespace HBA
                 return;
             }
             if (!rig.activeSelf) rig.SetActive(true);
+            EnsurePoseAnimator();
 
             idleClock += dt;
             bobClock += dt * (moving ? 9f : 1.6f);
@@ -124,6 +126,19 @@ namespace HBA
             else HideRope();
             if(useBat && boundWeight < .05f && FindArmBones()) ApplyBatPose(attackPhase,outTime,backTime);
             else HideBat();
+        }
+
+        // Imported generic clips need an Animator on the exact sampling root in a player build.
+        // No controller means Unity cannot overwrite the manually selected pose or bat IK.
+        void EnsurePoseAnimator()
+        {
+            if (poseAnimator && poseAnimator.gameObject == rig) return;
+            poseAnimator = rig.GetComponent<Animator>();
+            if (!poseAnimator) poseAnimator = rig.AddComponent<Animator>();
+            poseAnimator.runtimeAnimatorController = null;
+            poseAnimator.applyRootMotion = false;
+            poseAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            poseAnimator.enabled = true;
         }
 
         bool EnsureBat()
