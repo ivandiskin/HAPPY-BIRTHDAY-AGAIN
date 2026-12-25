@@ -58,6 +58,7 @@ namespace HBA
         const float PullLimitX=.54f, PullDown=.28f, PullUp=.34f;
         float _yaw, _targetYaw, _pitch, _targetPitch, _baseYaw, _pitchVelocity;
         float _zoom=1f, _targetZoom=1f;
+        float _idlePhase, _idleWeight;
         WishData _selected;
         Action<WishData> _select;
         Func<WishData, WishScreen.NodeState> _state;
@@ -246,7 +247,7 @@ namespace HBA
         public void Open(WishData selection,int stage)
         {
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
-            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=_pitchVelocity=0;_drag=false; _zoom=_targetZoom=1;
+            _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=_pitchVelocity=0;_drag=false; _zoom=_targetZoom=1; _idlePhase=_idleWeight=0;
             ResetTether();
 
             var initial=_charms.Find(c=>c.wish==selection);
@@ -593,6 +594,14 @@ namespace HBA
             _zoom=Mathf.Lerp(_zoom,_targetZoom,1-Mathf.Exp(-dt*13));
             UpdateGrab(mouse,inputAllowed);
             StepTether(Mathf.Min(dt,.1f));
+            // A slow visual-only drift; fade it out during interaction and
+            // spring recovery. It shares the existing pivot and suspension.
+            bool orbitHeld=_drag||(inputAllowed&&key!=null&&(key.aKey.isPressed||key.dKey.isPressed));
+            bool idle=!pitchHeld&&!orbitHeld&&!_grabCandidate&&!_grabActive
+                && Mathf.Abs(_pitch)<.2f && Mathf.Abs(Mathf.DeltaAngle(_yaw,_targetYaw))<.2f
+                && Mathf.Abs(_zoom-_targetZoom)<.005f && _tether.sqrMagnitude<.0001f && _tetherVelocity.sqrMagnitude<.0004f;
+            _idleWeight=Mathf.MoveTowards(_idleWeight,idle?1:0,dt*(idle?.45f:4f));
+            _idlePhase=Mathf.Repeat(_idlePhase+dt*.85f,2*Mathf.PI);
             ApplyTetherPose();
             ApplyZones(false);
         }
@@ -601,6 +610,9 @@ namespace HBA
             Vector3 scale=Vector3.one*_zoom;
             if(_turn.localScale!=scale)_turn.localScale=scale;
             Quaternion orbit=Quaternion.Euler(_pitch,_yaw,0);
+            // Sway about the knot, not the model bounds: the centring below
+            // compensates for this roll, so the ceiling and rope stay aligned.
+            if(_idleWeight>0)orbit=Quaternion.AngleAxis(Mathf.Sin(_idlePhase)*.65f*_idleWeight,Vector3.forward)*orbit;
             // The model is normalized around its bounds, which are not centred
             // on its knot. Offset the neutral orbit so the knot sits vertically
             // beneath the fixed ceiling point at any pitch, yaw or zoom.
