@@ -69,6 +69,16 @@ Shader "HBA/WishPinataPreview"
        float glow=exp(-dot(haloUV,haloUV)*4.0);
        half3 stage=c*half3(.010,.015,.032)+half3(.005,.005,.014);
        stage+=half3(.026,.022,.015)*cone*fade+half3(.008,.009,.026)*glow;
+       // Sparse drifting motes painted into the same mural pass. One cell lookup,
+       // no particle objects, meshes, extra draws or transparent overdraw.
+       float2 moteUV=float2(dx*5.0,dy*8.0)+float2(.10,-.22)*_Time.y;
+       float2 cell=floor(moteUV);
+       float seed=frac(sin(dot(cell,float2(127.1,311.7)))*43758.5453);
+       float2 moteCenter=.20+.60*frac(float2(seed*17.13,seed*53.81));
+       float dist=length(frac(moteUV)-moteCenter);
+       float mote=(1-smoothstep(.014,.06,dist))*step(.64,seed);
+       float flicker=.65+.35*sin(_Time.y*.7+seed*6.283);
+       stage+=half3(.08,.065,.035)*mote*cone*fade*flicker;
        c=stage*lerp(1,.75,_Dread);
        return half4(c,1);
      }
