@@ -68,11 +68,11 @@ namespace HBA
         const string LegacyKey = "hba_yard_save_v2";
 #if UNITY_EDITOR
         // Play Mode has its own checkpoints. Never overwrite a build or legacy save.
-        const string MainKey = "hba_yard_save_v3_editor";
-        const string TestKey = "hba_yard_save_v3_editor_test";
+        const string MainKey = "hba_prototype_a_v1_editor";
+        const string TestKey = "hba_prototype_a_v1_editor_test";
 #else
-        const string MainKey = "hba_yard_save_v3";
-        const string TestKey = "hba_yard_save_v3_test";
+        const string MainKey = "hba_prototype_a_v1";
+        const string TestKey = "hba_prototype_a_v1_test";
 #endif
 
 #if UNITY_EDITOR
@@ -100,12 +100,13 @@ namespace HBA
         public static event Action Changed;
 
         public static int Level(WishKind k) => D.wish[(int)k];
-        static bool HasLegacySave => !Application.isEditor && !TestSave && PlayerPrefs.HasKey(LegacyKey);
+        // Prototype A never imports the horror build's legacy or current saves.
+        static bool HasLegacySave => false;
         public static bool HasSave => PlayerPrefs.HasKey(Key) || HasLegacySave;
 
         /// <summary>Стадия превращения рук: 0 — обычные, 1 — два обрывка, 2 — ряд бахромы, 3 — бахрома по предплечьям.
         /// Считаем ночи с покупками, чтобы несколько покупок за вечер не пропускали стадии.</summary>
-        public static int FringeStage => D.wishNights >= 5 ? 3 : D.wishNights >= 3 ? 2 : D.wishNights >= 1 ? 1 : 0;
+        public static int FringeStage => 0; // Gameplay prototype: hands stay human.
 
         public static bool HasSeen(Seen s) => (D.seen & (1 << (int)s)) != 0;
         public static void MarkSeen(Seen s) => D.seen |= 1 << (int)s;
@@ -185,6 +186,13 @@ namespace HBA
                 }
                 d.version = Version;
             }
+            // Keep narrative state inert, even if an old checkpoint is manually imported.
+            d.stage = 0;
+            d.fragments = 0;
+            d.seen = 0;
+            d.finaleQueued = false;
+            d.loops = 0;
+            d.wish[(int)WishKind.LastWish] = 0;
             return d;
         }
 
