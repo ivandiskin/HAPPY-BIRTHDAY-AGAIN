@@ -135,6 +135,9 @@ namespace HBA
             if(!bakedBody)_previewMesh=RemoveEmbeddedRope(source.sharedMesh,originals);
             _replacedEmbeddedRope=bakedBody!=null||_previewMesh!=null;
             Mesh renderMesh=bakedBody?bakedBody:(_previewMesh?_previewMesh:source.sharedMesh);
+            // Runtime triangle cooking requires CPU-readable geometry. If a future
+            // model swap lacks a matching readable bake, use the accessible 2D wish tree.
+            if(!renderMesh.isReadable)throw new InvalidOperationException("Wish model needs a readable collider mesh");
             _mesh.gameObject.AddComponent<MeshFilter>().sharedMesh=renderMesh;
             var art=_mesh.gameObject.AddComponent<MeshRenderer>(); art.shadowCastingMode=ShadowCastingMode.Off;art.receiveShadows=false;
             var mats=new Material[originals.Length];
