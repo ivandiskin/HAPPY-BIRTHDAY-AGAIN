@@ -99,7 +99,7 @@ namespace HBA
             Hud = Hud.Create(this);
             Wishes = WishScreen.Create(this);
             MemoryView.Create(transform);
-            HorrorMode.Create(this);
+            // Prototype A: no horror director or blood effects.
             ShedSecret.Create(this);
             if (!Soundscape.I) new GameObject("Soundscape").AddComponent<Soundscape>().transform.SetParent(transform, false);
         }
@@ -127,30 +127,17 @@ namespace HBA
 
         IEnumerator Days()
         {
+            // Prototype A is an endless, calm incremental loop.
             while (true)
             {
-                // последнее желание уже загадано, а из игры вышли до конца финала — продолжаем с него
-                if (!FinaleNext)
-                {
-                    yield return Morning();
-                    yield return Day();
-                    yield return Night();
-                    yield return BedtimeAndWishes();
-                }
-                // последнее желание исполнено: утра в обычном смысле больше не будет
-                if (FinaleNext)
-                {
-                    Progress.Save();
-                    candy.Clear();
-                    yield return finale.Run();
-                    Dread.Override = -1; // стадия, выбранная в F1, в новый круг не переходит
-                }
-                else Progress.D.day++;
+                yield return Morning();
+                yield return Day();
+                yield return Night();
+                yield return BedtimeAndWishes();
+                Progress.D.day++;
                 NextMorning();
             }
         }
-
-        bool FinaleNext => Progress.D.finaleQueued && finale;
 
         void NextMorning()
         {
@@ -174,13 +161,13 @@ namespace HBA
             cake.Setup(Candles, Progress.D.balloonGiven || Progress.Level(WishKind.Candle) > 0);
             if (Progress.Level(WishKind.Candle) > 0) Progress.D.balloonGiven = true;
             spots.Prepare();
-            fists.SetFringe(Progress.FringeStage);
+            fists.SetFringe(0);
             fists.Show(true);
             player.SpeedMul = 1f;
             player.Frozen = true;
             player.SetPose(spawn.position, spawn.eulerAngles.y, 4f);
             Cinematic = false;
-            if (unraveling) unraveling.Morning(Dread.Stage);
+            if (unraveling) unraveling.Morning(0); // Reset the ordinary scenery only.
         }
 
         IEnumerator Morning()
@@ -199,7 +186,7 @@ namespace HBA
             bool firstDay = Progress.D.day == 1 && Progress.D.loops == 0;
             mom.Waving = mom.WavesToday;
             mom.Say(Dread.MomMorning(Dread.Stage, firstDay), 4f);
-            if (unraveling) unraveling.BeginDay();
+
         }
 
         IEnumerator Day()
@@ -224,9 +211,10 @@ namespace HBA
 
         IEnumerator Night()
         {
+            _sleepRequested = false;
             Phase = Phase.Night;
             echo.SetOn(false);
-            if (unraveling) unraveling.Night(Dread.Stage);
+
             spots.EndDay();
             // конфеты постепенно уходят под землю без начисления награды.
             mom.Waving = false;
@@ -236,8 +224,7 @@ namespace HBA
             mom.BedMode(house.momSpot, house.momLookAt);
             house.SetNight(true);
             yield return house.OpenDoor();
-            stalker.Show(player, spots.NightStart);
-            _sleepRequested = false;
+            // Let the player walk home without a stalker or blackout.
             while (!_sleepRequested) yield return null;
         }
 
@@ -249,7 +236,7 @@ namespace HBA
             yield return Hud.FadeTo(1f, 0.6f);
             stalker.Hide();
             fists.Show(false);
-            bedtime.Begin(Progress.FringeStage);
+            bedtime.Begin(0);
             yield return Hud.FadeTo(0f, 0.7f);
             yield return new WaitForSeconds(0.5f);
             mom.Say(Dread.MomWish(Dread.Stage), 2.6f);
@@ -300,18 +287,7 @@ namespace HBA
             Progress.D.day = Mathf.Max(1, day);
             Progress.Save();
             PrepareMorning();
-            StartCoroutine(AdminRun(toFinale));
-        }
-
-        IEnumerator AdminRun(bool toFinale)
-        {
-            if (toFinale)
-            {
-                yield return finale.Run();
-                Dread.Override = -1;
-                NextMorning();
-            }
-            yield return Days();
+            StartCoroutine(Days()); // No finale in this prototype.
         }
 
         public void OnWishesClosed() => _wishesDone = true;
@@ -323,12 +299,12 @@ namespace HBA
             echo.SetOn(!echo.On);
         }
 
-        public void OnPinataHit(Pinata p) { _firstHit = true; HorrorMode.OnHit(p); }
+        public void OnPinataHit(Pinata p) { _firstHit = true; }
         public void OnCandyCollected(int value, bool gold) { if (Hud) Hud.CandyGained(value, gold); }
         public void OnPinataBroken(Pinata p, Vector3 at)
         {
             Progress.D.broken++;
-            HorrorMode.OnBroken(p, at);
+
             if (cake) cake.AddTime(SecondsPerBreak);
         }
     }

@@ -15,7 +15,7 @@ namespace HBA
         public const int Max = 6;
 
         /// <summary>Стадия хранится в сохранении и меняется только утром (<see cref="Advance"/>): посреди дня мир не прыгает.</summary>
-        public static int Stage => Mathf.Clamp(Override >= 0 ? Override : Progress.D.stage, 0, Max);
+        public static int Stage => 0; // Prototype A never escalates into horror.
 
         /// <summary>F1 и тесты: принудительная стадия (-1 — по прогрессу).</summary>
         public static int Override = -1;
@@ -33,12 +33,10 @@ namespace HBA
         /// <summary>Утро: подняться не больше чем на одну стадию. Назад мир не чинится.</summary>
         public static void Advance()
         {
-            var d = Progress.D;
-            int s = Mathf.Clamp(d.stage, 0, Max);
-            if (s < Max && d.day >= NeedDay[s + 1] && Score >= NeedScore[s + 1]) s++;
-            // после финала невозможно «разузнать» обратно: следующий праздник начинается уже треснувшим
-            if (d.loops > 0) s = Mathf.Max(s, 2);
-            d.stage = s;
+            // Ignore saved/forced story stages and never enter the narrative finale.
+            Progress.D.stage = 0;
+            Progress.D.finaleQueued = false;
+            Override = -1;
         }
 
         /// <summary>0..1 для плавных величин.</summary>
@@ -47,7 +45,7 @@ namespace HBA
         // ---------------- последнее желание ----------------
 
         /// <summary>Звезда видна в дереве, когда уже не остаётся сомнений…</summary>
-        public static bool LastWishVisible => Stage >= 5;
+        public static bool LastWishVisible => false;
         public const int LastWishMemories = 3;
         static readonly WishKind[] LastWishRoots = { WishKind.Strength, WishKind.Reward, WishKind.Candle, WishKind.YardRight };
 
