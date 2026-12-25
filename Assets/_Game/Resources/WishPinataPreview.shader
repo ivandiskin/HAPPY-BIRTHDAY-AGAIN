@@ -122,41 +122,48 @@ Shader "HBA/WishPinataPreview"
          float shape=max(abs(p.x)*.86+abs(p.y)*.38,abs(p.y)*.92)+rough;
          float patch=1-smoothstep(.88,.99,shape);
          float selected=info.z;
+         // NodeState: 1 locked, 2 insufficient candy, 3 affordable, 4 maxed.
+         // Only state 3 uses the active color and selection rainbow.
          float locked=1-step(1.5,style.w);
-         float affordable=step(2.5,style.w);
          float bought=step(3.5,style.w);
-         half3 pigment=lerp(style.rgb,half3(.22,.18,.23),locked*.9);
-         pigment=lerp(pigment,half3(.36,.32,.38),step(1.5,style.w)*(1-affordable)*.58);
-         pigment=lerp(pigment,half3(.96,.59,.16),selected*(1-locked)*.65);
-         // Weak wash on unselected motifs; selected area is visibly dyed, not raised above the surface.
-         half3 wash=lerp(c, pigment, .16+.23*selected+.06*affordable);
-         wash=lerp(wash,half3(.99,.80,.38),selected*(1-locked)*.45);
-         c=lerp(c,wash,patch*(1-locked*.82));
-         // Moving rainbow pigment follows the selected paper patch, rather than a floating outline.
+         float available=step(2.5,style.w)*(1-bought);
+         float unavailable=1-available-bought;
+         half3 pigment=lerp(half3(.32,.32,.32),style.rgb,available);
+         pigment=lerp(pigment,half3(.33,.44,.36),bought);
+         pigment=lerp(pigment,half3(.96,.59,.16),selected*available*.65);
+         // Grey both unavailable states, even if the paper around a wish has
+         // already regained color through a different purchased upgrade.
+         half3 neutralPaper=dot(c,half3(.3,.59,.11)).xxx;
+         half3 wash=lerp(c,pigment,.16+.23*selected+.06*available);
+         wash=lerp(wash,half3(.99,.80,.38),selected*available*.45);
+         wash=lerp(wash,lerp(neutralPaper,half3(.48,.48,.48),.13+.12*selected),unavailable);
+         c=lerp(c,wash,patch);
+         // Unavailable selections have a stationary neutral outline; rainbow
+         // is reserved for a selected wish that can actually be bought.
          float hue=atan2(p.y,p.x)+_Time.y*.45;
          half3 rainbow=.52+.48*cos(hue+float3(0,2.094,4.188));
          float border=smoothstep(.71,.77,shape)*(1-smoothstep(.88,.96,shape));
-         c=lerp(c,lerp(half3(.36,.36,.50),rainbow,1-locked*.65),border*selected*.97);
+         c=lerp(c,lerp(half3(.47,.47,.47),rainbow,available),border*selected*.97);
          float2 guv=p/.78;
          half g=Glyph(guv,info.y);
          half rim=max(max(Glyph(guv+float2(.082,0),info.y),Glyph(guv-float2(.082,0),info.y)),
                       max(Glyph(guv+float2(0,.082),info.y),Glyph(guv-float2(0,.082),info.y)));
          half3 ink=lerp(pigment*.42,half3(.16,.095,.13),.26+selected*.50);
-         ink=lerp(ink,half3(.25,.23,.25),locked);
-         ink=lerp(ink,half3(.10,.27,.20),bought*.65);
-         // The outline is a tiny light rim of printed ink, keeping the glyph readable over restored colour.
-         half3 rimColor=lerp(half3(.98,.91,.76),rainbow,selected);
+         ink=lerp(ink,half3(.23,.23,.23),unavailable);
+         ink=lerp(ink,half3(.10,.27,.20),bought);
+         // Neutral icons remain readable, while truly locked ones are softer.
+         half3 rimColor=lerp(half3(.72,.72,.72),half3(.98,.91,.76),available);
+         rimColor=lerp(rimColor,rainbow,selected*available);
          c=lerp(c,rimColor,max(0,rim-g)*(1-locked*.85)*.9);
-         c=lerp(c,ink,g*lerp(.67,1,1-locked));
+         c=lerp(c,ink,g*lerp(.45,1,1-locked));
          // An affordable (not maxed) wish catches light as a soft travelling sheen.
-         float available=affordable*(1-bought);
          float sweep=frac(_Time.y*.32+markIndex*.143)*2.8-1.4;
          float sheen=exp(-pow((p.x+p.y*.36-sweep)*5.5,2));
          float cue=step(abs(markIndex-_WishCue.x),.1)*saturate(_WishCue.y);
          float highlight=available*(1-selected)*(.22*sheen+.45*cue);
          c=lerp(c,half3(1,.93,.69),max(0,rim-g)*highlight);
          c=lerp(c,pigment*.78+half3(.22,.17,.09),patch*highlight*.34);
-         c=lerp(c,half3(1,.83,.39),patch*info.w*info.w*.35);
+         c=lerp(c,half3(1,.83,.39),patch*info.w*info.w*.35*available);
        }
        return half4(c*fill*lampTint,1);
      }
