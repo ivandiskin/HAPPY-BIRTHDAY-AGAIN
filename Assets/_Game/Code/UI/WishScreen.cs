@@ -415,6 +415,7 @@ namespace HBA
         public bool TryBuy(WishData w)
         {
             if(!w||_closing||StateOf(w)!=NodeState.Affordable)return false;
+            if(_preview)_preview.BeginPurchase();
             if(!Progress.Spend(CostOf(w)))return false;
             Progress.LevelUp(w.kind);
             if(w.kind==WishKind.LastWish)

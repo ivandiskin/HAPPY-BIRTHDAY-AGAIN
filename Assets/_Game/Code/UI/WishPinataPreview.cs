@@ -63,6 +63,9 @@ namespace HBA
         Action<WishData> _select;
         Func<WishData, WishScreen.NodeState> _state;
         int _stage;
+        int _availableBeforePurchase, _cueIndex=-1;
+        float _cueUntil;
+        static readonly int WishCueId=Shader.PropertyToID("_WishCue");
         int _lastWidth, _lastHeight;
         public static WishPinataPreview Create(Game game, RawImage image, Action<WishData> select, Func<WishData, WishScreen.NodeState> state, Func<WishKind,float,float,float> glyph)
         {
@@ -247,6 +250,7 @@ namespace HBA
         public void Open(WishData selection,int stage)
         {
             _open=true;_selected=selection;_stage=stage;gameObject.SetActive(true);_surface.enabled=true;
+            SetWishCue(-1,0);
             _yaw=_targetYaw=_baseYaw+9;_pitch=_targetPitch=_pitchVelocity=0;_drag=false; _zoom=_targetZoom=1; _idlePhase=_idleWeight=0;
             ResetTether();
 
@@ -461,10 +465,44 @@ namespace HBA
             }
             ApplyZones(true);
         }
+        public void BeginPurchase()
+        {
+            _availableBeforePurchase=0;
+            for(int i=0;i<_charms.Count;i++)
+                if(_charms[i].visible && _state(_charms[i].wish)==WishScreen.NodeState.Affordable)
+                    _availableBeforePurchase|=1<<i;
+        }
         public void Purchased(WishData w)
         {
-            foreach(var c in _charms)if(c.wish==w)c.bounce=1;
+            int best=-1, bestScore=-1;
+            for(int i=0;i<_charms.Count;i++)
+            {
+                var c=_charms[i];
+                if(c.wish==w){c.bounce=1;continue;}
+                if(!c.visible||_state(c.wish)!=WishScreen.NodeState.Affordable)continue;
+                // Prefer a new unlock, then one on the visible side.
+                int score=(_availableBeforePurchase&(1<<i))==0?4:0;
+                if(Vector3.Dot(_turn.localRotation*c.normal,Vector3.back)>0)score+=2;
+                if(score>bestScore){best=i;bestScore=score;}
+            }
+            _cueUntil=Time.unscaledTime+1.8f;
+            SetWishCue(best,best>=0?1:0);
             _tetherVelocity.y=Mathf.Clamp(_tetherVelocity.y+.30f,-2.8f,2.8f);
+        }
+        void SetWishCue(int index,float strength)
+        {
+            _cueIndex=index;
+            var cue=new Vector4(index,strength,0,0);
+            foreach(var m in _paper)m.SetVector(WishCueId,cue);
+        }
+        void TickWishCue()
+        {
+            if(_cueIndex<0)return;
+            float left=_cueUntil-Time.unscaledTime;
+            if(left<=0||_state(_charms[_cueIndex].wish)!=WishScreen.NodeState.Affordable)
+            {SetWishCue(-1,0);return;}
+            float wave=.55f+.45f*Mathf.Cos((1.8f-left)*7.3f);
+            SetWishCue(_cueIndex,wave*Mathf.Clamp01(left/.45f));
         }
         void ApplyZones(bool force)
         {
@@ -604,6 +642,7 @@ namespace HBA
             _idlePhase=Mathf.Repeat(_idlePhase+dt*.85f,2*Mathf.PI);
             ApplyTetherPose();
             ApplyZones(false);
+            TickWishCue();
         }
         void ApplyTetherPose()
         {

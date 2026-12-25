@@ -12,6 +12,7 @@ Shader "HBA/WishPinataPreview"
   _PaperScale("Physical model scale",Float)=1
   _LongX("Side axis",Float)=1
   _BlackWishOutline("Temporary outline preview",Float)=0
+  _WishCue("Recommended wish index and intensity",Vector)=(-1,0,0,0)
  }
  SubShader
  {
@@ -29,7 +30,7 @@ Shader "HBA/WishPinataPreview"
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_WishAtlas); SAMPLER(sampler_WishAtlas);
    CBUFFER_START(UnityPerMaterial)
-   float4 _BaseMap_ST,_BaseColor,_BoundsCenter,_BoundsInvSize;
+   float4 _BaseMap_ST,_BaseColor,_BoundsCenter,_BoundsInvSize,_WishCue;
    float _Mode,_Dread,_PaperScale,_LongX,_BlackWishOutline;
    int _ZoneCount;
    float4 _Zones[16],_Marks[16],_MarkStyle[16],_MarkInfo[16];
@@ -83,7 +84,7 @@ Shader "HBA/WishPinataPreview"
        half lum=dot(c,half3(.3,.59,.11));
        half3 paper=lerp(half3(.26,.22,.25),half3(.92,.86,.77),saturate(lum*1.45+.17));
        float nearest=10;float amount=0;
-       float markDist=10;float2 markUV=0;float4 style=0;float4 info=0;
+       float markDist=10;float2 markUV=0;float4 style=0;float4 info=0;int markIndex=-1;
        [loop] for(int z=0;z<min(_ZoneCount,16);z++)
        {
          float d=distance(i.local,_Zones[z].xyz);
@@ -97,7 +98,7 @@ Shader "HBA/WishPinataPreview"
          float horizontal=lerp(delta.z*_MarkInfo[z].x,-delta.x*_MarkInfo[z].x,_LongX);
          float2 q=float2(horizontal,delta.y)/max(.001,_Marks[z].w);
          float md=length(q)+back*.25;
-         if(md<markDist&&md<1.35){markDist=md;markUV=q;style=_MarkStyle[z];info=_MarkInfo[z];}
+         if(md<markDist&&md<1.35){markDist=md;markUV=q;style=_MarkStyle[z];info=_MarkInfo[z];markIndex=z;}
        }
        float restore=amount>0?smoothstep(0,.85,amount)*saturate(1-nearest*.6):0;
        if(amount>.99)restore=1;
@@ -137,6 +138,14 @@ Shader "HBA/WishPinataPreview"
          half3 rimColor=lerp(half3(.98,.91,.76),rainbow,selected);
          c=lerp(c,rimColor,max(0,rim-g)*(1-locked*.85)*.9);
          c=lerp(c,ink,g*lerp(.67,1,1-locked));
+         // An affordable (not maxed) wish catches light as a soft travelling sheen.
+         float available=affordable*(1-bought);
+         float sweep=frac(_Time.y*.32+markIndex*.143)*2.8-1.4;
+         float sheen=exp(-pow((p.x+p.y*.36-sweep)*5.5,2));
+         float cue=step(abs(markIndex-_WishCue.x),.1)*saturate(_WishCue.y);
+         float highlight=available*(1-selected)*(.22*sheen+.45*cue);
+         c=lerp(c,half3(1,.93,.69),max(0,rim-g)*highlight);
+         c=lerp(c,pigment*.78+half3(.22,.17,.09),patch*highlight*.34);
          c=lerp(c,half3(1,.83,.39),patch*info.w*info.w*.35);
        }
        return half4(c*fill*lampTint,1);
