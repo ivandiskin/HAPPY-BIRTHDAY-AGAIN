@@ -43,6 +43,7 @@ namespace HBA
         Text _candy,_header,_morningText,_branch,_title,_level,_infoBody,_now,_next,_nextCaption,_hint,_buyText;
         Image _buyFace,_buyIcon,_bg,_morningFade;
         Button _buy,_morning;
+        bool _morningHovered;
         readonly Dictionary<WishData,Card> _nodes=new();
         readonly Dictionary<WishKind,Sprite> _icons=new();
         readonly List<Object> _generated=new();
@@ -151,7 +152,7 @@ namespace HBA
             _buy.onClick.AddListener(()=>{if(_hover&&!_closing&&!TryBuy(_hover))DenySound();});
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
 
-            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,44),new Vector2(480,90),new Vector2(1,0));
+            var nextArea=Ui.Rect("Next morning",_root.transform,new Vector2(1,0),new Vector2(-44,69),new Vector2(480,90),new Vector2(1,0));
             var nextImg=Rounded(nextArea,"Morning hit area",new Color(1f,1f,1f,.001f),0,0,480,90);
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
@@ -160,6 +161,7 @@ namespace HBA
             // The text itself gets the existing button hover/press fade.
             _morning.targetGraphic=_morningText;
             _morning.onClick.AddListener(BeginMorning);
+            BindMorningHover();
 
             var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,44),new Vector2(440,107),new Vector2(0,0));
             var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.LowerLeft,new Color(.86f,.81f,.94f,.70f),-220,0,440,107,false,new Vector2(0,.5f));
@@ -299,10 +301,11 @@ namespace HBA
             _buy.onClick.AddListener(()=>{if(_hover)TryBuy(_hover);});
             // Выключенная кнопка onClick не шлёт, поэтому отказ ловим на нажатии.
             _buyFace.gameObject.AddComponent<WishHover>().onPress=()=>{if(_hover&&StateOf(_hover)!=NodeState.Affordable)DenySound();};
-            var morning=Rounded(frame,"GoodMorning",C(0x5B55A8),PanelX,-440,460,92);
+            var morning=Rounded(frame,"GoodMorning",C(0x5B55A8),PanelX,-415,460,92);
             _morningText=Label(morning.transform,"Доброе утро  →",32,TextAnchor.MiddleCenter,Cream,0,0,420,78,true);
             _morning=MakeButton(morning);
             _morning.onClick.AddListener(BeginMorning);
+            BindMorningHover();
         }
 
         // Не чаще раза в 60 мс: быстрый проезд мышью по созвездию не должен трещать.
@@ -434,6 +437,35 @@ namespace HBA
         /// <summary>Последнее желание стоит ровно столько, сколько у тебя есть.</summary>
         public static int CostOf(WishData w)=>w.kind==WishKind.LastWish?Progress.D.candy:w.CostAt(Progress.Level(w.kind));
 
+        void BindMorningHover()
+        {
+            // Animate only the visible label; the pointer target stays at its original size.
+            var trigger=_morning.gameObject.AddComponent<EventTrigger>();
+            var enter=new EventTrigger.Entry{eventID=EventTriggerType.PointerEnter};
+            enter.callback.AddListener(e=>_morningHovered=true);
+            var exit=new EventTrigger.Entry{eventID=EventTriggerType.PointerExit};
+            exit.callback.AddListener(e=>_morningHovered=false);
+            trigger.triggers.Add(enter);trigger.triggers.Add(exit);
+        }
+
+        void ResetMorningHover()
+        {
+            _morningHovered=false;
+            if(_morningText)_morningText.rectTransform.localScale=Vector3.one;
+        }
+
+        void UpdateMorningHover()
+        {
+            if(!_morningText||!_morning)return;
+            bool hover=_morningHovered&&!_closing&&_morning.interactable&&!DevConsole.IsOpen&&!AdminMenu.BlocksInput&&!MemoryView.IsOpen;
+            float target=hover?1.06f:1f;
+            float current=_morningText.rectTransform.localScale.x;
+            if(current==target)return;
+            float next=Mathf.Lerp(current,target,1f-Mathf.Exp(-18f*Time.unscaledDeltaTime));
+            if(Mathf.Abs(next-target)<.001f)next=target;
+            _morningText.rectTransform.localScale=new Vector3(next,next,1f);
+        }
+
         void BeginMorning()
         {
             if(!IsOpen||_closing||!_g||_g.Phase!=Phase.Wishing)return;
@@ -495,7 +527,7 @@ namespace HBA
 
         public void Open()
         {
-            IsOpen=true;_closing=false;_hover=null; if(_morningFade)_morningFade.gameObject.SetActive(false);
+            IsOpen=true;_closing=false;_hover=null; ResetMorningHover();if(_morningFade)_morningFade.gameObject.SetActive(false);
             ApplyDread();
             if(_preview)
             {
@@ -514,7 +546,7 @@ namespace HBA
         }
         public void Close()
         {
-            if(!IsOpen)return;IsOpen=false;
+            if(!IsOpen)return;IsOpen=false;ResetMorningHover();
             StopAllCoroutines();
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
             if(_preview)_preview.Hide(); _root.SetActive(false);if(_morningFade)_morningFade.gameObject.SetActive(false);_closing=false;_g.OnWishesClosed();
@@ -522,6 +554,7 @@ namespace HBA
         void Update()
         {
             if(!IsOpen)return;
+            UpdateMorningHover();
             if(_preview){_preview.Tick(!_closing&&!DevConsole.IsOpen&&!AdminMenu.BlocksInput&&!MemoryView.IsOpen);return;}
             float dt=Time.unscaledDeltaTime,breath=.86f+.14f*Mathf.Sin(Time.unscaledTime*2.4f);
             foreach(var kv in _nodes)
