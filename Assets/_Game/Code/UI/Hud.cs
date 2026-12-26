@@ -19,7 +19,10 @@ namespace HBA
         Image _fade, _flash, _cross, _candyIcon, _barTop, _barBottom;
         float _subtitleUntil, _candyPulse, _hitPulse, _flashA, _letterbox, _letterboxTarget;
         Color _hitColor = Color.white;
-        int _shownCandy = -1;
+        int _shownCandy = -1, _shownGain = -1;
+        string _shownPrompt;
+        int _shownMask = -1;
+        float _shownMaskMultiplier;
         GameObject _title;
 
         // Счётчик конфет: табличка, конфеты, летящие к ней, и «+N» рядом.
@@ -393,7 +396,12 @@ namespace HBA
             bool ui = _g.UiBlocksInput;
 
             var f = _g.player.Focused;
-            _prompt.text = f != null && play && !ui && f.CanInteract ? $"<b>[E]</b> {f.Prompt}" : "";
+            string prompt = f != null && play && !ui && f.CanInteract ? f.Prompt : "";
+            if (prompt != _shownPrompt)
+            {
+                _shownPrompt = prompt;
+                _prompt.text = string.IsNullOrEmpty(prompt) ? "" : $"<b>[E]</b> {prompt}";
+            }
             _cross.enabled = play && !ui && !_g.HudHidden;
 
             bool hudOn = play && !_g.Cinematic && !_g.HudHidden;
@@ -403,8 +411,8 @@ namespace HBA
             {
                 if (_shownCandy >= 0 && total > _shownCandy) _candyPulse = 1f;
                 _shownCandy = total;
+                _candy.text = _shownCandy.ToString();
             }
-            _candy.text = _shownCandy.ToString();
             float udt = Time.unscaledDeltaTime;
             _candyPulse = Mathf.MoveTowards(_candyPulse, 0, udt * 4f);
             _goldPulse = Mathf.MoveTowards(_goldPulse, 0, udt * 1.6f);
@@ -416,16 +424,22 @@ namespace HBA
             _candy.color = Color.Lerp(Cream, GoldTint, _goldPulse);
             _plateEdge.color = Color.Lerp(SlotRimColor, hot, Mathf.Max(_candyPulse, _goldPulse));
             float gainLeft = _gainUntil - Time.unscaledTime;
-            _gain.text = gainLeft > 0f ? "+" + _gainSum : "";
+            int shownGain = gainLeft > 0f ? _gainSum : 0;
+            if (_shownGain != shownGain) { _shownGain = shownGain; _gain.text = shownGain > 0 ? "+" + shownGain : ""; }
             Color gc = _gainGold ? GoldTint : Cream;
             gc.a = Mathf.Clamp01(gainLeft * 3f);
             _gain.color = gc;
             _candy.enabled = _plate.enabled = _plateEdge.enabled = _gain.enabled = hudOn;
             _candyIcon.enabled = hudOn;
 
-            _mask.text = EchoMask.Unlocked && phase == Phase.Day && hudOn
-                ? (_g.echo.On ? $"Маска надета: конфеты ×{_g.balance.maskMultiplier:0.#}   [Q] снять" : "[Q] надеть маску сна")
-                : "";
+            int mask = EchoMask.Unlocked && phase == Phase.Day && hudOn ? (_g.echo.On ? 2 : 1) : 0;
+            float multiplier = _g.balance.maskMultiplier;
+            if (mask != _shownMask || _shownMaskMultiplier != multiplier)
+            {
+                _shownMask = mask;
+                _shownMaskMultiplier = multiplier;
+                _mask.text = mask == 2 ? $"Маска надета: конфеты ×{multiplier:0.#}   [Q] снять" : mask == 1 ? "[Q] надеть маску сна" : "";
+            }
 
             if (Time.time > _subtitleUntil) _subtitle.text = "";
 

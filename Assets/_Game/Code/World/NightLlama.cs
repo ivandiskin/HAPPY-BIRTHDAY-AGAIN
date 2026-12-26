@@ -33,6 +33,7 @@ namespace HBA
         PlayerMotor _player;
         Vector3 _anchor, _bodyPos, _bodyPrev;
         float _yaw, _creakIn, _dropT, _rope, _lightIn;
+        float _previousStep = 1f / 60f;
         bool _lit;
         Material _eyeMat;
         Light _eyeLight;
@@ -57,6 +58,7 @@ namespace HBA
             _rope = StartRope;
             _lightIn = lightDelay;
             _bodyPos = _bodyPrev = _anchor + Vector3.down * _rope;
+            _previousStep = 1f / 60f;
             _creakIn = Random.Range(1.5f, 3f);
             Vector3 look = new(pp.x - start.x, 0, pp.z - start.z);
             if (look.sqrMagnitude > 0.01f) _yaw = Quaternion.LookRotation(look).eulerAngles.y + FaceYaw;
@@ -203,7 +205,11 @@ namespace HBA
             if (_lit) Follow(g, p, dt); // пока свет не зажёгся, висит на месте
 
             // корпус — маятник (Верле): верх подвеса двигается первым, корпус догоняет и качается
-            Vector3 vel = (_bodyPos - _bodyPrev) * 0.985f;
+            // Verlet displacement is stored per frame: compensate uneven frame duration.
+            // Damping keeps the authored 60 Hz look independent of the actual refresh rate.
+            Vector3 vel = (_bodyPos - _bodyPrev) * (dt / Mathf.Max(.0001f, _previousStep))
+                * Mathf.Pow(.985f, dt * 60f);
+            _previousStep = dt;
             _bodyPrev = _bodyPos;
             _bodyPos += vel + Vector3.down * 9.81f * dt * dt;
             Vector3 d = _bodyPos - _anchor;

@@ -125,7 +125,8 @@ namespace HBA
             }
             if (BotDriven) mv = BotMove;
 
-            float dt = Time.deltaTime;
+            // The world briefly freezes on impact, but first-person locomotion stays responsive.
+            float dt = HitStop.Paused ? 0f : Mathf.Min(Time.unscaledDeltaTime * HitStop.BaseScale, .05f);
             float speed = (game && game.balance ? game.balance.walkSpeed : 4f) * SpeedMul;
             Vector3 move = transform.forward * mv.y + transform.right * mv.x;
             if (move.sqrMagnitude > 1) move.Normalize();

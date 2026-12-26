@@ -21,6 +21,7 @@ namespace HBA
 
         void Awake()
         {
+            CandyVisual.PrewarmOrgans(); // build shared night models before the first dusk
             for (int i = 0; i < prewarm; i++) _free.Push(Make(i));
         }
 

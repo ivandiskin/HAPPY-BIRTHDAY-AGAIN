@@ -90,9 +90,19 @@ namespace HBA
         bool _sleepRequested, _wishesDone, _firstHit;
         int _boughtTonight;
 
+#if UNITY_EDITOR
+        int _editorFrameCap;
+#endif
         void Awake()
         {
             I = this;
+#if UNITY_EDITOR
+            // The editor Game view can ignore Player vSync. Pace to the active display
+            // while playing; use two samples per display refresh to leave scheduling headroom.
+            // Standalone uses the PC quality profile's actual vSync.
+            _editorFrameCap = Application.targetFrameRate;
+            Application.targetFrameRate = Mathf.Clamp(Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value * 2f), 60, 240);
+#endif
             if (!balance || wishes == null || wishes.Length == 0 || !kit)
                 Debug.LogError("[HBA] В сцене пустые ссылки на баланс, желания или набор моделей. Проверь объект Game.");
             Progress.Load();
@@ -106,6 +116,9 @@ namespace HBA
 
         void OnDestroy()
         {
+#if UNITY_EDITOR
+            Application.targetFrameRate = _editorFrameCap;
+#endif
             if (I == this) I = null;
         }
 

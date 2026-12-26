@@ -176,6 +176,7 @@ namespace HBA.EditorTools
                 switch (part)
                 {
                     case "prototype-a": yield return PrototypeA(); break;
+                    case "perf": yield return Performance(); break;
                     case "logic": Logic(); yield return Upgrades(); break;
                     case "days": yield return PlayDays(); break;
                     case "stages": yield return Stages(); break;
@@ -200,6 +201,75 @@ namespace HBA.EditorTools
         IEnumerator Wait(float seconds) { for (float t = 0; t < seconds; t += Step) yield return null; }
 
         // ================= логика без сцены =================
+
+        // Real-time benchmark: the regular smoke test deliberately advances simulation faster than real time.
+        IEnumerator Performance()
+        {
+            Time.captureDeltaTime = 0f;
+            int originalVsync = QualitySettings.vSyncCount, originalTarget = Application.targetFrameRate;
+            p.BotMove = Vector2.right;
+            yield return new WaitForSecondsRealtime(.25f);
+            Vector3 beforeImpact=p.transform.position;
+            HitStop.Do(.05f);
+            yield return null;
+            yield return null;
+            Check(Vector3.Distance(beforeImpact,p.transform.position)>.005f, "Player continues moving through impact stop");
+            yield return Measure("day moving paced",3f);
+            p.BotMove = Vector2.zero;
+            p.SetPose(g.spawn.position,g.spawn.eulerAngles.y,4f);
+            Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 0; // comparable uncapped throughput
+            yield return new WaitForSecondsRealtime(1f);
+            Log($"PERF resolution {Screen.width}x{Screen.height}, GPU {SystemInfo.graphicsDeviceName}, vSync {QualitySettings.vSyncCount}, target {Application.targetFrameRate}");
+            yield return Measure("day idle", 4f);
+            p.BotMove = Vector2.right;
+            yield return Measure("day moving", 3f);
+            p.BotMove = Vector2.zero;
+            g.candy.Burst(p.transform.position + p.transform.forward * .8f + Vector3.up * .8f,20,20,1.7f,Vector3.zero);
+            yield return Measure("day candies", 3f);
+            g.AdminEndDay();
+            yield return Measure("dusk transition incl organ swap", 5f);
+            float end = Time.realtimeSinceStartup + 18f;
+            while (!g.stalker.Lit && Time.realtimeSinceStartup < end) yield return null;
+            Check(g.Phase==Phase.Night && g.stalker.Lit,"night benchmark ready");
+            yield return Measure("night no horror", 3f);
+            HorrorMode.Horror=true;
+            yield return Measure("night horror", 3f);
+            HorrorMode.Horror=false;
+            g.RequestSleep();
+            end=Time.realtimeSinceStartup+20f;
+            while (!g.Wishes.IsOpen && Time.realtimeSinceStartup<end) yield return null;
+            Check(g.Wishes.IsOpen,"wish benchmark ready");
+            if(g.Wishes.IsOpen) yield return Measure("wish screen",3f);
+            QualitySettings.vSyncCount = originalVsync;
+            Application.targetFrameRate = originalTarget;
+            Log($"PERF paced settings vSync={originalVsync}, cap={originalTarget}");
+            yield return Measure("wish screen paced",3f);
+            Time.captureDeltaTime = Step;
+        }
+
+        IEnumerator Measure(string name, float seconds)
+        {
+            using var main=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal,"Main Thread");
+            using var gc=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory,"GC Allocated In Frame");
+            using var scan=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts,"HBA.WorldStyle.Refresh");
+            var frames=new List<float>(1024); var cpus=new List<float>(1024);
+            long garbage=0, heapFrameMax=0, scans=0, scanMax=0;
+            float end=Time.realtimeSinceStartup+seconds;
+            yield return null;
+            while(Time.realtimeSinceStartup<end)
+            {
+                frames.Add(Time.unscaledDeltaTime*1000f);
+                if(main.Valid) cpus.Add(main.LastValue/1000000f);
+                if(gc.Valid) {garbage+=gc.LastValue;heapFrameMax=System.Math.Max(heapFrameMax,gc.LastValue);}
+                if(scan.Valid && scan.LastValue>0){scans++;scanMax=System.Math.Max(scanMax,scan.LastValue);}
+                yield return null;
+            }
+            if(frames.Count==0){Log("PERF "+name+" no frames");yield break;}
+            frames.Sort(); cpus.Sort();
+            float pct(List<float> a,float k)=>a.Count>0?a[Mathf.Clamp(Mathf.CeilToInt(a.Count*k)-1,0,a.Count-1)]:0f;
+            Log($"PERF {name}: n={frames.Count} avg={frames.Average():F2}ms p50={pct(frames,.5f):F2} p95={pct(frames,.95f):F2} p99={pct(frames,.99f):F2} max={frames.Last():F2} CPU95={pct(cpus,.95f):F2}ms GC={garbage/frames.Count}B/f maxGC={heapFrameMax} scanMax={scanMax/1000000f:F2}ms draw={UnityStats.drawCalls} tri={UnityStats.triangles}");
+        }
 
         // Gameplay-only smoke test. Never uses main save or legacy narrative assumptions.
         IEnumerator PrototypeA()

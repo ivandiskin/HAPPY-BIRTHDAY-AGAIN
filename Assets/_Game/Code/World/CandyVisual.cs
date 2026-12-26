@@ -105,6 +105,8 @@ namespace HBA
             SetHalo(filter.transform, false);
         }
 
+        public static void PrewarmOrgans() => EnsureOrgans();
+
         static bool EnsureOrgans()
         {
             if (_organs != null && _organMaterial) return true;

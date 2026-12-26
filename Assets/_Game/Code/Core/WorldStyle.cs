@@ -18,6 +18,10 @@ namespace HBA
         readonly Dictionary<Material, Material> _styled = new();
         readonly Dictionary<Material, Material> _original = new();
         float _nextScan;
+        bool _initialScan;
+        Renderer[] _pendingScan;
+        int _scanCursor;
+        const int ScanSlice = 48;
         readonly List<Material> _scratch = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -47,11 +51,24 @@ namespace HBA
         {
             var g = Game.I;
             Shader.SetGlobalFloat("_HBAStyleNight", g && g.atmosphere ? g.atmosphere.T : 0);
-            if (Time.unscaledTime >= _nextScan)
+            if (!_initialScan)
             {
-                _nextScan = Time.unscaledTime + 0.35f;
-                Refresh();
+                _initialScan = true;
+                Refresh(); // Initial authored and pooled inactive renderers, before gameplay.
+                _nextScan = Time.unscaledTime + 2f;
             }
+            if (Mode == 0) return;
+            if (_pendingScan == null && Time.unscaledTime >= _nextScan)
+            {
+                _pendingScan = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                _scanCursor = 0;
+                _nextScan = Time.unscaledTime + 2f;
+            }
+            if (_pendingScan == null) return;
+            using var marker = RefreshMarker.Auto();
+            int limit = Mathf.Min(_scanCursor + ScanSlice, _pendingScan.Length);
+            while (_scanCursor < limit) ApplyRenderer(_pendingScan[_scanCursor++]);
+            if (_scanCursor >= _pendingScan.Length) _pendingScan = null;
         }
 
         public void SetMode(int mode)
@@ -115,20 +132,26 @@ namespace HBA
             return m;
         }
 
+        static readonly Unity.Profiling.ProfilerMarker RefreshMarker = new("HBA.WorldStyle.Refresh");
         public void Refresh()
         {
+            using var marker = RefreshMarker.Auto();
+            _pendingScan = null;
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                ApplyRenderer(r);
+        }
+
+        void ApplyRenderer(Renderer r)
+        {
+            if (!r || !(r is MeshRenderer || r is SkinnedMeshRenderer || r is LineRenderer)) return;
+            r.GetSharedMaterials(_scratch);
+            bool changed = false;
+            for (int i = 0; i < _scratch.Count; i++)
             {
-                if (!(r is MeshRenderer || r is SkinnedMeshRenderer || r is LineRenderer)) continue;
-                r.GetSharedMaterials(_scratch);
-                bool changed = false;
-                for (int i = 0; i < _scratch.Count; i++)
-                {
-                    var next = Convert(_scratch[i]);
-                    if (next != _scratch[i]) { _scratch[i] = next; changed = true; }
-                }
-                if (changed) r.SetSharedMaterials(_scratch);
+                var next = Convert(_scratch[i]);
+                if (next != _scratch[i]) { _scratch[i] = next; changed = true; }
             }
+            if (changed) r.SetSharedMaterials(_scratch);
         }
 
         void OnDestroy()

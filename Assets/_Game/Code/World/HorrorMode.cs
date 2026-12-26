@@ -41,6 +41,7 @@ namespace HBA
             go.transform.SetParent(g.transform, false);
             _i = go.AddComponent<HorrorMode>();
             _i._g = g;
+            _i.BuildSplat(); // prewarm decal texture/mesh while loading, not during the first night
         }
 
         void OnDestroy()
@@ -75,7 +76,11 @@ namespace HBA
             Flicker(active && _g.stalker.Lit);
             if (!active)
             {
-                if (_heart && _heart.isPlaying) _heart.Stop();
+                if (_heart && _heart.gameObject.activeSelf)
+                {
+                    _heart.Stop();
+                    _heart.gameObject.SetActive(false);
+                }
                 _heartVolume = 0f;
                 _beatAt = 0f;
                 _scareAt = _beat2At = -1f;
@@ -110,6 +115,7 @@ namespace HBA
                 _heartFilter = child.AddComponent<AudioLowPassFilter>();
                 _heartFilter.cutoffFrequency = 180f;
             }
+            if (!_heart.gameObject.activeSelf) _heart.gameObject.SetActive(true);
             float far = Mathf.InverseLerp(1.5f, 8f, Vector3.Distance(_g.player.transform.position + Vector3.up, _g.stalker.BodyCenter));
             _heartVolume = Mathf.MoveTowards(_heartVolume, Mathf.Lerp(0.52f, 0.08f, far), Time.deltaTime * 1.4f);
             _heart.volume = _heartVolume;
