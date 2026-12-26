@@ -768,7 +768,6 @@ def dressed_preview(root):
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    r = build_house()
-    if "dressed" in args:
-        dressed_preview(r)
+    # Keep this established entry point (bedroom.py also imports the helpers above).
+    from stage_cottage import build
+    build()

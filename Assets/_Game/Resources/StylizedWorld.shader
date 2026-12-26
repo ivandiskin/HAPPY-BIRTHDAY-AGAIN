@@ -11,6 +11,7 @@ Shader "HBA/StylizedWorld"
         [HideInInspector] _AlphaClip("Alpha Clip", Float) = 0
         [HideInInspector] _Surface("Surface", Float) = 0
         [HideInInspector] _HBABackdrop("Painted backdrop", Float) = 0
+        [HideInInspector] _HBACottageGlow("Painted cottage glow", Float) = 0
     }
     SubShader
     {
@@ -41,6 +42,7 @@ Shader "HBA/StylizedWorld"
               half4 _EmissionColor;
               half _Cutoff;
               float _HBABackdrop;
+              float _HBACottageGlow;
             CBUFFER_END
             float _HBAStyleMode, _HBAStyleNight, _HBABackdropSoft, _HBABackdropBlur;
             struct Attributes
@@ -192,8 +194,16 @@ Shader "HBA/StylizedWorld"
               if (_HBAStyleMode < 3.5) rgb = lerp(rgb, half3(.040,.245,.48), soften * topSky * .85);
               half night = smoothstep(0.15, 1.0, _HBAStyleNight);
               if (night > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n), night);
+              // Keep the painted windows and lantern readable after dusk, even if
+              // the runtime-created material lacks an _EMISSION shader variant.
+              // The atlas is black everywhere else: no dynamic light or yard wash.
+              if (_HBACottageGlow > .5)
+              {
+                half3 glow = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
+                rgb += glow * _EmissionColor.rgb * lerp(.10, 2.2, night);
+              }
               #if defined(_EMISSION)
-                rgb += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
+              else rgb += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
               #endif
               return half4(MixFog(max(rgb,0), i.fog), base.a);
             }

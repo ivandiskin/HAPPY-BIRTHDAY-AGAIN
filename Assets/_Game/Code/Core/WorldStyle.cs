@@ -126,6 +126,15 @@ namespace HBA
             m.SetFloat("_HBABackdrop", mural ? 1f : 0f);
             m.shaderKeywords = System.Array.Empty<string>();
             if (emission) m.EnableKeyword("_EMISSION");
+            // Only cottage glass and lantern have an authored emissive atlas.
+            // Explicitly retain its map: source Lit keyword can be absent after import.
+            if (source.name == "Gen_PaintedCottage" && source.HasProperty("_EmissionMap") &&
+                source.GetTexture("_EmissionMap") is Texture glow && glow.name == "PaintedCottageGlow")
+            {
+                m.SetTexture("_EmissionMap", glow);
+                m.SetColor("_EmissionColor", source.GetColor("_EmissionColor"));
+                m.SetFloat("_HBACottageGlow", 1f);
+            }
             if (alpha) m.EnableKeyword("_ALPHATEST_ON");
             _styled.Add(source, m);
             _original.Add(m, source);

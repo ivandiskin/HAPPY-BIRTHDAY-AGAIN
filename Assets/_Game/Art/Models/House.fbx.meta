@@ -3,7 +3,12 @@ guid: 1ff6794fd9d36234e97406264cd6736a
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gen_PaintedCottage
+    second: {fileID: 2100000, guid: 78f45cdf2e284de79cf9091ca11eb301, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

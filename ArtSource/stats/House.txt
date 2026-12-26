@@ -1,11 +1,7 @@
-ASSET House tris=31546 size=(5.931, 4.970, 4.249) lo=(-2.966, -0.760, 0.000) hi=(2.966, 4.210, 4.249)
-   House          empty at (0.000, 0.000, 0.000)
-   BedSpot        empty at (1.720, 2.625, 0.012)
-   CeilingLightPoint empty at (0.000, 1.875, 2.300)
-   Door           mesh  tris=2152
-   DoorLightPoint empty at (0.000, 0.420, 2.200)
-   MirrorSpot     empty at (-2.160, 2.950, 0.012)
-   MomSpot        empty at (0.050, 2.450, 0.012)
-   Shell          mesh  tris=29394
-   SideCamSpot    empty at (0.720, 0.300, 1.250)
-   SitSpot        empty at (1.320, 2.450, 0.012)
+Painted stage cottage. Shell: 1820 tris; Door: 240 tris. One common material, two meshes.
+DoorLightPoint: (0.0, 0.42, 2.2)
+MirrorSpot: (-2.1599999999999997, 2.95, 0.012)
+BedSpot: (1.7199999999999998, 2.625, 0.012)
+MomSpot: (0.05, 2.45, 0.012)
+SitSpot: (1.3199999999999998, 2.45, 0.012)
+CeilingLightPoint: (0.0, 1.875, 2.3)
