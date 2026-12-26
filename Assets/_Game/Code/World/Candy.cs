@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HBA
 {
     /// <summary>Одна конфета: вылетает, падает и остаётся на земле до ручного взаимодействия.
-    /// Днём её можно взять клавишей E; ночью она медленно уходит под землю.</summary>
+    /// Днём её можно взять клавишей E; ночью она остаётся в мире, но недоступна.</summary>
     [RequireComponent(typeof(Rigidbody))]
     public class Candy : Interactable
     {
@@ -11,7 +11,7 @@ namespace HBA
         public bool IsGold { get; private set; }
         public override string Prompt => IsRemnant ? "взять… это" : IsGold ? "взять золотую конфету" : "взять конфету";
         /// <summary>Только что вылетевшую не хватаем: пусть россыпь сначала будет видно.</summary>
-        public override bool CanInteract => Game.I && Game.I.Phase == Phase.Day && !_flying && !_sinking && _age > 0.25f;
+        public override bool CanInteract => Game.I && Game.I.Phase == Phase.Day && !_flying && !_nightLocked && _age > 0.25f;
         const float GrabSpeed = 7f;
         float _focus;
 
@@ -32,13 +32,12 @@ namespace HBA
         bool[] _colliderDefaults;
         CharacterController _playerController;
         CandyPool _pool;
-        float _age, _sinkT;
-        bool _flying, _sinking, _landed;
-        public bool IsSinking => _sinking;
-        const float NightDescentSpeed = .85f, NightSinkDuration = 2.4f;
-        static readonly RaycastHit[] SinkHits = new RaycastHit[24];
-        float _sinkSurfaceY, _sinkDepth;
-        Vector3 _sinkScale;
+        float _age, _organTime, _organDelay;
+        bool _flying, _nightLocked, _landed, _organSwapped;
+        int _variant, _organKind = -1;
+        public bool IsNightLocked => _nightLocked;
+        public bool IsOrgan => _organSwapped;
+        const float MorphDuration = .48f;
         static float _lastLandAt;
         float _flySpeed;
         public const float BaseSizeMultiplier = 1.25f;
@@ -88,11 +87,15 @@ namespace HBA
             IsGold = gold;
             _nextSpark = .3f;
             IsRemnant = false;
+            _variant = IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount);
             if (_visualMesh && _visualRenderer)
-                CandyVisual.SetVariant(_visualMesh, _visualRenderer,
-                    IsGold ? CandyVisual.GoldIndex : Random.Range(0, CandyVisual.NormalCount));
+            {
+                CandyVisual.SetVariant(_visualMesh, _visualRenderer, _variant);
+                _visualMesh.transform.localScale = Vector3.one;
+            }
             _age = 0;
-            _flying = _sinking = _landed = false;
+            _flying = _nightLocked = _landed = _organSwapped = false;
+            _organKind = -1;
             _focus = 0f;
             _flySpeed = 2f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
@@ -100,7 +103,7 @@ namespace HBA
             transform.SetPositionAndRotation(pos, Random.rotation);
             gameObject.SetActive(true);
 
-            // Pooled candy must restore collisions after a previous homing/sink animation.
+            // Pooled candy must restore collisions after a previous homing/night lock.
             _rb.detectCollisions = true;
             for (int i = 0; i < _colliders.Length; i++)
                 if (_colliders[i]) _colliders[i].enabled = _colliderDefaults[i];
@@ -133,7 +136,7 @@ namespace HBA
         /// <summary>Первое касание земли — еле слышный стук, один на всю россыпь раз в 60 мс.</summary>
         void OnCollisionEnter(Collision c)
         {
-            if (_landed || _flying || _sinking || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
+            if (_landed || _flying || c.rigidbody || c.contactCount == 0 || c.GetContact(0).normal.y < 0.5f) return;
             _landed = true;
             float now = Time.unscaledTime, speed = c.relativeVelocity.magnitude;
             if (speed < 1f || Mathf.Abs(now - _lastLandAt) < 0.06f) return;
@@ -153,70 +156,80 @@ namespace HBA
         /// <summary>Анимация начинается только после ручного взаимодействия [E].</summary>
         void BeginPickup()
         {
-            if (_sinking || _flying) return;
+            if (_nightLocked || _flying) return;
             _flying = true;
             DisablePhysicsForAnimation();
         }
 
-        /// <summary>Ночью убрать без награды, медленно погружая под землю.</summary>
-        public void Sink()
+        /// <summary>Ночью конфета остаётся на месте. В полёте сначала нормально падает и
+        /// затем замирает; большая часть остаётся обычной, некоторые меняют только внешний вид.</summary>
+        public void BeginNight(int organKind = -1)
         {
-            if (_sinking) return;
-            // Even a candy already flying to the player is lost at night; no currency.
-            _flying = false;
-            _sinking = true;
-            _sinkT = 0;
-            _sinkScale = transform.localScale;
-            Vector3 p = transform.position;
-            Bounds visual = _visualRenderer ? _visualRenderer.bounds : new Bounds(p, Vector3.one * .2f);
-            float bottom = Mathf.Max(0f, p.y - visual.min.y);
-            _sinkDepth = Mathf.Max(.15f, visual.size.y + .05f);
-            DisablePhysicsForAnimation();
-
-            // Once per candy at dusk: find a walkable surface beneath it. No moving
-            // bodies, characters or triggers; horizontal candy position stays fixed.
-            float surface = float.NegativeInfinity;
-            int n = Physics.RaycastNonAlloc(p + Vector3.up * .25f, Vector3.down, SinkHits,
-                100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var g = Game.I;
-            for (int i = 0; i < n; i++)
+            if (_nightLocked) return;
+            _nightLocked = true;
+            _organKind = IsGold ? -1 : organKind;
+            _organTime = 0f;
+            _organDelay = Random.Range(.45f, 1.35f);
+            _organSwapped = false;
+            _focus = 0;
+            transform.localScale = _launchScale;
+            if (_flying)
             {
-                var hit = SinkHits[i];
-                if (hit.rigidbody || hit.normal.y < .35f ||
-                    (g && g.player && hit.collider.transform.IsChildOf(g.player.transform))) continue;
-                surface = Mathf.Max(surface, hit.point.y);
+                // An interrupted grab never grants money; let the dropped candy settle again.
+                _flying = false;
+                RestorePhysics();
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
             }
-            // If a candy escaped the yard, the spawn marks ground height.
-            if (float.IsNegativeInfinity(surface))
-                surface = g && g.spawn ? g.spawn.position.y : p.y - bottom;
-            _sinkSurfaceY = Mathf.Min(p.y, surface + bottom);
         }
 
-        void UpdateSink(float dt)
+        void RestorePhysics()
         {
-            Vector3 p = transform.position;
-            if (_sinkT <= 0f && p.y > _sinkSurfaceY + .001f)
-            {
-                p.y = Mathf.MoveTowards(p.y, _sinkSurfaceY, NightDescentSpeed * dt);
-                transform.position = p;
-                if (p.y > _sinkSurfaceY + .001f) return;
-            }
+            _rb.detectCollisions = true;
+            for (int i = 0; i < _colliders.Length; i++)
+                if (_colliders[i]) _colliders[i].enabled = _colliderDefaults[i];
+            IgnorePlayerCollision();
+            _rb.isKinematic = false;
+        }
 
-            _sinkT += dt;
-            float progress = Mathf.Clamp01(_sinkT / NightSinkDuration);
-            p.y = _sinkSurfaceY - _sinkDepth * Mathf.SmoothStep(0f, 1f, progress);
-            transform.position = p;
-            // Ground naturally occludes most of the model; taper last visible scraps.
-            transform.localScale = _sinkScale * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, 1f, progress)));
-            if (progress >= 1f) _pool.Return(this);
+        void UpdateNight(float dt)
+        {
+            if (!_rb.isKinematic)
+            {
+                // No teleporting through the floor; let Unity finish airborne/bouncing motion.
+                if (_rb.IsSleeping() || (_landed && _rb.linearVelocity.sqrMagnitude < .0144f
+                    && _rb.angularVelocity.sqrMagnitude < .09f))
+                {
+                    _rb.linearVelocity = Vector3.zero;
+                    _rb.angularVelocity = Vector3.zero;
+                    _rb.isKinematic = true;
+                }
+            }
+            if (_organKind < 0 || !_visualMesh || !_visualRenderer ||
+                (_organSwapped && _organTime >= _organDelay + MorphDuration)) return;
+            _organTime += dt;
+            float t = (_organTime - _organDelay) / MorphDuration;
+            if (t < 0f) return;
+            if (t >= .5f && !_organSwapped)
+            {
+                CandyVisual.SetOrgan(_visualMesh, _visualRenderer, _organKind);
+                _organSwapped = true;
+            }
+            // A tiny pulse/squeeze hides the mesh swap. Scale art, not the physical body.
+            if (t < 1f)
+            {
+                float scale = Mathf.Lerp(1f, .18f, Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI));
+                _visualMesh.transform.localScale = Vector3.one * scale;
+            }
+            else _visualMesh.transform.localScale = Vector3.one;
         }
 
         void Update()
         {
             float dt = Time.deltaTime;
-            if (_sinking)
+            if (_nightLocked)
             {
-                UpdateSink(dt);
+                UpdateNight(dt);
                 return;
             }
             if (!Game.I || Game.I.Phase != Phase.Day) return;
@@ -253,7 +266,7 @@ namespace HBA
 
         void Collect(Game g)
         {
-            if (_sinking || !g || g.Phase != Phase.Day) return;
+            if (_nightLocked || !g || g.Phase != Phase.Day) return;
             Progress.AddCandy(Value);
             if (IsGold) Fx.Sparks(transform.position, 8);
             _pool.NoteCollected();

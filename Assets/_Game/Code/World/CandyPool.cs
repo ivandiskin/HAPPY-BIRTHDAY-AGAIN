@@ -78,13 +78,17 @@ namespace HBA
             // Стоимость та же: считается как конфета, выглядит как то, что осталось после.
             if (!gold && remnants != null && remnants.Length > 0 && Random.value < Dread.RemnantShare(Dread.Stage))
                 c.ShowRemnant(remnants[Random.Range(0, remnants.Length)]);
-            if (Game.I && Game.I.Phase != Phase.Day) c.Sink();
+            if (Game.I && Game.I.Phase is Phase.Night or Phase.Bedtime or Phase.Wishing)
+                c.BeginNight(!gold && Random.value < NightOrganShare ? Random.Range(0, CandyVisual.OrganCount) : -1);
         }
 
-        public void ClearSinking()
+        public const float NightOrganShare = .25f;
+
+        public void EndNight()
         {
+            // The new day still starts with a clean yard, as before. Nothing sinks at night.
             for (int i = _live.Count - 1; i >= 0; i--)
-                if (_live[i].IsSinking) Return(_live[i]);
+                if (_live[i].IsNightLocked) Return(_live[i]);
         }
 
         public void NoteCollected()
@@ -99,9 +103,27 @@ namespace HBA
             for (int i = _live.Count - 1; i >= 0; i--) Return(_live[i]);
         }
 
-        public void SinkAll()
+        public void BeginNight()
         {
-            for (int i = _live.Count - 1; i >= 0; i--) _live[i].Sink();
+            // Choose a fixed minority of the remaining ordinary candies uniformly.
+            // With two or more, always change at least one and always leave one intact.
+            int remaining = 0;
+            foreach (var c in _live)
+                if (!c.IsGold && !c.IsNightLocked) remaining++;
+            int selected = remaining <= 1 ? (Random.value < NightOrganShare ? remaining : 0)
+                : Mathf.Clamp(Mathf.RoundToInt(remaining * NightOrganShare), 1, remaining - 1);
+            foreach (var c in _live)
+            {
+                if (c.IsGold || c.IsNightLocked)
+                {
+                    c.BeginNight();
+                    continue;
+                }
+                bool organ = Random.Range(0, remaining) < selected;
+                if (organ) selected--;
+                remaining--;
+                c.BeginNight(organ ? Random.Range(0, CandyVisual.OrganCount) : -1);
+            }
         }
     }
 }

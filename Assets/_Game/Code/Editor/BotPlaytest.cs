@@ -226,18 +226,44 @@ namespace HBA.EditorTools
                 Check(Progress.D.candy == candyBefore + value, "Candy Interact awards exactly its value");
             }
 
+            var shed = Object.FindFirstObjectByType<ShedSecret>();
+            var shut = shed ? shed.transform.localRotation : Quaternion.identity;
+            int beforeShed = g.candy.LiveCount;
+            if (shed) shed.Interact();
+            yield return Wait(.3f);
+            Check(shed && !shed.CanInteract && Quaternion.Angle(shut, shed.transform.localRotation) < .01f &&
+                g.candy.LiveCount == beforeShed, "Shed stays locked and drops no candy");
+
+            HorrorMode.Horror = true;
+            HorrorMode.Blood = true;
+            yield return Wait(.25f);
+            Check(!GameObject.Find("Night heartbeat") && !GameObject.Find("Blood splat"), "Horror toggle has no daytime blood or heartbeat");
+            HorrorMode.Horror = false;
+            g.candy.Burst(p.transform.position + p.transform.forward * 1.4f + Vector3.up * .5f, 12, 12, 1.2f, Vector3.zero);
+            yield return Wait(.6f);
             g.AdminEndDay();
             yield return Until(() => g.Phase == Phase.Night, 5);
             Check(g.Phase == Phase.Night, "Night reached");
 
             int nightCandy = Progress.D.candy;
-            Check(g.candy.LiveCount > 0 && g.candy.Live.All(c => c.IsSinking && !c.CanInteract),
-                "Remaining candy sinks and cannot be collected at night");
+            int nightDrops = g.candy.LiveCount;
+            Check(nightDrops > 0 && g.candy.Live.All(c => c.IsNightLocked && !c.CanInteract),
+                "Remaining candy stays in yard and cannot be collected at night");
             foreach (var c in g.candy.Live.ToArray()) c.Interact();
-            yield return Until(() => g.candy.LiveCount == 0, 12);
-            Check(g.candy.LiveCount == 0 && Progress.D.candy == nightCandy, "Night candy disappears without rewards");
-            yield return Until(() => g.stalker.gameObject.activeSelf, 10);
-            Check(g.stalker.gameObject.activeSelf, "Night llama appears");
+            yield return Wait(3.5f);
+            Check(g.candy.LiveCount == nightDrops && Progress.D.candy == nightCandy, "Night candy remains without rewards");
+            Check(g.candy.Live.Any(c => c.IsOrgan) && g.candy.Live.Any(c => !c.IsOrgan), "Only some night candies transform into organs");
+            yield return Until(() => g.stalker.Lit, 15);
+            Check(g.stalker.gameObject.activeSelf && g.stalker.Lit, "Night llama appears");
+            Check(!GameObject.Find("Night heartbeat") && !GameObject.Find("Blood splat"), "Night llama has no horror blood or heartbeat when disabled");
+            HorrorMode.Horror = true;
+            yield return Until(() => GameObject.Find("Blood splat"), 6);
+            Check(GameObject.Find("Night heartbeat") && GameObject.Find("Blood splat"), "Horror on enables night llama heartbeat and blood puddles");
+            HorrorMode.Horror = false;
+            yield return Wait(.3f);
+            var heart = GameObject.Find("Night heartbeat");
+            Check(!GameObject.Find("Blood splat") && (!heart || !heart.GetComponent<AudioSource>().isPlaying),
+                "Horror off clears blood and stops heartbeat immediately");
             g.RequestSleep();
             yield return Until(() => g.Phase == Phase.Bedtime, 10);
             Check(g.Phase == Phase.Bedtime, "Normal bedtime reached");

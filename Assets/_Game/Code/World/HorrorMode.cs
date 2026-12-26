@@ -1,12 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace HBA
 {
-    /// <summary>Хоррор и кровь. По умолчанию выключены, включаются только из консоли (DevConsole).
-    /// Кровь: капли при ударах, лужи на траве, края экрана. Хоррор ночью: сердце, моргающий свет, лама гаснет и подбирается.</summary>
+    /// <summary>Optional night-only atmosphere: heartbeat, light flicker and drips from the night llama.</summary>
     public sealed class HorrorMode : MonoBehaviour
     {
         public static bool Horror, Blood;
@@ -17,19 +15,22 @@ namespace HBA
         static readonly RaycastHit[] Hits = new RaycastHit[24];
 
         Game _g;
-        RawImage _edges;
-        Texture2D _edgeTex, _splatTex;
+        Texture2D _splatTex;
+        AudioSource _heart;
+        AudioLowPassFilter _heartFilter;
+        float _heartVolume;
         Material _splatMat;
         Mesh _quad;
         readonly List<Transform> _splats = new();
         int _nextSplat;
-        float _screen, _tint = -1f, _dripAt, _puddleAt;
+        float _tint = -1f, _dripAt, _puddleAt;
         float _beatAt, _beat2At = -1f, _scareAt = -1f, _flickAt, _flick = 1f, _spotBase = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            Horror = Blood = false;
+            Horror = false;
+            Blood = true;
             _i = null;
         }
 
@@ -45,7 +46,6 @@ namespace HBA
         void OnDestroy()
         {
             ClearBlood();
-            if (_edgeTex) Destroy(_edgeTex);
             if (_splatTex) Destroy(_splatTex);
             if (_splatMat) Destroy(_splatMat);
             if (_quad) Destroy(_quad);
@@ -54,32 +54,14 @@ namespace HBA
 
         // ---------------- события ----------------
 
-        public static void OnHit(Pinata p)
-        {
-            if (!_i || !Blood || !p) return;
-            Fx.Blood(p.Center, Vector3.up * 0.2f, 12, 2.1f);
-            _i.Spill(p.Center, 0.35f, Random.Range(0.18f, 0.34f), 0.3f);
-            _i._screen = Mathf.Min(0.85f, _i._screen + 0.12f);
-        }
-
-        public static void OnBroken(Pinata p, Vector3 at)
-        {
-            if (!_i || !Blood) return;
-            Fx.Blood(at, Vector3.up * 0.5f, 80, 3.6f);
-            _i.Spill(at, 0.1f, Random.Range(0.9f, 1.2f), 0.25f);
-            for (int i = 0; i < 6; i++) _i.Spill(at, 1.2f, Random.Range(0.25f, 0.6f), Random.Range(0.25f, 0.6f));
-            _i._screen = 0.95f;
-        }
-
         /// <summary>Испуг сразу: удар, красная вспышка, а ночью ещё и лама гаснет.</summary>
         public static void Scare()
         {
-            if (!_i || !_i._g) return;
+            if (!_i || !_i._g || !Horror || !_i.LlamaOut) return;
             var g = _i._g;
             if (g.sfx) Sfx.Play2D(g.sfx.hitHeavy, 0.9f, 0.5f);
             if (g.Hud) g.Hud.Flash(new Color(0.45f, 0f, 0.01f), 0.8f);
             CameraShake.Add(0.6f);
-            if (Blood) _i._screen = 0.95f;
             if (_i.LlamaOut) g.stalker.Blackout(1.2f);
         }
 
@@ -88,15 +70,19 @@ namespace HBA
         void Update()
         {
             if (!_g) return;
-            UpdateBlood(Time.deltaTime);
-            bool on = Horror && LlamaOut && _g.stalker.Lit && _g.player;
-            Flicker(on);
-            if (!on)
+            bool active = Horror && LlamaOut && !_g.Cinematic && _g.player;
+            UpdateBlood(active);
+            Flicker(active && _g.stalker.Lit);
+            if (!active)
             {
-                if (!Horror || !LlamaOut) _scareAt = _beat2At = -1f;
+                if (_heart && _heart.isPlaying) _heart.Stop();
+                _heartVolume = 0f;
+                _beatAt = 0f;
+                _scareAt = _beat2At = -1f;
                 return;
             }
             Heartbeat();
+            if (!_g.stalker.Lit) return;
             if (_scareAt < 0f) _scareAt = Time.time + Random.Range(14f, 26f);
             if (Time.time >= _scareAt)
             {
@@ -112,18 +98,33 @@ namespace HBA
         void Heartbeat()
         {
             var clips = _g.sfx ? _g.sfx.thump : null;
-            if (clips == null || clips.Length == 0) return;
-            float far = Mathf.InverseLerp(1.5f, 7f, Vector3.Distance(_g.player.transform.position + Vector3.up, _g.stalker.BodyCenter));
-            float volume = Mathf.Lerp(0.6f, 0.22f, far);
+            if (clips == null || clips.Length == 0 || !clips[0]) return;
+            if (!_heart)
+            {
+                var child = new GameObject("Night heartbeat");
+                child.transform.SetParent(transform, false);
+                _heart = child.AddComponent<AudioSource>();
+                _heart.playOnAwake = false;
+                _heart.spatialBlend = 0f;
+                _heart.priority = 72;
+                _heartFilter = child.AddComponent<AudioLowPassFilter>();
+                _heartFilter.cutoffFrequency = 180f;
+            }
+            float far = Mathf.InverseLerp(1.5f, 8f, Vector3.Distance(_g.player.transform.position + Vector3.up, _g.stalker.BodyCenter));
+            _heartVolume = Mathf.MoveTowards(_heartVolume, Mathf.Lerp(0.52f, 0.08f, far), Time.deltaTime * 1.4f);
+            _heart.volume = _heartVolume;
+            _heartFilter.cutoffFrequency = Mathf.Lerp(255f, 135f, far);
             if (_beat2At > 0f && Time.time >= _beat2At)
             {
                 _beat2At = -1f;
-                Sfx.Play2D(clips, volume * 0.7f, 0.5f);
+                _heart.pitch = .52f;
+                _heart.PlayOneShot(clips[0], .62f);
             }
             if (Time.time < _beatAt) return;
-            _beatAt = Time.time + Mathf.Lerp(0.55f, 1.35f, far);
-            _beat2At = Time.time + 0.18f;
-            Sfx.Play2D(clips, volume, 0.58f);
+            _beatAt = Time.time + Mathf.Lerp(0.62f, 1.25f, far);
+            _beat2At = Time.time + 0.16f;
+            _heart.pitch = .67f;
+            _heart.PlayOneShot(clips[0], 1f);
         }
 
         void Flicker(bool on)
@@ -148,31 +149,29 @@ namespace HBA
 
         // ---------------- кровь ----------------
 
-        void UpdateBlood(float dt)
+        bool _bloodActive;
+        void UpdateBlood(bool active)
         {
-            if (!Blood)
+            if (!active || !Blood)
             {
-                if (_splats.Count > 0 || _screen > 0f) ClearBlood();
+                if (_bloodActive || _splats.Count > 0) ClearBlood();
                 return;
             }
-            // с ночной ламы капает
-            if (LlamaOut && Time.time >= _dripAt)
+            _bloodActive = true;
+            // Start only once the llama has actually descended into the yard.
+            if (_g.stalker.Lit && Time.time >= _dripAt)
             {
-                _dripAt = Time.time + Random.Range(0.25f, 0.7f);
-                Vector3 at = _g.stalker.BodyCenter + Vector3.down * 0.35f;
-                Fx.Blood(at, Vector3.down * 2f, 2, 0.5f);
+                _dripAt = Time.time + Random.Range(0.25f, 0.55f);
+                Vector3 at = _g.stalker.BodyCenter + Vector3.down * 0.25f;
+                Fx.Blood(at, Vector3.down, 1, 0.65f);
                 if (Time.time >= _puddleAt)
                 {
                     _puddleAt = Time.time + Random.Range(1.2f, 2.4f);
-                    Spill(at, 0.15f, Random.Range(0.12f, 0.26f), 0.4f);
+                    float delay = Ground(at, out var ground)
+                        ? Mathf.Sqrt(2f * Mathf.Max(.1f, at.y - ground.point.y) / 9.81f)
+                        : .55f;
+                    Spill(at, 0.07f, Random.Range(0.12f, 0.25f), delay);
                 }
-            }
-            _screen = Mathf.MoveTowards(_screen, 0f, dt * 0.3f);
-            if (_screen > 0f && !_edges) BuildEdges();
-            if (_edges)
-            {
-                _edges.enabled = _screen > 0.001f && !_g.HudHidden;
-                _edges.color = new Color(1f, 1f, 1f, _screen);
             }
             TintSplats();
         }
@@ -180,11 +179,12 @@ namespace HBA
         void ClearBlood()
         {
             StopAllCoroutines();
-            foreach (var s in _splats) if (s) Destroy(s.gameObject);
+            Fx.ClearBlood();
+            foreach (var splat in _splats) if (splat) Destroy(splat.gameObject);
             _splats.Clear();
             _nextSplat = 0;
-            _screen = 0f;
-            if (_edges) _edges.enabled = false;
+            _bloodActive = false;
+            _dripAt = _puddleAt = 0f;
         }
 
         void Spill(Vector3 from, float spread, float size, float delay)
@@ -197,7 +197,7 @@ namespace HBA
         IEnumerator SpillRoutine(Vector3 from, float size, float delay)
         {
             yield return new WaitForSeconds(delay);
-            if (!Ground(from, out var hit) || !BuildSplat()) yield break;
+            if (!Horror || !Blood || !LlamaOut || !Ground(from, out var hit) || !BuildSplat()) yield break;
             Transform t;
             if (_splats.Count < MaxSplats)
             {
@@ -293,29 +293,6 @@ namespace HBA
             var c = new Color(0.42f, 0.015f, 0.02f) * Mathf.Lerp(1f, 0.38f, night);
             c.a = 1f;
             _quad.colors = new[] { c, c, c, c };
-        }
-
-        void BuildEdges()
-        {
-            _edgeTex = Draw("Blood edges", 256, 144, (x, y) =>
-            {
-                float u = x * 0.5f + 0.5f, v = y * 0.5f + 0.5f;
-                float n = Mathf.PerlinNoise(u * 9f + 3.1f, v * 6f + 7.7f), fine = Mathf.PerlinNoise(u * 34f + 1.3f, v * 22f + 2.9f);
-                float side = Mathf.Min(Mathf.Min(u, 1f - u) * 1.78f, Mathf.Min(v, 1f - v));
-                float a = Mathf.Clamp01((0.03f + n * 0.17f + Mathf.Clamp01(fine - 0.55f) * 0.22f - side) * 16f);
-                // сверху стекает полосами
-                float run = Mathf.Clamp01((Mathf.PerlinNoise(u * 26f + 5.5f, 0.5f) - 0.52f) * 3.2f) * 0.36f;
-                if (run > 0f) a = Mathf.Max(a, Mathf.Clamp01((run - (1f - v)) * 22f));
-                float shade = Mathf.Lerp(0.18f, 0.46f, fine);
-                return new Color(shade, shade * 0.03f, shade * 0.04f, a * 0.92f);
-            });
-            var canvas = Ui.Canvas("Blood", 5, transform); // под HUD: счётчик и подсказки остаются читаемыми
-            var go = new GameObject("Edges", typeof(RectTransform), typeof(RawImage));
-            go.transform.SetParent(canvas.transform, false);
-            _edges = go.GetComponent<RawImage>();
-            _edges.texture = _edgeTex;
-            _edges.raycastTarget = false;
-            Ui.Stretch(_edges.rectTransform, 0f);
         }
 
         /// <summary>Картинка функцией от координат −1..1.</summary>

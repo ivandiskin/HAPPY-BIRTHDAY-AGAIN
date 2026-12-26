@@ -8,7 +8,7 @@ namespace HBA
     {
         readonly List<Object> _made = new List<Object>();
         readonly Shader _shader;
-        public readonly Material flash, starFist, starBat, streak, ring, puff, candy, twinkle, paper, fringe, ribbon;
+        public readonly Material flash, starFist, starBat, streak, ring, puff, drop, candy, twinkle, paper, fringe, ribbon;
         public readonly Mesh paperMesh, fringeMesh, ribbonMesh;
         public bool Ok => _shader != null;
 
@@ -19,6 +19,7 @@ namespace HBA
 
             // Порядок (последнее число): облачко — кольцо — вспышка — штрихи — звезда — бумага.
             puff = Mat("Puff", Puff(64), false, 0f, 0.1f, 0);
+            drop = Mat("Blood drop", Disc(32), false, 0.5f, 0.01f, 1);
             ring = Mat("Ring", Ring(128), false, 0f, 0.15f, 1);
             flash = Mat("Flash", Disc(64), true, 0f, 0.2f, 2);
             streak = Mat("Streak", Diamond(32), false, 0f, 0.15f, 3);

@@ -15,6 +15,10 @@ namespace HBA
         static Material _normal, _gold, _halo;
         static Mesh _haloQuad;
         static Texture2D _atlas;
+        public const int OrganCount = 3;
+        static Mesh[] _organs;
+        static Material _organMaterial;
+        static Texture2D _organAtlas;
 
         public static readonly string[] Names = { "Cherry twist", "Blueberry pillow", "Lime barrel", "Orange bonbon", "Grape stripe", "Golden caramel" };
 
@@ -23,6 +27,7 @@ namespace HBA
         {
             _models = null; _normal = _gold = _halo = null; _haloQuad = null; _atlas = null;
             _remnants.Clear();
+            _organs = null; _organMaterial = null; _organAtlas = null;
         }
 
         /// <summary>Visual-only model, useful for preview/testing without spawning a collectible.</summary>
@@ -87,6 +92,212 @@ namespace HBA
             filter.sharedMesh = r.mesh;
             renderer.sharedMaterials = r.mats;
             SetHalo(filter.transform, false);
+        }
+
+
+        /// <summary>Shared stylized low-poly organ meshes. All night drops still use one renderer
+        /// and the original candy collider. No independent physics, no per-instance materials.</summary>
+        public static void SetOrgan(MeshFilter filter, MeshRenderer renderer, int organ)
+        {
+            if (!filter || !renderer || !EnsureOrgans()) return;
+            filter.sharedMesh = _organs[Mathf.Clamp(organ, 0, OrganCount - 1)];
+            renderer.sharedMaterials = new[] { WorldStyle.Resolve(_organMaterial) };
+            SetHalo(filter.transform, false);
+        }
+
+        static bool EnsureOrgans()
+        {
+            if (_organs != null && _organMaterial) return true;
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (!shader) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+            if (!shader) return false;
+            _organAtlas = MakeOrganAtlas();
+            _organMaterial = new Material(shader) { name = "Painted organ tissue", hideFlags = HideFlags.DontSave };
+            _organMaterial.SetTexture("_BaseMap", _organAtlas);
+            _organMaterial.SetColor("_BaseColor", Color.white);
+            if (_organMaterial.HasProperty("_Smoothness")) _organMaterial.SetFloat("_Smoothness", .48f);
+            // Low reflected colour is preserved in darkness without adding any lights.
+            _organMaterial.SetTexture("_EmissionMap", _organAtlas);
+            _organMaterial.SetColor("_EmissionColor", new Color(.022f, .014f, .014f));
+            _organMaterial.EnableKeyword("_EMISSION");
+            _organMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            _organs = new[] { MakeHeart(), MakeBrain(), MakeLungs() };
+            return true;
+        }
+
+        // Six little painted tiles: muscle, darker vessel, pink brain, lungs, airway, artery.
+        const int TissueSize = 64, TissueCount = 6;
+        static Vector2 TissueUV(int tile, float u, float v)
+            => new((tile * TissueSize + 2.5f + u * (TissueSize - 5f)) / (TissueCount * TissueSize),
+                (2.5f + v * (TissueSize - 5f)) / TissueSize);
+
+        static Texture2D MakeOrganAtlas()
+        {
+            var colors = new[] { new Color(.67f,.12f,.12f), new Color(.29f,.055f,.09f),
+                new Color(.73f,.35f,.38f), new Color(.58f,.22f,.29f),
+                new Color(.77f,.52f,.47f), new Color(.79f,.19f,.15f) };
+            var pixels = new Color[TissueSize * TissueSize * TissueCount];
+            for (int tile = 0; tile < TissueCount; tile++)
+            for (int y = 0; y < TissueSize; y++)
+            for (int x = 0; x < TissueSize; x++)
+            {
+                float u = Mathf.Repeat((x - 2f) / (TissueSize - 5f), 1f);
+                float v = Mathf.Clamp01((y - 2f) / (TissueSize - 5f));
+                float n = Mathf.PerlinNoise(u * 7f + tile * 2.7f, v * 9f + .3f);
+                Color c = colors[tile] * (.73f + .37f * n);
+                float band = Mathf.Cos((v * (tile == 4 ? 10f : 4f) + Mathf.Sin(u * 4f * Mathf.PI) * .20f
+                    + n * (tile == 4 ? .05f : .5f)) * 2f * Mathf.PI);
+                float groove = Mathf.Pow(Mathf.Max(0f, band), tile == 2 ? 10f : 14f);
+                c *= 1f - groove * (tile == 2 ? .43f : .14f);
+                c = Color.Lerp(c, colors[tile] * 1.35f, Mathf.Pow(Mathf.Max(0f, -band), 9f) * .30f);
+                float shine = Mathf.Exp(-Mathf.Pow((u - .32f) * 7f, 2f) - Mathf.Pow((v - .32f) * 4f, 2f));
+                c = Color.Lerp(c, Color.white, shine * .16f);
+                c.a = 1f;
+                pixels[y * TissueSize * TissueCount + tile * TissueSize + x] = c;
+            }
+            var tex = new Texture2D(TissueSize * TissueCount,TissueSize,TextureFormat.RGBA32,true)
+            {
+                name = "Hand-painted tissue atlas", hideFlags = HideFlags.DontSave,
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            tex.SetPixels(pixels);
+            tex.Apply(true,true);
+            return tex;
+        }
+
+        sealed class OrganMesh
+        {
+            readonly List<Vector3> vertices = new();
+            readonly List<Vector2> uv = new();
+            readonly List<int> triangles = new();
+
+            public void Blob(Vector3 center, Vector3 radius, Quaternion rotation, int tile,
+                float groove = 0f, float taper = 0f, int rings = 10, int sides = 14)
+            {
+                int start = vertices.Count;
+                for (int r = 0; r <= rings; r++)
+                {
+                    float lat = Mathf.PI * r / rings;
+                    float y = Mathf.Cos(lat), width = Mathf.Sin(lat);
+                    for (int s = 0; s <= sides; s++)
+                    {
+                        float lon = 2f * Mathf.PI * s / sides;
+                        float ripple = 1f + groove * (Mathf.Sin(lon * 5f + lat * 6f) * .55f
+                            + Mathf.Sin(lon * 9f - lat * 4f) * .45f);
+                        float narrowing = 1f + taper * y;
+                        Vector3 p = new(Mathf.Cos(lon) * width * radius.x * narrowing * ripple, y * radius.y,
+                            Mathf.Sin(lon) * width * radius.z * narrowing * ripple);
+                        vertices.Add(center + rotation * p);
+                        uv.Add(TissueUV(tile, (float)s / sides, (float)r / rings));
+                    }
+                }
+                for (int r = 0; r < rings; r++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int a = start + r * (sides + 1) + s;
+                    int b = a + sides + 1;
+                    triangles.Add(a); triangles.Add(a+1); triangles.Add(b);
+                    triangles.Add(a+1); triangles.Add(b+1); triangles.Add(b);
+                }
+            }
+
+            public void Tube(Vector3[] points, float radius, int tile, float tip = .7f)
+            {
+                const int sides = 8;
+                int start = vertices.Count;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    Vector3 tangent = (points[Mathf.Min(i+1,points.Length-1)] - points[Mathf.Max(i-1,0)]).normalized;
+                    Vector3 right = Vector3.Cross(tangent,Vector3.forward).normalized;
+                    if (right.sqrMagnitude < .001f) right = Vector3.Cross(tangent,Vector3.up).normalized;
+                    Vector3 up = Vector3.Cross(tangent,right).normalized;
+                    float t = (float)i / (points.Length - 1);
+                    for (int j = 0; j <= sides; j++)
+                    {
+                        float a = 2f * Mathf.PI * j / sides;
+                        vertices.Add(points[i] + (right * Mathf.Cos(a) + up * Mathf.Sin(a)) * (radius * Mathf.Lerp(1f,tip,t)));
+                        uv.Add(TissueUV(tile,(float)j/sides,t));
+                    }
+                }
+                for (int i = 0; i < points.Length - 1; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int a = start + i * (sides+1) + s, b = a+sides+1;
+                    triangles.Add(a); triangles.Add(a+1); triangles.Add(b);
+                    triangles.Add(a+1); triangles.Add(b+1); triangles.Add(b);
+                }
+                Blob(points[0], Vector3.one * radius, Quaternion.identity, tile, 0,0,4,8);
+                Blob(points[points.Length-1], Vector3.one * radius * tip, Quaternion.identity, tile,0,0,4,8);
+            }
+
+            public Mesh Finish(string name)
+            {
+                var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+                mesh.SetVertices(vertices); mesh.SetTriangles(triangles,0); mesh.SetUVs(0,uv);
+                mesh.RecalculateBounds();
+                // Fit the same long capsule as the wrappers, with no extra floor clipping.
+                Bounds bounds = mesh.bounds;
+                float scale = Mathf.Min(.28f / Mathf.Max(.001f,bounds.size.x),
+                    .13f / Mathf.Max(.001f,Mathf.Max(bounds.size.y,bounds.size.z)));
+                for (int i = 0; i < vertices.Count; i++)
+                    vertices[i] = (vertices[i] - bounds.center) * scale;
+                mesh.SetVertices(vertices);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                return mesh;
+            }
+        }
+
+        static Mesh MakeHeart()
+        {
+            var m = new OrganMesh();
+            // Asymmetric muscle body, tapered apex, recognizable aorta and two short veins.
+            m.Blob(new(-.015f,-.016f,0f),new(.060f,.098f,.054f),Quaternion.Euler(0,0,22),0,.06f,.36f);
+            m.Blob(new(.034f,.038f,.007f),new(.049f,.049f,.047f),Quaternion.Euler(0,0,-16),0,.035f,.1f);
+            m.Tube(new[] { new Vector3(.008f,.064f,.005f), new Vector3(.004f,.107f,.006f),
+                new Vector3(-.018f,.122f,.005f), new Vector3(-.041f,.109f,.003f) },.019f,5,.8f);
+            m.Tube(new[] { new Vector3(.047f,.054f,-.012f),new Vector3(.058f,.09f,-.016f),
+                new Vector3(.057f,.105f,-.014f) },.016f,1,.9f);
+            m.Tube(new[] { new Vector3(-.025f,.045f,.047f),new Vector3(.004f,.030f,.051f),
+                new Vector3(.020f,-.001f,.049f),new Vector3(.015f,-.038f,.040f) },.006f,1,.46f);
+            return m.Finish("Night candy - heart");
+        }
+
+        static Mesh MakeBrain()
+        {
+            var m = new OrganMesh();
+            // Central groove, two broad convoluted hemispheres and a short brainstem.
+            m.Blob(new(-.044f,.006f,0f),new(.055f,.065f,.084f),Quaternion.identity,2,.15f);
+            m.Blob(new(.044f,.006f,0f),new(.055f,.065f,.084f),Quaternion.identity,2,.15f);
+            for (int sign = -1; sign <= 1; sign += 2)
+            for (int ridge = 0; ridge < 3; ridge++)
+            {
+                float z = (ridge-1)*.046f;
+                m.Tube(new[] { new Vector3(sign*.025f,.061f,z-.009f),new Vector3(sign*.045f,.067f,z+.005f),
+                    new Vector3(sign*.068f,.054f,z-.005f),new Vector3(sign*.079f,.037f,z+.012f) },
+                    .010f,2,.72f);
+            }
+            m.Blob(new(0,-.058f,-.025f),new(.026f,.030f,.026f),Quaternion.identity,4);
+            return m.Finish("Night candy - brain");
+        }
+
+        static Mesh MakeLungs()
+        {
+            var m = new OrganMesh();
+            // Two lobed silhouettes connected by a ribbed trachea and branching bronchi.
+            for (int sign=-1; sign<=1; sign+=2)
+            {
+                m.Blob(new(sign*.059f,-.016f,0),new(.047f,.082f,.039f),
+                    Quaternion.Euler(0,0,-sign*17f),3,.055f,-.24f);
+                m.Blob(new(sign*.065f,-.058f,.008f),new(.041f,.038f,.032f),Quaternion.identity,3,.03f);
+                m.Tube(new[] { new Vector3(0,.041f,.025f),new Vector3(sign*.025f,.018f,.031f),
+                    new Vector3(sign*.045f,-.006f,.035f),new Vector3(sign*.058f,-.034f,.032f) },
+                    .010f,4,.56f);
+            }
+            m.Tube(new[] { new Vector3(0,.104f,.014f),new Vector3(0,.070f,.019f),
+                new Vector3(0,.041f,.025f) },.014f,4,.85f);
+            return m.Finish("Night candy - lungs");
         }
 
         static void SetHalo(Transform candy, bool visible)

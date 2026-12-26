@@ -54,13 +54,18 @@ namespace HBA
             var p = new ParticleSystem.EmitParams();
             for (int i = 0; i < count; i++)
             {
-                p.position = pos + Random.insideUnitSphere * 0.08f;
-                p.velocity = (dir + Random.insideUnitSphere).normalized * (speed * Random.Range(0.35f, 1.15f));
+                p.position = pos + Random.insideUnitSphere * 0.055f;
+                p.velocity = (dir + Random.insideUnitSphere * 0.18f).normalized * (speed * Random.Range(0.6f, 1.1f));
                 p.startColor = Color32.Lerp(new Color32(70, 2, 4, 255), new Color32(150, 8, 10, 255), Random.value);
-                p.startSize = Random.Range(0.03f, 0.09f);
-                p.startLifetime = Random.Range(0.55f, 1.1f);
+                p.startSize = Random.Range(0.025f, 0.055f);
+                p.startLifetime = Random.Range(0.8f, 1.25f);
                 _i._blood.Emit(p, 1);
             }
+        }
+
+        public static void ClearBlood()
+        {
+            if (_i && _i._blood) _i._blood.Clear();
         }
 
         static void Emit(ParticleSystem ps, Vector3 pos, Vector3 dir, int count, float speed)
@@ -231,7 +236,11 @@ namespace HBA
             _puff = Make("Puff", _art.puff, 64, -0.02f, false, grow, 0.15f);
             Air(_puff, 0.1f, 0.12f, 0f, 1f);
             _candy = Make("CandyBits", _art.candy, 60, 1f, false, paper, 1f);
-            _blood = Make("Blood", _art.puff, 320, 1.1f, false, Curve(0f, 0.7f, 0.2f, 1f, 1f, 0.45f), 0.8f);
+            _blood = Make("Blood", _art.drop, 32, 1f, false, Curve(0f, 0.8f, 0.2f, 1f, 1f, 0.7f), 0.88f);
+            var bloodRenderer = _blood.GetComponent<ParticleSystemRenderer>();
+            bloodRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+            bloodRenderer.lengthScale = 1.55f;
+            bloodRenderer.velocityScale = .055f;
             _twinkle = Make("Twinkle", _art.twinkle, 90, 0.06f, false, blink, 0.8f);
             Air(_twinkle, 0.2f, 0.12f, 0.15f, 0.8f);
 

@@ -83,15 +83,18 @@ namespace HBA
             {
                 case "help":
                 case "помощь":
-                    Print("horror [on|off] — хоррор ночью: сердце, моргающий свет, лама гаснет и подбирается");
-                    Print("blood [on|off] — кровь: капли, лужи, края экрана");
+                    Print("horror [on|off] — хоррор ночью: сердце, кровь с ламы, моргающий свет");
+                    Print("blood [on|off] — кровь только с ночной ламы при horror on");
                     Print("scare — напугать прямо сейчас");
                     Print("По-русски: хоррор, кровь, испуг, помощь");
                     break;
                 case "horror":
                 case "хоррор":
                     if (Flag(p, ref HorrorMode.Horror))
+                    {
+                        if (HorrorMode.Horror) HorrorMode.Blood = true;
                         Print(HorrorMode.Horror ? "Хоррор включён, действует ночью." : "Хоррор выключен.");
+                    }
                     break;
                 case "blood":
                 case "кровь":

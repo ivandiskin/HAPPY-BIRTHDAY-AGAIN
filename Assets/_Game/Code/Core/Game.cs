@@ -52,8 +52,8 @@ namespace HBA
                 _phase = value;
                 if (candy)
                 {
-                    if (value == Phase.Night) candy.SinkAll();
-                    else if (value == Phase.Morning || value == Phase.Day) candy.ClearSinking();
+                    if (value == Phase.Night) candy.BeginNight();
+                    else if (value == Phase.Morning || value == Phase.Day) candy.EndNight();
                 }
             }
         }
@@ -218,7 +218,7 @@ namespace HBA
             if (unraveling) unraveling.Night(0);
 
             spots.EndDay();
-            // конфеты постепенно уходят под землю без начисления награды.
+            // Night candy remains in the yard, but cannot be collected.
             mom.Waving = false;
             StartCoroutine(atmosphere.Fade(1f, 2.6f));
             yield return new WaitForSeconds(1.2f);
@@ -301,12 +301,11 @@ namespace HBA
             echo.SetOn(!echo.On);
         }
 
-        public void OnPinataHit(Pinata p) { _firstHit = true; HorrorMode.OnHit(p); }
+        public void OnPinataHit(Pinata p) { _firstHit = true; }
         public void OnCandyCollected(int value, bool gold) { if (Hud) Hud.CandyGained(value, gold); }
         public void OnPinataBroken(Pinata p, Vector3 at)
         {
             Progress.D.broken++;
-            HorrorMode.OnBroken(p, at);
             if (cake) cake.AddTime(SecondsPerBreak);
         }
     }
