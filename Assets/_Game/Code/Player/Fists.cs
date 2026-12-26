@@ -11,7 +11,7 @@ namespace HBA
         public PsxFistView psxView;
         int _activePunchSide = -1;
         bool _attackWithBat;
-        public bool BatEquipped => Progress.Level(WishKind.Strength) > 0;
+        public bool BatEquipped => Progress.Level(WishKind.Bat) > 0;
         [Tooltip("Локоть левой и правой руки (дети камеры).")]
         public Transform left, right;
         [Tooltip("Стадии бахромы: [стадия-1] → объекты на обеих руках.")]
@@ -151,8 +151,9 @@ namespace HBA
             var g = Game.I;
             if (g == null) return;
             // Сначала честный удар, потом прощающий: цель качается, обидных промахов быть не должно.
-            var best = Find(radius, g.balance.punchReach, out var bestHit, out float bestDist)
-                ?? Find(radius * 1.7f, g.balance.punchReach + 0.25f, out bestHit, out bestDist);
+            float reach = g.balance.punchReach + (_attackWithBat ? .25f : 0f);
+            var best = Find(radius, reach, out var bestHit, out float bestDist)
+                ?? Find(radius * 1.7f, reach + 0.25f, out bestHit, out bestDist);
             float s = i == 0 ? -1f : 1f;
             if (best == null)
             {

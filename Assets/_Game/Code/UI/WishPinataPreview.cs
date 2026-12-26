@@ -94,7 +94,7 @@ namespace HBA
                 for(int y=0;y<tile;y++)for(int x=0;x<tile;x++)
                 {
                     float u=(x+.5f)/tile*2-1,v=(y+.5f)/tile*2-1;
-                    byte m=(byte)Mathf.RoundToInt(Mathf.Clamp01(glyph((WishKind)k,u,v))*255);
+                    byte m=(byte)Mathf.RoundToInt(Mathf.Clamp01(glyph(k==15?WishKind.Bat:(WishKind)k,u,v))*255);
                     px[(k%4*tile+x)+(k/4*tile+y)*n]=new Color32(m,m,m,255);
                 }
             tex.SetPixels32(px);tex.Apply(false,true);return tex;
@@ -232,7 +232,7 @@ namespace HBA
         {
             // First four root wishes on the starting flank; deeper wishes arranged on both flanks.
             WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.YardRight,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
-              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.LastWish};
+              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.Bat};
             Vector2[] layout={new(0,.015f),new(-.17f,.015f),new(.25f,.025f),new(-.10f,-.20f),new(-.21f,-.32f),new(.29f,-.30f),new(-.30f,.24f),new(.16f,-.105f)};
             // Camera is on -Z. With +90 yaw, local +X points toward it.
             int front=_longX?-1:1;
@@ -529,7 +529,7 @@ namespace HBA
                 _marks[i]=new Vector4(c.anchor.x,c.anchor.y,c.anchor.z,c.size*.5f);
                 Color tint=QualitySettings.activeColorSpace==ColorSpace.Linear?c.color.linear:c.color;
                 _markStyle[i]=new Vector4(tint.r,tint.g,tint.b,c.state);
-                _markInfo[i]=new Vector4(c.side,(int)c.wish.kind,c.wish==_selected?1:0,c.bounce);
+                _markInfo[i]=new Vector4(c.side,(c.wish.kind==WishKind.Bat?15:(int)c.wish.kind),c.wish==_selected?1:0,c.bounce);
             }
             if(!dirty)return;
             foreach(var m in _paper){m.SetInt("_ZoneCount",_charms.Count);m.SetVectorArray("_Zones",_zones);m.SetVectorArray("_Marks",_marks);m.SetVectorArray("_MarkStyle",_markStyle);m.SetVectorArray("_MarkInfo",_markInfo);}

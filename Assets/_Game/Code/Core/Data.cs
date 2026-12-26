@@ -22,6 +22,7 @@ namespace HBA
         ExtraTime,  // Время: разбитая лама возвращает секунды
         Respawn,    // Двор: новая лама появляется быстрее
         Festive,    // Двор: шанс на праздничную ламу с тройной наградой
+        Bat = 16, // Separate gift; legacy wish slot 15 is reserved.
         LastWish = 15, // Не улучшение: появляется в конце и запускает финал
     }
 
@@ -113,7 +114,7 @@ namespace HBA
         /// <summary>Сколько разных воспоминаний найдено.</summary>
         public static int Memories { get { int n = 0; for (int m = D.fragments; m != 0; m &= m - 1) n++; return n; } }
         /// <summary>Сколько всего уровней улучшений куплено (последнее желание не считается).</summary>
-        public static int WishLevels { get { int n = 0; for (int i = 0; i < (int)WishKind.LastWish; i++) n += D.wish[i]; return n; } }
+        public static int WishLevels { get { int n = 0; for (int i = 0; i < (int)WishKind.LastWish; i++) n += D.wish[i]; return n + Level(WishKind.Bat); } }
 
         public static void AddCandy(int n)
         {

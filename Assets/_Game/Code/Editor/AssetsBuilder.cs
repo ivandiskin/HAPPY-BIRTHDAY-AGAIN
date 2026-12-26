@@ -240,7 +240,7 @@ namespace HBA.EditorTools
         static void BuildWishes(bool force = false)
         {
             WishData W(string file, WishKind k, WishBranch branch, float x, float tier, int cost, float growth, int max,
-                string title, string desc, WishData req = null)
+                string title, string desc, WishData req = null, int reqLevel = 1)
             {
                 string path = $"{Data}/Wishes/{file}.asset";
                 bool fresh = AssetDatabase.LoadAssetAtPath<WishData>(path) == null;
@@ -248,7 +248,7 @@ namespace HBA.EditorTools
                 if (force || fresh || (string.IsNullOrWhiteSpace(w.title) && string.IsNullOrWhiteSpace(w.description)))
                 {
                     w.kind = k; w.branch = branch; w.title = title; w.description = desc; w.baseCost = cost; w.costGrowth = growth;
-                    w.maxLevel = max; w.treePos = new Vector2(x, tier); w.requires = req; w.requiresLevel = 1;
+                    w.maxLevel = max; w.treePos = new Vector2(x, tier); w.requires = req; w.requiresLevel = reqLevel;
                     EditorUtility.SetDirty(w);
                 }
                 return w;
@@ -256,7 +256,9 @@ namespace HBA.EditorTools
             // Цены подобраны по доходу: в первую ночь хватает на один навык, дальше один-три за ночь.
             const WishBranch H = WishBranch.Hands, C = WishBranch.Candy, T = WishBranch.Time, Y = WishBranch.Yard;
             var strength = W("02_Strength", WishKind.Strength, H, -3f, 0, 10, 2.2f, 3, "Кулаки покрепче",
-                "На первом уровне появляется деревянная дубинка. Каждый уровень — на один удар меньше.");
+                "Кулаки становятся сильнее. Каждый уровень — на один удар меньше.");
+            W("16_Bat", WishKind.Bat, H, -3f, 3, 55, 1.8f, 3, "Новый подарок",
+                "Деревянная бита. Разбивай пиньяты за несколько мощных ударов.", strength, 3);
             var speed = W("08_Speed", WishKind.Speed, H, -3.5f, 1, 28, 1.6f, 3, "Быстрые руки",
                 "Бьёшь чаще. Серия без промахов разгоняет ещё сильнее.", strength);
             W("09_Heavy", WishKind.Heavy, H, -3.5f, 2, 80, 1.8f, 2, "Тяжёлая рука",

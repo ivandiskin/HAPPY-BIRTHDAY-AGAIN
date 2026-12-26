@@ -208,7 +208,7 @@ namespace HBA.EditorTools
             Check(g.Phase == Phase.Day && Progress.D.day == 1 && Dread.Stage == 0, "Fresh birthday without story stages");
             Check(!g.stalker.gameObject.activeSelf && !g.finale && Object.FindFirstObjectByType<HorrorMode>(), "Night mechanics installed; no finale");
             Check(g.spots.Hanging.Any(), "Starting pinata is available");
-            Check(g.wishes.Count(w => w && w.kind != WishKind.LastWish) == 15, "15 progression wishes");
+            Check(g.wishes.Count(w => w && w.kind != WishKind.LastWish) == 16, "16 progression wishes");
 
             g.OnPinataHit(null);
             yield return Until(() => g.TimerRunning, 5);
@@ -274,11 +274,14 @@ namespace HBA.EditorTools
             var candle = g.wishes.First(w => w.kind == WishKind.Candle);
             var last = g.wishes.FirstOrDefault(w => w.kind == WishKind.LastWish);
             int hitsBefore = g.HitsNeeded, candlesBefore = g.Candles;
+            var bat = g.wishes.First(w => w.kind == WishKind.Bat);
+            Check(hitsBefore == 8 && !g.fists.BatEquipped && g.Wishes.StateOf(bat) == WishScreen.NodeState.Locked,
+                "Eight baseline hits, bat locked");
             Progress.AddCandy(WishScreen.CostOf(strength) + WishScreen.CostOf(candle));
             int totalBefore = Progress.D.candy;
             int totalCost = WishScreen.CostOf(strength) + WishScreen.CostOf(candle);
             Check(g.Wishes.TryBuy(strength) && Progress.Level(WishKind.Strength) == 1 &&
-                g.HitsNeeded < hitsBefore, "Strength purchase changes hit count");
+                g.HitsNeeded == 7 && !g.fists.BatEquipped, "First strength purchase: seven hits, still fists");
             Check(g.Wishes.TryBuy(candle) && Progress.Level(WishKind.Candle) == 1 &&
                 g.Candles == candlesBefore + 1, "Candle purchase adds candle");
             Check(Progress.D.candy == totalBefore - totalCost, "Wishes deduct the listed price");
@@ -360,6 +363,7 @@ namespace HBA.EditorTools
             {
                 WishKind.Candle => g.Candles.ToString(),
                 WishKind.Strength => g.HitsNeeded + "/" + g.Damage,
+                WishKind.Bat => g.HitsNeeded + "/" + g.Damage + "/" + g.fists.BatEquipped,
                 WishKind.Reach => g.CandyPickupDistance.ToString("0.00"),
                 WishKind.Reward => g.ScaleCandy(100).ToString(),
                 WishKind.SleepMask => EchoMask.Unlocked.ToString(),
@@ -377,7 +381,7 @@ namespace HBA.EditorTools
             };
             void Rebuild() { g.pavilion.Apply(); g.spots.Prepare(); }
             var todo = g.wishes.Where(w => w.kind != WishKind.LastWish).ToList();
-            Check(todo.Count == 15, "в дереве 15 навыков");
+            Check(todo.Count == 16, "в дереве 16 навыков");
             for (int guard = 0; todo.Count > 0 && guard < 40; guard++)
             {
                 var w = todo.FirstOrDefault(x => g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable);

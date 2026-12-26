@@ -67,7 +67,7 @@ namespace HBA
 
         // ---------- числа из желаний ----------
         public int Candles => balance.startCandles + Progress.Level(WishKind.Candle);
-        public int HitsNeeded => Mathf.Max(1, balance.baseHits - Progress.Level(WishKind.Strength));
+        public int HitsNeeded => balance.HitsFor(Progress.Level(WishKind.Strength), Progress.Level(WishKind.Bat));
         /// <summary>Прочность ламы = baseHits; урон подобран так, чтобы ударов было HitsNeeded.</summary>
         public float Damage => (float)balance.baseHits / HitsNeeded;
         public float CandyPickupDistance => Progress.Level(WishKind.Reach) >= balance.autoPickupLevel

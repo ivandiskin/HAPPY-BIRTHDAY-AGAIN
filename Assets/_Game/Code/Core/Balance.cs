@@ -17,6 +17,11 @@ namespace HBA
         [Header("Пиньяты")]
         [Tooltip("Ударов кулаком на базовую ламу без улучшений.")]
         public int baseHits = 8;
+        /// <summary>Normal hits (not combo/counter bonuses). Strength alone never equips a bat.</summary>
+        public int FistHits(int strength) => Mathf.Max(1, baseHits - Mathf.Max(0, strength));
+        /// <summary>First gift: three hits at default health, then two and one with further upgrades.</summary>
+        public int HitsFor(int strength, int batLevel) => batLevel <= 0 ? FistHits(strength)
+            : Mathf.Max(1, (FistHits(strength) * 3 + 4) / 5 - (batLevel - 1));
         [Tooltip("Minimum candies before reward upgrades.")] public int candyPerPinata = 5;
         [Min(0)] public int candyVariance = 3;
         [Tooltip("Пауза перед тем, как на ветке появится новая лама.")]

@@ -18,8 +18,12 @@ namespace HBA
             switch (kind)
             {
                 case WishKind.Strength:
-                    int hits = Mathf.Max(1, b.baseHits - level);
+                    int hits = b.FistHits(level);
                     return $"{hits} {Plural(hits, "удар", "удара", "ударов")} на ламу";
+                case WishKind.Bat:
+                    if (level == 0) return "Кулаки";
+                    int batHits = b.HitsFor(Mathf.Max(3, Progress.Level(WishKind.Strength)), level);
+                    return $"{batHits} {Plural(batHits, "удар", "удара", "ударов")} на ламу";
                 case WishKind.Speed: return level == 0 ? "обычный темп" : $"пауза короче на {Pct(b.speedPerLevel * level)}";
                 case WishKind.Heavy: return level == 0 ? "обычный урон" : $"урон ×{Num(1f + b.heavyPerLevel * level)}";
                 case WishKind.Counter: return $"урон ×{Num(b.counterDamage + b.counterPerLevel * level)}";

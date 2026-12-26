@@ -17050,6 +17050,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: ea832d07654f81a4aabd778e903e4071, type: 2}
   - {fileID: 11400000, guid: d456ab8983868ed478c2c973981112ec, type: 2}
   - {fileID: 11400000, guid: cdaff75fe78b841428e01174d7e5674d, type: 2}
+  - {fileID: 11400000, guid: 712f9073ebd544c8aa7f6b5cdd82ae60, type: 2}
   player: {fileID: 741869674}
   spawn: {fileID: 596328536}
   fists: {fileID: 741869673}

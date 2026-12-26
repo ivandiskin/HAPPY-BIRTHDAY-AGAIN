@@ -457,7 +457,7 @@ namespace HBA
             if (g && g.unraveling) g.unraveling.OnHit(this);
 
             float combo01 = Mathf.Clamp01((hit.combo - 1) / 6f);
-            float power = 0.7f + 0.2f * combo01 + (hit.heavy ? 0.35f : 0f) + (counter ? 0.3f : 0f) + (hit.bat ? 0.15f : 0f);
+            float power = 0.7f + 0.2f * combo01 + (hit.heavy ? 0.35f : 0f) + (counter ? 0.3f : 0f) + (hit.bat ? 0.35f : 0f);
             float mass = 1f / Mathf.Sqrt(weight);
 
             // Летящую навстречу пиньяту удар сначала останавливает, потом толкает: скорость не «съедается».

@@ -190,7 +190,8 @@ namespace HBA
             if(stage>=4||w.kind==WishKind.LastWish)return Dread.WishText(w,stage);
             return w.kind switch {
                 WishKind.Candle=>"Праздник длится дольше",
-                WishKind.Strength=>"Разбивай пиньяты за меньшее число ударов",
+                WishKind.Strength=>"Удары кулаками становятся сильнее",
+                WishKind.Bat=>Progress.Level(WishKind.Bat)==0?"Получи деревянную биту":"Усиль удары битой",
                 WishKind.Reward=>"Больше конфет из каждой пиньяты",
                 WishKind.Reach=>"Собирай конфеты с большего расстояния",
                 WishKind.YardRight=>"Открой второе место для пиньяты",
@@ -221,7 +222,7 @@ namespace HBA
             string current=WishText.Value(w.kind,lvl,_g.balance).Replace(" [E]","");
             string next=maxed?"":WishText.Value(w.kind,lvl+1,_g.balance).Replace(" [E]","");
             _next.text=maxed?current:w.kind==WishKind.Candle?(_g.balance.startCandles+lvl)+"  →  "+next:current+"  →  "+next;
-            _hint.text=locked?(last?Dread.LastWishHint:"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
+            _hint.text=locked?(last?Dread.LastWishHint:w.kind==WishKind.Bat?"Сначала полностью укрепи кулаки":"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
             _buy.interactable=can;_buyFace.color=can?C(0xFFF0D0):maxed?C(0x568568):C(0x70657F);
             _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_inventoryCandy;
             _buyIcon.color=locked||maxed?Cream:Color.white;
@@ -656,6 +657,10 @@ namespace HBA
                 case WishKind.Strength:
                     return M(Box(x,y,0,-.10f,.53f,.40f),Circle(x,y,-.39f,.30f,.18f),Circle(x,y,-.13f,.40f,.18f),
                         Circle(x,y,.13f,.40f,.18f),Circle(x,y,.40f,.28f,.18f),Box(x,y,0,-.59f,.34f,.17f));
+                case WishKind.Bat:
+                    // Tapered bat print with a small handle knob and end cap.
+                    return M(Seg(x,y,-.53f,-.64f,-.04f,-.05f,.11f),Seg(x,y,-.04f,-.05f,.48f,.58f,.21f),
+                        Circle(x,y,.48f,.58f,.21f),Circle(x,y,-.55f,-.66f,.15f));
                 case WishKind.Reach:
                     return M(Seg(x,y,-.48f,.55f,-.48f,-.16f,.17f),Seg(x,y,-.48f,-.16f,-.23f,-.48f,.17f),
                         Seg(x,y,-.23f,-.48f,.23f,-.48f,.17f),Seg(x,y,.23f,-.48f,.48f,-.16f,.17f),Seg(x,y,.48f,-.16f,.48f,.55f,.17f));

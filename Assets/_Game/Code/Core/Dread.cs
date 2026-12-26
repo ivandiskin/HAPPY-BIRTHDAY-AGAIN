@@ -110,6 +110,7 @@ namespace HBA
 
         public static string WishTitle(WishData w, int stage)
         {
+            if (w.kind == WishKind.Bat && Progress.Level(WishKind.Bat) > 0) return "Бита покрепче";
             if (stage < 4 || w.kind == WishKind.LastWish) return w.title;
             return w.kind switch
             {
