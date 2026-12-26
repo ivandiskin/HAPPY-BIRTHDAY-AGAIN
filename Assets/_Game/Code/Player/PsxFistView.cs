@@ -54,6 +54,25 @@ namespace HBA
             }
         }
 
+        // Prepared in Blender on the existing PSX topology and animation skeleton.
+        // The imported child mesh uses exactly the native bind poses; this is one renderer
+        // and one shared material. No duplicate skeleton or per-frame mesh work.
+        bool childSkin;
+        Vector3 leftPalmScale, rightPalmScale;
+        void Awake()
+        {
+            if (!rig) return;
+            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            var mesh = Resources.Load<Mesh>("ChildArms/BirthdayHands");
+            var mat = Resources.Load<Material>("ChildArms/BirthdayPaint");
+            if (!skin || !mesh || !mat || !FindArmBones()) return;
+            leftPalmScale = leftHand.localScale * .91f;
+            rightPalmScale = rightHand.localScale * .91f;
+            skin.sharedMesh = mesh;
+            skin.sharedMaterial = WorldStyle.Resolve(mat);
+            childSkin = true;
+        }
+
         public bool IsReady => rig && guardIdle && jabLeft && jabRight;
         public bool NightBound => rope && rope.activeSelf && boundWeight > .90f;
 
@@ -105,8 +124,12 @@ namespace HBA
 
             // Importer's Blender armature is authored in metres at camera height 1.743.
             // Centre it relative to the actual player's camera, independent of the clip's camera bone.
-            rig.transform.SetLocalPositionAndRotation(rigOffset, Quaternion.identity);
-            rig.transform.localScale = Vector3.one * rigScale;
+            // Shorter little arms, scaled about the authored eye height rather than world origin.
+            float reachScale = childSkin ? .86f : 1f;
+            Vector3 childOffset = rigOffset + Vector3.up * (1.743f * rigScale * (1f - reachScale));
+            rig.transform.SetLocalPositionAndRotation(childOffset, Quaternion.identity);
+            rig.transform.localScale = Vector3.one * (rigScale * reachScale);
+            if (childSkin) { leftHand.localScale=leftPalmScale; rightHand.localScale=rightPalmScale; }
             float amount = moving ? 0.012f : 0.003f;
             var bob = new Vector3(Mathf.Sin(bobClock) * amount,
                 -Mathf.Abs(Mathf.Sin(bobClock)) * amount, 0f);
@@ -169,10 +192,11 @@ namespace HBA
             float twist=Vector3.SignedAngle(currentThumb,across,fingers);
             handPose=Quaternion.AngleAxis(twist,fingers)*handPose;
             // Position joint behind the grip; keep the bat attached to the actual solved wrist.
-            Vector3 target=transform.TransformPoint(p.grip)-fingers*.045f;
+            float palmToGrip = childSkin ? .035f : .045f;
+            Vector3 target=transform.TransformPoint(p.grip)-fingers*palmToGrip;
             SolveArm(rightUpper,rightFore,rightHand,target,1f);
             rightHand.rotation=handPose;
-            Vector3 grip=rightHand.position+fingers*.045f;
+            Vector3 grip=rightHand.position+fingers*palmToGrip;
             // Keep the authored left guard pose: lowering it with IK can stretch the PSX shoulder mesh.
             batView.Show(grip,axis,side,p.flex,phase>.23f&&phase<.67f);
         }
@@ -274,8 +298,9 @@ namespace HBA
             Vector3 rd=(rightHand.position-rightFore.position).normalized;
             if(ld.sqrMagnitude<.001f||rd.sqrMagnitude<.001f){HideRope();return;}
             // Independent cuffs follow each real wrist. Their axes are not stretched across the gap.
-            Vector3 lc=leftHand.position-ld*.022f;
-            Vector3 rc=rightHand.position-rd*.022f;
+            float wristBack = childSkin ? .016f : .022f;
+            Vector3 lc=leftHand.position-ld*wristBack;
+            Vector3 rc=rightHand.position-rd*wristBack;
             leftWrap.transform.SetPositionAndRotation(lc,CuffRotation(ld));
             rightWrap.transform.SetPositionAndRotation(rc,CuffRotation(rd));
             Vector3 across=rc-lc;
@@ -291,7 +316,7 @@ namespace HBA
             // The bridge begins on the inner edge of each cuff, not on the knuckles.
             // Only its length changes with movement; the small cuffs remain round.
             bridge.transform.SetPositionAndRotation((lc+rc)*.5f+up*.004f,Quaternion.LookRotation(axis,up));
-            bridge.transform.localScale=new Vector3(Mathf.Max(.04f,span-.052f)/.108f,1,1);
+            bridge.transform.localScale=new Vector3(Mathf.Max(.04f,span-(childSkin ? .042f : .052f))/.108f,1,1);
             if(!rope.activeSelf)rope.SetActive(true);
         }
 
@@ -330,6 +355,9 @@ namespace HBA
             leftWrap=RopePart("Left Wrist Cuff",cuffMesh,mat);
             rightWrap=RopePart("Right Wrist Cuff",cuffMesh,mat);
             bridge=RopePart("Crossed Ties",bridgeMesh,mat);
+            if (childSkin) {
+                leftWrap.transform.localScale = rightWrap.transform.localScale = new Vector3(.84f,.84f,.90f);
+            }
             rope.SetActive(false);
             return true;
         }

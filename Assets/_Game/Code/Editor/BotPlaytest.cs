@@ -344,6 +344,10 @@ namespace HBA.EditorTools
             yield return FreshDay();
             Check(g.Phase == Phase.Day && Progress.D.day == 1 && Dread.Stage == 0, "Fresh birthday without story stages");
             yield return Wait(.22f);
+            var childView = g.fists.psxView;
+            var childSkin = childView ? childView.rig.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
+            Check(childSkin && childSkin.sharedMesh && childSkin.sharedMesh.name == "BirthdayHands",
+                "First-person child skin installed on actual in-game rig");
             BotPlaytest.Shot("prototype_a_day_child_hands");
             var houseAt = g.house.transform;
             yield return HousePhoto("prototype_a_house_day", houseAt.TransformPoint(new Vector3(2.75f,.03f,4.35f)),
@@ -397,6 +401,8 @@ namespace HBA.EditorTools
             Check(g.candy.Live.Any(c => c.IsOrgan) && g.candy.Live.Any(c => !c.IsOrgan), "Only some night candies transform into organs");
             yield return Until(() => g.stalker.Lit, 15);
             Check(g.stalker.gameObject.activeSelf && g.stalker.Lit, "Night llama appears");
+            yield return Until(() => childView && childView.NightBound, 2f);
+            Check(childView && childView.NightBound, "Child wrist restraint follows the actual nighttime skeleton");
             yield return HousePhoto("prototype_a_house_night", houseAt.TransformPoint(new Vector3(2.75f,.03f,4.35f)),
                 houseAt.TransformPoint(new Vector3(0,1.8f,-.8f)));
             yield return HousePhoto("prototype_a_room_doorway", houseAt.TransformPoint(new Vector3(0,.03f,-.38f)),
@@ -468,6 +474,45 @@ namespace HBA.EditorTools
             Check(saved.day == 2 && saved.candy == Progress.D.candy &&
                 saved.wish[(int)WishKind.Strength] == 1 && saved.wish[(int)WishKind.Candle] == 1 &&
                 saved.stage == 0 && !saved.finaleQueued, "Day, candy and purchases persist in test save");
+            // Exercise all three visual modes on test data: fists, bound wrists, and bat.
+            // Use the real punch entry point; look away from targets and restore the pose/levels.
+            int oldStrength = Progress.Level(WishKind.Strength), oldBat = Progress.Level(WishKind.Bat);
+            Vector3 oldFeet = p.transform.position;
+            float oldYaw = p.Yaw, oldPitch = p.Pitch;
+            try
+            {
+                Progress.D.wish[(int)WishKind.Strength] = 3;
+                Progress.D.wish[(int)WishKind.Bat] = 1;
+                p.SetPose(oldFeet, oldYaw + 180f, -15f);
+                WoodenBatView batView = null;
+                yield return Until(() =>
+                {
+                    batView = childView ? childView.GetComponentInChildren<WoodenBatView>(true) : null;
+                    return batView && batView.Ready;
+                }, 2f);
+                yield return Wait(.18f);
+                var batModel = batView ? batView.transform.Find("Blender Wooden Bat") : null;
+                Check(batView && batView.Ready && batModel && batModel.gameObject.activeInHierarchy,
+                    "Child hand bat stance displays loaded Blender weapon");
+                if (batModel)
+                {
+                    BotPlaytest.Shot("prototype_a_child_bat");
+                    yield return Until(() => g.fists.Ready, 2f);
+                    g.fists.RequestPunch();
+                    var trail = batView.GetComponentInChildren<TrailRenderer>(true);
+                    yield return Until(() => trail && trail.emitting, 1f);
+                    Check(trail && trail.emitting && batModel.gameObject.activeInHierarchy,
+                        "Child hand weapon performs actual bat swing");
+                    yield return Until(() => g.fists.Ready, 2f);
+                }
+            }
+            finally
+            {
+                Progress.D.wish[(int)WishKind.Strength] = oldStrength;
+                Progress.D.wish[(int)WishKind.Bat] = oldBat;
+                p.SetPose(oldFeet, oldYaw, oldPitch);
+            }
+            yield return Wait(.16f);
               yield return Upgrades();
               AdminMenu.GoTo(7, 0);
               yield return Until(() => g.Phase == Phase.Day, 20);
