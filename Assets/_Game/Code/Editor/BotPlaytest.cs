@@ -7,6 +7,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace HBA.EditorTools
 {
@@ -200,6 +202,51 @@ namespace HBA.EditorTools
 
         IEnumerator Wait(float seconds) { for (float t = 0; t < seconds; t += Step) yield return null; }
 
+        // Queue a key-down on an isolated test keyboard. Do not call the ritual's
+        // internals: this exercises the exact Input System frame consumed in a real game.
+        IEnumerator PressCandleE()
+        {
+            float end = Time.realtimeSinceStartup + 12f;
+            while (!g.bedtime.AwaitingBlow && Time.realtimeSinceStartup < end) yield return null;
+            if (!g.bedtime.AwaitingBlow) { Check(false, "Candle E prompt reached"); yield break; }
+            var actual = Keyboard.current;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                for (int i = 0; i < 10 && g.bedtime.AwaitingBlow; i++) yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                if (actual != null && actual.added) actual.MakeCurrent();
+            }
+        }
+
+        // Capture the actual game view without editing the scene or leaving the player at the test mark.
+        IEnumerator HousePhoto(string name, Vector3 feet, Vector3 target)
+        {
+            Vector3 was = p.transform.position;
+            float yaw = p.Yaw, pitch = p.Pitch;
+            bool frozen = p.Frozen;
+            try
+            {
+                p.Frozen = true;
+                p.SetPose(feet, yaw, 0);
+                p.LookAt(target);
+                yield return null;
+                yield return null;
+                BotPlaytest.Shot(name);
+            }
+            finally
+            {
+                p.SetPose(was, yaw, pitch);
+                p.Frozen = frozen;
+            }
+        }
+
         // ================= логика без сцены =================
 
         // Real-time benchmark: the regular smoke test deliberately advances simulation faster than real time.
@@ -237,6 +284,7 @@ namespace HBA.EditorTools
             yield return Measure("night horror", 3f);
             HorrorMode.Horror=false;
             g.RequestSleep();
+            yield return PressCandleE();
             end=Time.realtimeSinceStartup+20f;
             while (!g.Wishes.IsOpen && Time.realtimeSinceStartup<end) yield return null;
             Check(g.Wishes.IsOpen,"wish benchmark ready");
@@ -271,11 +319,35 @@ namespace HBA.EditorTools
             Log($"PERF {name}: n={frames.Count} avg={frames.Average():F2}ms p50={pct(frames,.5f):F2} p95={pct(frames,.95f):F2} p99={pct(frames,.99f):F2} max={frames.Last():F2} CPU95={pct(cpus,.95f):F2}ms GC={garbage/frames.Count}B/f maxGC={heapFrameMax} scanMax={scanMax/1000000f:F2}ms draw={UnityStats.drawCalls} tri={UnityStats.triangles}");
         }
 
+        static bool FitsFrame(Camera cam, GameObject subject, float bottom, float top)
+        {
+            foreach (var r in subject.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                var b = r.localBounds;
+                for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    Vector3 uv = cam.WorldToViewportPoint(r.transform.TransformPoint(
+                        b.center + Vector3.Scale(b.extents, new Vector3(x,y,z))));
+                    if (uv.z <= cam.nearClipPlane || uv.x < .05f || uv.x > .95f || uv.y < bottom || uv.y > top)
+                        return false;
+                }
+            }
+            return true;
+        }
+
         // Gameplay-only smoke test. Never uses main save or legacy narrative assumptions.
         IEnumerator PrototypeA()
         {
             yield return FreshDay();
             Check(g.Phase == Phase.Day && Progress.D.day == 1 && Dread.Stage == 0, "Fresh birthday without story stages");
+            yield return Wait(.22f);
+            BotPlaytest.Shot("prototype_a_day_child_hands");
+            var houseAt = g.house.transform;
+            yield return HousePhoto("prototype_a_house_day", houseAt.TransformPoint(new Vector3(2.75f,.03f,4.35f)),
+                houseAt.TransformPoint(new Vector3(0,1.8f,-.8f)));
             Check(!g.stalker.gameObject.activeSelf && !g.finale && Object.FindFirstObjectByType<HorrorMode>(), "Night mechanics installed; no finale");
             Check(g.spots.Hanging.Any(), "Starting pinata is available");
             Check(g.wishes.Count(w => w && w.kind != WishKind.LastWish) == 16, "16 progression wishes");
@@ -325,6 +397,10 @@ namespace HBA.EditorTools
             Check(g.candy.Live.Any(c => c.IsOrgan) && g.candy.Live.Any(c => !c.IsOrgan), "Only some night candies transform into organs");
             yield return Until(() => g.stalker.Lit, 15);
             Check(g.stalker.gameObject.activeSelf && g.stalker.Lit, "Night llama appears");
+            yield return HousePhoto("prototype_a_house_night", houseAt.TransformPoint(new Vector3(2.75f,.03f,4.35f)),
+                houseAt.TransformPoint(new Vector3(0,1.8f,-.8f)));
+            yield return HousePhoto("prototype_a_room_doorway", houseAt.TransformPoint(new Vector3(0,.03f,-.38f)),
+                g.house.momSpot.position + Vector3.up*1.20f);
             Check(!GameObject.Find("Night heartbeat") && !GameObject.Find("Blood splat"), "Night llama has no horror blood or heartbeat when disabled");
             HorrorMode.Horror = true;
             yield return Until(() => GameObject.Find("Blood splat"), 6);
@@ -337,8 +413,27 @@ namespace HBA.EditorTools
             g.RequestSleep();
             yield return Until(() => g.Phase == Phase.Bedtime, 10);
             Check(g.Phase == Phase.Bedtime, "Normal bedtime reached");
+            yield return Until(() => g.bedtime.AwaitingBlow, 6f);
+            yield return Wait(3f);
+            Check(g.bedtime.AwaitingBlow && g.bedtime.flame.gameObject.activeInHierarchy && !g.Wishes.IsOpen,
+                "Candle stays lit until E, no automatic blow");
+            Check(p.cam.enabled && !g.bedtime.sideCam.enabled && !g.bedtime.hero.gameObject.activeInHierarchy &&
+                Vector3.Distance(p.cam.transform.position,g.bedtime.heroHead.position) < .20f && p.Frozen,
+                "Seated first-person camera, no player body or side shot");
+            var framing = p.cam.WorldToViewportPoint(g.bedtime.flame.position);
+            Check(framing.z > .25f && framing.z < .95f && Mathf.Abs(framing.x-.5f)<.15f &&
+                framing.y>.25f && framing.y<.75f, "Candle framed at blowing distance");
+            Check(FitsFrame(p.cam, g.mom.smallCake, .115f, .95f) &&
+                FitsFrame(p.cam, g.mom.head.gameObject, .12f, .95f),
+                "Whole plate, flame and mother's face fit above the interaction prompt");
+            var candleLight = g.bedtime.flame.GetComponentInChildren<Light>();
+            Check(candleLight && candleLight.intensity <= Mom.CandleIntensity + .001f &&
+                candleLight.intensity > .01f && candleLight.range < 1.5f, "Candle uses subdued localized light");
+            BotPlaytest.Shot("prototype_a_candle_ready");
+            yield return PressCandleE();
             yield return Until(() => g.Phase == Phase.Wishing, 30);
-            Check(g.Phase == Phase.Wishing && g.Wishes.IsOpen, "Wish screen opens");
+            Check(g.Phase == Phase.Wishing && g.Wishes.IsOpen && !g.bedtime.flame.gameObject.activeSelf &&
+                !g.bedtime.AwaitingBlow && g.Hud.Fade > .99f, "E extinguishes flame, darkness leads to wishes");
             yield return Wait(.4f);
             var strength = g.wishes.First(w => w.kind == WishKind.Strength);
             var candle = g.wishes.First(w => w.kind == WishKind.Candle);
@@ -366,6 +461,9 @@ namespace HBA.EditorTools
             yield return Until(() => g.Phase == Phase.Day, 20);
             Check(g.Phase == Phase.Day && Progress.D.day == 2 && Dread.Stage == 0 &&
                 !Progress.D.finaleQueued && !g.finale, "Next birthday begins without finale");
+            Check(p.cam.enabled && p.cam.transform.localPosition.sqrMagnitude < .0001f && !p.Frozen &&
+                g.fists.Visible && !g.bedtime.Active && !g.bedtime.sideCam.enabled && !g.bedtime.hero.gameObject.activeSelf,
+                "Next day restores player camera, hands and movement");
             var saved = Progress.Stored();
             Check(saved.day == 2 && saved.candy == Progress.D.candy &&
                 saved.wish[(int)WishKind.Strength] == 1 && saved.wish[(int)WishKind.Candle] == 1 &&
@@ -522,6 +620,7 @@ namespace HBA.EditorTools
                 yield return Until(() => g.Phase == Phase.Bedtime, 10);
                 yield return Wait(1.8f);
                 if (n == 1 || n % 4 == 0) BotPlaytest.Shot($"day{day:00}_3_bedtime");
+                yield return PressCandleE();
                 yield return Until(() => g.Phase == Phase.Wishing, 20);
                 yield return Wait(0.3f);
                 BotPlaytest.Shot($"day{day:00}_4_wishes");
@@ -739,6 +838,7 @@ namespace HBA.EditorTools
                     BotPlaytest.Shot($"stage{s}_7_mirror");
                 }
                 g.RequestSleep();
+                yield return PressCandleE();
                 yield return Until(() => g.Phase == Phase.Wishing, 30);
                 yield return Wait(0.4f);
                 BotPlaytest.Shot($"stage{s}_8_wishes");
@@ -777,6 +877,7 @@ namespace HBA.EditorTools
             yield return Until(() => g.Phase == Phase.Night, 5);
             yield return Wait(4f);
             g.RequestSleep();
+            yield return PressCandleE();
             yield return Until(() => g.Phase == Phase.Wishing, 30);
             yield return Wait(0.4f);
             BotPlaytest.Shot("finale_0_last_wish");

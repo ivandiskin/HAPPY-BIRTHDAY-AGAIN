@@ -45,6 +45,19 @@ namespace HBA
         public static void Scraps(Vector3 pos, Vector3 dir, int count) => Emit(_i ? _i.scraps : null, pos, dir, count, 3.2f);
         public static void Confetti(Vector3 pos, int count) => Emit(_i ? _i.confetti : null, pos, Vector3.up, count, 4.5f);
         public static void Smoke(Vector3 pos, int count, float speed = 0.5f) => Emit(_i ? _i.smoke : null, pos, Vector3.up, count, speed);
+        // One strand of fine smoke over a freshly extinguished wick; reuse the shared emitter.
+        public static void WickSmoke(Vector3 wick, Vector3 breath, int index)
+        {
+            if (!_i || !_i.smoke) return;
+            Vector3 drift = Vector3.Cross(Vector3.up, breath) * (.018f * Mathf.Sin(index * .82f));
+            var p = new ParticleSystem.EmitParams {
+                position = wick, velocity = Vector3.up * (.11f + .012f * index) + breath * (.065f - .008f * index) + drift,
+                startSize = .015f + .001f * index, startLifetime = .46f + .02f * index,
+                startColor = new Color32(198, 192, 186, 150), applyShapeToPosition = false
+            };
+            _i.smoke.Emit(p, 1);
+        }
+
         public static void Sparks(Vector3 pos, int count) => Emit(_i ? _i.sparks : null, pos, Vector3.up, count, 1.4f);
 
         /// <summary>Тёмно-красные капли: разлетаются и падают. Включаются из консоли (HorrorMode.Blood).</summary>

@@ -8,8 +8,8 @@ namespace HBA
     /// <summary>Бесконечный цикл дня рождения (концепт-док, вкладка «Контент»):
     /// утро перед закрытым домом → удары и конфеты, пока горят свечи на большом торте →
     /// гаснет последняя свеча, темнеет, дверь открывается, за игроком плывёт лама на верёвке →
-    /// в спальне мама с маленьким тортом, можно только лечь → «Загадай желание!», герой сам задувает красную свечу →
-    /// дерево желаний в виде торта → «Доброе утро» → снова перед домом.</summary>
+    /// в спальне мама подносит торт, герой садится на кровать и задувает свечу нажатием E →
+    /// дерево желаний в виде пиньяты → «Доброе утро» → снова перед домом.</summary>
     public class Game : MonoBehaviour
     {
         public static Game I { get; private set; }
@@ -247,18 +247,11 @@ namespace HBA
         {
             Phase = Phase.Bedtime;
             player.Frozen = true;
-            PlayerMotor.LockCursor(false);
-            yield return Hud.FadeTo(1f, 0.6f);
+            // The camera remains first person until the fully dark wish transition.
+            PlayerMotor.LockCursor(true);
             stalker.Hide();
             fists.Show(false);
-            bedtime.Begin(Progress.FringeStage);
-            yield return Hud.FadeTo(0f, 0.7f);
-            yield return new WaitForSeconds(0.5f);
-            mom.Say(Dread.MomWish(Dread.Stage), 2.6f);
-            yield return new WaitForSeconds(1.6f);
-            yield return bedtime.Blow();
-            yield return new WaitForSeconds(0.9f);
-            yield return Hud.FadeTo(1f, 0.9f);
+            yield return bedtime.Ritual(this);
 
             Phase = Phase.Wishing;
             _wishesDone = false;

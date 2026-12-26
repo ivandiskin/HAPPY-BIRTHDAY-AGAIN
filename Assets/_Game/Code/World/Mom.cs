@@ -16,12 +16,34 @@ namespace HBA
         bool _holding;
         Quaternion _headBase = Quaternion.identity, _armLBase = Quaternion.identity, _armRBase = Quaternion.identity;
         float _wave, _cakeW;
+        Light _candleLamp;
+        public const float CandleIntensity = .14f;
+        const float CandleRange = 1.35f;
+
 
         void Awake()
         {
             if (head) _headBase = head.localRotation;
             if (armL) _armLBase = armL.localRotation;
             if (armR) _armRBase = armR.localRotation;
+            if (smallCakeFlame)
+            {
+                _candleLamp = smallCakeFlame.GetComponentInChildren<Light>(true);
+                // This small candle lights the tray and her hands, not the whole bedroom.
+                // An instance override keeps the large timer-cake material unchanged.
+                var renderer = smallCakeFlame.GetComponent<Renderer>();
+                if (renderer)
+                {
+                    var paint = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(paint);
+                    Color amber = new(1f, .54f, .105f);
+                    paint.SetColor("_BaseColor", amber);
+                    paint.SetColor("_Color", amber);
+                    paint.SetColor("_EmissionColor", new Color(.8f, .24f, .018f));
+                    renderer.SetPropertyBlock(paint);
+                }
+                RestoreCandleLight();
+            }
         }
 
         public void DayMode(Transform spot)
@@ -39,7 +61,19 @@ namespace HBA
             _holding = true;
             Waving = false;
             if (smallCake) smallCake.SetActive(true);
-            if (smallCakeFlame) smallCakeFlame.gameObject.SetActive(true);
+            if (smallCakeFlame)
+            {
+                RestoreCandleLight();
+                smallCakeFlame.gameObject.SetActive(true);
+            }
+        }
+
+        public void RestoreCandleLight()
+        {
+            if (!_candleLamp) return;
+            _candleLamp.intensity = CandleIntensity;
+            _candleLamp.range = CandleRange;
+            _candleLamp.color = new Color(1f, .62f, .30f);
         }
 
         void Place(Vector3 p, Quaternion r) => transform.SetPositionAndRotation(p, r);
@@ -77,6 +111,19 @@ namespace HBA
             head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(pitch, yaw, 0) * _headBase, 1f - Mathf.Exp(-3f * dt));
         }
 
+        // Arms are single rigid meshes with their origins at the shoulders. Aim the
+        // existing palms just below the rim; the plate itself stays level while offered.
+        void SupportPlate(Transform arm, Quaternion bind, float dt)
+        {
+            if (!arm) return;
+            float side = Mathf.Sign(transform.InverseTransformPoint(arm.position).x);
+            Vector3 palm = smallCake.transform.position + transform.right * (side * .13f) - Vector3.up * .027f;
+            Quaternion basis = arm.parent ? arm.parent.rotation : Quaternion.identity;
+            Vector3 down = transform.rotation * new Vector3(side * .070f, -.622f, .029f);
+            Quaternion target = Quaternion.Inverse(basis) * Quaternion.FromToRotation(down, palm - arm.position) * basis * bind;
+            arm.localRotation = Quaternion.Slerp(arm.localRotation, target, 1f - Mathf.Exp(-16f * dt));
+        }
+
         void LateUpdate()
         {
             float dt = Time.deltaTime;
@@ -85,7 +132,7 @@ namespace HBA
             // голова — за игроком (или за камерой сцены у кровати)
             if (head && g && g.player)
             {
-                Transform target = g.bedtime && g.bedtime.Active ? g.bedtime.heroHead : g.player.cam.transform;
+                Transform target = g.player.cam.transform;
                 if (target)
                 {
                     Vector3 to = transform.InverseTransformPoint(target.position) - transform.InverseTransformPoint(head.position);
@@ -109,6 +156,12 @@ namespace HBA
 
             _cakeW = Mathf.MoveTowards(_cakeW, _holding ? 1f : 0f, dt * 3f);
             _wave += dt * 7f;
+            if (g && g.bedtime && g.bedtime.Active && smallCake)
+            {
+                SupportPlate(armL, _armLBase, dt);
+                SupportPlate(armR, _armRBase, dt);
+                return;
+            }
             if (armR)
             {
                 float side = Mathf.Sign(armR.localPosition.x == 0 ? 1 : armR.localPosition.x);

@@ -396,11 +396,16 @@ namespace HBA
             bool ui = _g.UiBlocksInput;
 
             var f = _g.player.Focused;
-            string prompt = f != null && play && !ui && f.CanInteract ? f.Prompt : "";
+            bool candleReady = phase == Phase.Bedtime && _g.bedtime && _g.bedtime.AwaitingBlow && !ui;
+            string prompt = candleReady ? "Задуть свечу" : f != null && play && !ui && f.CanInteract ? f.Prompt : "";
             if (prompt != _shownPrompt)
             {
                 _shownPrompt = prompt;
                 _prompt.text = string.IsNullOrEmpty(prompt) ? "" : $"<b>[E]</b> {prompt}";
+                var dock = (RectTransform)_prompt.transform.parent;
+                dock.anchorMin = dock.anchorMax = candleReady ? new Vector2(.5f, .075f) : new Vector2(.5f, .5f);
+                dock.anchoredPosition = candleReady ? Vector2.zero : new Vector2(0, -90);
+
             }
             _cross.enabled = play && !ui && !_g.HudHidden;
 
