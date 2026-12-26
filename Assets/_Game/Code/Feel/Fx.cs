@@ -49,13 +49,24 @@ namespace HBA
         public static void WickSmoke(Vector3 wick, Vector3 breath, int index)
         {
             if (!_i || !_i.smoke) return;
-            Vector3 drift = Vector3.Cross(Vector3.up, breath) * (.018f * Mathf.Sin(index * .82f));
+            Vector3 drift = Vector3.Cross(Vector3.up, breath) * (.028f * Mathf.Sin(index * .77f));
             var p = new ParticleSystem.EmitParams {
-                position = wick, velocity = Vector3.up * (.11f + .012f * index) + breath * (.065f - .008f * index) + drift,
-                startSize = .015f + .001f * index, startLifetime = .46f + .02f * index,
-                startColor = new Color32(198, 192, 186, 150), applyShapeToPosition = false
+                position = wick, velocity = Vector3.up * (.16f + .012f * index) + breath * (.11f - .012f * index) + drift,
+                startSize = .017f + .001f * index, startLifetime = .56f + .018f * index,
+                startColor = new Color32(212, 202, 190, 180), applyShapeToPosition = false
             };
             _i.smoke.Emit(p, 1);
+        }
+
+        // One smouldering point at the wick, not a burst of spark particles.
+        public static void WickEmber(Vector3 wick, Vector3 breath)
+        {
+            if (!_i || !_i.sparks) return;
+            _i.sparks.Emit(new ParticleSystem.EmitParams {
+                position = wick, velocity = Vector3.up * .06f + breath * .06f,
+                startSize = .008f, startLifetime = .20f,
+                startColor = new Color32(255, 116, 26, 240), applyShapeToPosition = false
+            }, 1);
         }
 
         public static void Sparks(Vector3 pos, int count) => Emit(_i ? _i.sparks : null, pos, Vector3.up, count, 1.4f);

@@ -436,7 +436,39 @@ namespace HBA.EditorTools
             Check(candleLight && candleLight.intensity <= Mom.CandleIntensity + .001f &&
                 candleLight.intensity > .01f && candleLight.range < 1.5f, "Candle uses subdued localized light");
             BotPlaytest.Shot("prototype_a_candle_ready");
+            Vector3 eyeReady = p.cam.transform.position;
+            Vector3 breathDir = Vector3.ProjectOnPlane(g.bedtime.flame.position - eyeReady, Vector3.up).normalized;
+            Quaternion flameReady = g.bedtime.flame.rotation;
+            var lamp = g.house.nightLights.FirstOrDefault(l => l && l.enabled);
+            float litRoom = lamp ? lamp.intensity : 0f;
+            float backwards = 0f, forwards = 0f, maxBend = 0f;
+            bool smokePhoto = false, bendPhoto = false;
             yield return PressCandleE();
+            for (float t = 0f; t < 1.9f && g.Phase == Phase.Bedtime; t += Step)
+            {
+                float offset = Vector3.Dot(p.cam.transform.position - eyeReady, breathDir);
+                backwards = Mathf.Min(backwards, offset);
+                forwards = Mathf.Max(forwards, offset);
+                if (g.bedtime.flame.gameObject.activeSelf)
+                {
+                    maxBend = Mathf.Max(maxBend, Quaternion.Angle(flameReady, g.bedtime.flame.rotation));
+                    if (!bendPhoto && maxBend > 48f)
+                    {
+                        bendPhoto = true;
+                        BotPlaytest.Shot("prototype_a_candle_breath");
+                    }
+                }
+                else if (!smokePhoto && lamp && lamp.intensity < litRoom * .79f && g.Hud.Fade < .30f)
+                {
+                    smokePhoto = true;
+                    BotPlaytest.Shot("prototype_a_candle_smoke");
+                }
+                yield return null;
+            }
+            Check(backwards < -.02f && forwards > .07f && maxBend > 48f && bendPhoto,
+                "E drives inhale, forward breath and visible flame deflection");
+            Check(lamp && lamp.intensity < litRoom * .22f && smokePhoto &&
+                g.Phase == Phase.Wishing, "Smoke precedes the gentle room-light fade and timely wish screen");
             yield return Until(() => g.Phase == Phase.Wishing, 30);
             Check(g.Phase == Phase.Wishing && g.Wishes.IsOpen && !g.bedtime.flame.gameObject.activeSelf &&
                 !g.bedtime.AwaitingBlow && g.Hud.Fade > .99f, "E extinguishes flame, darkness leads to wishes");

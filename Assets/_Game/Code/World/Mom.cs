@@ -36,7 +36,7 @@ namespace HBA
                 {
                     var paint = new MaterialPropertyBlock();
                     renderer.GetPropertyBlock(paint);
-                    Color amber = new(1f, .54f, .105f);
+                    Color amber = new(1.20f, .82f, .22f);
                     paint.SetColor("_BaseColor", amber);
                     paint.SetColor("_Color", amber);
                     paint.SetColor("_EmissionColor", new Color(.8f, .24f, .018f));
