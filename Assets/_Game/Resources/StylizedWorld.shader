@@ -199,8 +199,17 @@ Shader "HBA/StylizedWorld"
               // The atlas is black everywhere else: no dynamic light or yard wash.
               if (_HBACottageGlow > .5)
               {
-                half3 glow = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
-                rgb += glow * _EmissionColor.rgb * lerp(.10, 2.2, night);
+                // A 4x4 painted atlas has ordinary wood directly above its
+                // glowing window cell. At grazing angles its low mip can carry
+                // window texels onto roof/trim. Only the real glass and lamp
+                // swatch may sample emission, independently of atlas filtering.
+                bool glass = all(i.uv >= float2(.5,.5)) && all(i.uv < float2(.75,.75));
+                bool lantern = all(i.uv >= float2(.766,.063)) && all(i.uv < float2(.814,.125));
+                if (glass || lantern)
+                {
+                    half3 glow = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
+                    rgb += glow * _EmissionColor.rgb * lerp(.10, 2.2, night);
+                }
               }
               #if defined(_EMISSION)
               else rgb += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;

@@ -2,6 +2,7 @@
 Run in Blender background with --python .../stage_cottage.py. For isolated preview:
 -- <output-directory> <atlas-path>. A scene regeneration is neither needed nor wanted."""
 import sys, math, os, random
+from collections import defaultdict
 from pathlib import Path
 import bpy
 from mathutils import Vector
@@ -53,6 +54,93 @@ class Geo:
             key=tuple(sorted((idx[a],idx[b],idx[c])))
             if key in self.faceset:continue
             self.faceset.add(key);self.f.append((idx[a],idx[b],idx[c]));self.t.append((tt[a],tt[b],tt[c]))
+    def clean_coplanar(self):
+        # Only remove positive-area exact-plane overlaps. Adjacent faces, opposing
+        # normals, opening edges and noncoplanar intersections are left unchanged.
+        groups=defaultdict(list); record=[]
+        def cr(a,b,c):return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+        def signed(poly):return .5*sum(poly[j][0]*poly[(j+1)%len(poly)][1]-poly[j][1]*poly[(j+1)%len(poly)][0] for j in range(len(poly)))
+        def area(poly):return abs(signed(poly)) if len(poly)>2 else 0.0
+        def split(poly,a,b,ori):
+            inside=[];outside=[]
+            for j,p in enumerate(poly):
+                q=poly[(j+1)%len(poly)];u=cr(a,b,p)*ori;v=cr(a,b,q)*ori
+                if abs(u)<1e-10:u=0
+                if abs(v)<1e-10:v=0
+                if u>=0:inside.append(p)
+                if u<=0:outside.append(p)
+                if u*v<0:
+                    t=u/(u-v);pt=tuple(p[k]+(q[k]-p[k])*t for k in range(2))
+                    inside.append(pt);outside.append(pt)
+            return inside,outside
+        def bounds(poly):return [(min(v[a] for v in poly),max(v[a] for v in poly)) for a in range(2)]
+        def overlaps(a,b):return all(a[i][0]<b[i][1]-1e-9 and b[i][0]<a[i][1]-1e-9 for i in range(2))
+        def subtract(poly,tri):
+            # Collect disjoint outside fragments; if intersection has no area,
+            # return the untouched polygon instead of introducing a new edge.
+            orig=poly;pieces=[];ori=1 if signed(tri)>0 else -1
+            for i in range(3):
+                poly,out=split(poly,tri[i],tri[(i+1)%3],ori)
+                if area(out)>1e-10:pieces.append(out)
+                if area(poly)<1e-9:return [orig]
+            return pieces
+        for i,ix in enumerate(self.f):
+            pts=[vec(self.v[j]) for j in ix];n=(pts[1]-pts[0]).cross(pts[2]-pts[0]).normalized()
+            ax=max(range(3),key=lambda k:abs(n[k]));other=[k for k in range(3) if k!=ax]
+            key=tuple(round(v,5) for v in [*n,n.dot(pts[0])])
+            poly=[tuple(p[k] for k in other) for p in pts]
+            groups[key].append(i);record.append((pts,n,ax,other,poly,bounds(poly)))
+        # Overlay concerns are small: no more than a few hundred faces share a plane.
+        fragments={};count=0
+        for indices in groups.values():
+            for k,i in enumerate(indices):
+                pts,n,ax,other,poly,bb=record[i];pieces=[poly];changed=False
+                for j in indices[k+1:]:
+                    _,_,_,_,q,qb=record[j]
+                    if not overlaps(bb,qb):continue
+                    next=[]
+                    for piece in pieces:
+                        if not overlaps(bounds(piece),qb):next.append(piece);continue
+                        diff=subtract(piece,q)
+                        if len(diff)!=1 or diff[0] is not piece:changed=True
+                        next.extend(diff)
+                    pieces=next
+                    if not pieces:break
+                if changed:
+                    fragments[i]=pieces;count+=1
+        if not count:return 0
+        oldf=self.f;oldt=self.t;self.f=[];self.t=[];self.faceset=set()
+        def vertex(p):
+            key=tuple(round(float(c),7) for c in p)
+            if key not in self.cache:self.cache[key]=len(self.v);self.v.append(key)
+            return self.cache[key]
+        for i,ix in enumerate(oldf):
+            if i not in fragments:
+                self.f.append(ix);self.t.append(oldt[i]);self.faceset.add(tuple(sorted(ix)));continue
+            pts,n,ax,other,t,_=record[i]
+            den=cr(*t);aa,ab,ac=oldt[i]
+            for poly in fragments[i]:
+                # Poly is a convex fragment of the original triangle. Interpolate
+                # the source UVs barycentrically to preserve the painted details.
+                vv=[];uvs=[]
+                for p in poly:
+                    v=cr(t[0],p,t[2])/den;w=cr(t[0],t[1],p)/den;u=1-v-w
+                    pos=pts[0]*u+pts[1]*v+pts[2]*w
+                    vid=vertex(pos);tex=(aa[0]*u+ab[0]*v+ac[0]*w,aa[1]*u+ab[1]*v+ac[1]*w)
+                    if not vv or vv[-1]!=vid:vv.append(vid);uvs.append(tex)
+                if len(vv)>2 and vv[0]==vv[-1]:vv.pop();uvs.pop()
+                for j in range(1,len(vv)-1):
+                    ids=(vv[0],vv[j],vv[j+1])
+                    if len(set(ids))<3:continue
+                    a,b,c=[vec(self.v[k]) for k in ids];normal=(b-a).cross(c-a)
+                    if normal.length_squared<1e-14:continue
+                    tex=(uvs[0],uvs[j],uvs[j+1])
+                    if normal.dot(n)<0:ids=(ids[0],ids[2],ids[1]);tex=(tex[0],tex[2],tex[1])
+                    key=tuple(sorted(ids))
+                    if key in self.faceset:continue
+                    self.faceset.add(key);self.f.append(ids);self.t.append(tex)
+        print('Cleaned coplanar triangles:',count)
+        return count
     def obj(self,name,mat,root,origin=(0,0,0)):
         me=bpy.data.meshes.new(name);me.from_pydata([vec(p)-vec(origin) for p in self.v],[],self.f);me.materials.append(mat)
         u=me.uv_layers.new(name='Stage paint')
@@ -129,15 +217,15 @@ def shell():
         g.face([(x,d0,ei),(x,d1,ei),(x,yc,ridge)],2,[(0,0),(1,0),(.5,1)],(s,0,0))
         rectYZ(g,s*rw,.075,3.675,0,2.5,4,-s)
         g.box((s*(w+.008),yc,.63),(.09,d1-d0+.04,.12),2);g.box((s*(w+.012),yc,.09),(.105,d1-d0+.12,.18),8)
-        for yy in (d0,d1):g.box((s*(w-.046),yy,ei/2),(.155,.16,ei),2)
-        g.box((s*w,yc,ei-.03),(.115,d1-d0+.12,.13),2)
+        for yy in (d0,d1):g.box((s*(w-.046),yy,1.23),(.155,.16,2.46),2)
+        g.box((s*w,yc,2.435),(.115,d1-d0+.12,.10),2)
     g.panel((-rw,.075,floor),(rw,.075,floor),(rw,3.675,floor),(-rw,3.675,floor),5,(0,0,1))
     g.panel((-rw,.075,2.5),(rw,.075,2.5),(rw,3.675,2.5),(-rw,3.675,2.5),9,(0,0,-1))
     g.box((0,0,.006),(2*hw,.16,.014),2)
     for a,b in ((-w,-.79),(.79,w)):
-        for z,h,t in ((.09,.18,8),(.63,.12,2),(2.48,.12,2)):
+        for z,h,t in ((.09,.18,8),(.63,.12,2),(2.435,.10,2)):
             g.box(((a+b)/2,d0-.029,z),(b-a,.105,h),t)
-    for z,h,t in ((.09,.18,8),(.63,.12,2),(2.48,.12,2)):
+    for z,h,t in ((.09,.18,8),(.63,.12,2),(2.435,.10,2)):
         g.box((0,d1+.03,z),(2*w,.105,h),t)
     # Main gable spans across the facade, with a slight rise at the ends and
     # a different breadth than the projecting steep little porch.
@@ -153,7 +241,7 @@ def shell():
                 p,q=pts[i],pts[j];dx,dy=(q[0]+p[0])/2,(q[1]+p[1])/2-yc
                 g.face([p,q,(q[0],q[1],q[2]-.10),(p[0],p[1],p[2]-.10)],2,normal=(dx,dy,0))
             for sx in (-1,1):
-                g.stick((sx*2.58,yc+sign*sideLen*a,z(a)-.095),(sx*2.58,yc+sign*sideLen*b,z(b)-.095),.115,.095,2)
+                g.stick((sx*2.58,yc+sign*sideLen*a,z(a)-.155),(sx*2.58,yc+sign*sideLen*b,z(b)-.155),.115,.095,2)
     g.box((0,yc,ridge+.013),(5.43,.12,.09),10)
     # Porch. Compact deep entry, no volume in the player's walking aperture.
     pf=-.655;pr=1.46;px=1.08;pz=3.43;pedge=2.29
@@ -164,7 +252,7 @@ def shell():
         cut=.073; inner=.76
         g.roof([p(0,pf),p(0,cut),p(px,cut),p(px,pf)],1,2)
         g.roof([p(0,cut),p(0,pr),p(inner,pr),p(inner,cut)],1,2)
-        g.stick((s*px,pf-.008,pedge-.045),(0,pf-.008,pz-.045),.115,.13,2)
+        g.stick((s*px,pf-.047,pedge-.045),(0,pf-.047,pz-.045),.115,.09,2)
         g.box((s*.885,-.25,1.13),(.145,.77,2.26),2);g.box((s*.885,-.25,.115),(.194,.81,.23),8)
         g.stick((s*.87,pf+.05,1.90),(s*.64,pf+.05,2.25),.085,.09,2)
     g.face([(-1.0,pf+.07,2.29),(1.0,pf+.07,2.29),(0,pf+.07,pz-.11)],2,[(0,0),(1,0),(.5,1)],(0,-1,0))
@@ -174,9 +262,20 @@ def shell():
         for i in range(3):
             x=s*(.10+i*.092);g.box((x,pf+.016,2.98-.061*i),(.034,.025,.13),8)
     g.box((0,pf+.015,2.31),(1.86,.09,.08),2)
-    # Small casing snug around the real moving door.
-    for (a,z),(b,q) in zip(arc,arc[1:]):
-        g.stick((a*1.075,-.119,z+.025),(b*1.075,-.119,q+.025),.085,.08,2)
+    # Continuous mitered casing instead of a ring of intersecting boxes.
+    # The inner jamb preserves clearance for the existing door and hinge.
+    hi=.538;ho=.629
+    def jamb(r):
+        return [(-r,0)]+[(r*math.cos(math.pi*(1-i/16)),spring+r*math.sin(math.pi*(1-i/16))) for i in range(17)]+[(r,0)]
+    ai,ao=jamb(hi),jamb(ho);yf=-.163;yb=-.067
+    for i in range(len(ai)-1):
+        a,b=ai[i],ai[i+1];c,d=ao[i],ao[i+1]
+        g.face([(a[0],yf,a[1]),(b[0],yf,b[1]),(d[0],yf,d[1]),(c[0],yf,c[1])],2,[(0,0),(1,0),(1,1),(0,1)],(0,-1,0))
+        for u,v,n in [(a,b,(-a[0]-b[0],0,2*spring-a[1]-b[1])),(c,d,(c[0]+d[0],0,c[1]+d[1]-2*spring))]:
+            g.face([(u[0],yf,u[1]),(v[0],yf,v[1]),(v[0],yb,v[1]),(u[0],yb,u[1])],2,normal=n)
+    for i in (0,-1):
+        a,c=ai[i],ao[i]
+        g.face([(a[0],yf,a[1]),(c[0],yf,c[1]),(c[0],yb,c[1]),(a[0],yb,a[1])],2,normal=(0,0,-1))
     # Small warm window. Glass is double-sided in wall aperture; casing does
     # not protrude into walk route. Back/inside glow is from painted glass.
     def winFront(cx,y,cz,s,inside=False):
@@ -259,7 +358,11 @@ def door():
             pts=[(x,y,z0),(xx,y,z0),(xx,y,zz),(x,y,z)]
             g.face(pts,3,[((p[0]+hw)/(2*hw),p[2]/(spring+hw)) for p in pts],n)
         g.face([(x,-.03,z),(xx,-.03,zz),(xx,.03,zz),(x,.03,z)],2,normal=((x+xx)/2,0,(z+zz)/2-spring))
-    for s in (-1,1):g.box((s*hw,0,(spring+z0)/2),(.013,.06,spring-z0),2)
+    # Flush side end caps, rather than extra boxes sharing front/back faces.
+    for s in (-1,1):
+        x=s*hw
+        g.face([(x,-.03,z0),(x,.03,z0),(x,.03,spring),(x,-.03,spring)],2,normal=(s,0,0))
+    g.face([(-hw,-.03,z0),(hw,-.03,z0),(hw,.03,z0),(-hw,.03,z0)],2,normal=(0,0,-1))
     for sy in (-1,1):
         for z in (.32,1.50):g.box((-.37,sy*.038,z),(.29,.016,.035),8)
         g.box((.382,sy*.042,1.00),(.066,.024,.14),8)
@@ -291,7 +394,7 @@ def build():
     tex.interpolation='Linear';mat.node_tree.links.new(tex.outputs['Color'],bs.inputs['Base Color'])
     glow=mat.node_tree.nodes.new('ShaderNodeTexImage'); glow.image=bpy.data.images.load(str(atlas.with_name('PaintedCottageGlow.png')));glow.image.pack();glow.image.filepath='//../../Assets/_Game/Art/Textures/PaintedCottageGlow.png'
     mat.node_tree.links.new(glow.outputs['Color'],bs.inputs['Emission Color']);bs.inputs['Emission Strength'].default_value=.65
-    g=shell();sh=g.obj('Shell',mat,root);dg=door();dh=dg.obj('Door',mat,root,(-.525,0,0))
+    g=shell();g.clean_coplanar();sh=g.obj('Shell',mat,root);dg=door();dg.clean_coplanar();dh=dg.obj('Door',mat,root,(-.525,0,0))
     for n,(loc,yaw) in H.SPOTS.items():
         e=C.empty(n,loc,parent=root,size=.25);e.empty_display_type='ARROWS';e.rotation_euler=(0,0,math.radians(yaw))
     e=C.empty('SideCamSpot',H.SIDECAM_LOC,parent=root,size=.25);e.rotation_euler=(H.SIDECAM_TARGET-H.SIDECAM_LOC).to_track_quat('-Y','Z').to_euler()

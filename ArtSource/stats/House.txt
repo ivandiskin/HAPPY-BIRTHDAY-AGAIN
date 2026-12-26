@@ -1,4 +1,4 @@
-Painted stage cottage. Shell: 1820 tris; Door: 240 tris. One common material, two meshes.
+Painted stage cottage. Shell: 1995 tris; Door: 222 tris. One common material, two meshes.
 DoorLightPoint: (0.0, 0.42, 2.2)
 MirrorSpot: (-2.1599999999999997, 2.95, 0.012)
 BedSpot: (1.7199999999999998, 2.625, 0.012)
