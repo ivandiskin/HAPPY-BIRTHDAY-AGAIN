@@ -28,7 +28,6 @@ namespace HBA
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (!Application.isEditor && !Debug.isDebugBuild) return;
             if (!FindFirstObjectByType<DevConsole>())
                 new GameObject("DevConsole").AddComponent<DevConsole>();
         }
