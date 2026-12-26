@@ -1,5 +1,5 @@
 """Bedroom props placed by Unity at the House empties:
-  Bed        kid single bed (headboard, plump pillow, patchwork quilt). Origin floor centre, foot toward -Y.
+  Bed        kid single bed (headboard, plump pillow, embroidered moon quilt). Origin floor centre, foot toward -Y.
   Mirror     root empty (origin bottom centre, faces -Y) > `Frame` (chunky cream frame with pastel beads, feet,
              heart crest) + `Glass` (quad facing -Y, UVs 0..1, origin at the glass centre).
   SmallCake  root mesh (origin plate bottom centre) > `Candle_Red` (origin at the candle base) > empty `Flame`.
@@ -16,11 +16,11 @@ EXTRA = {
     "M_BedFrame": ("94CDEB", 0.8),
     "M_Mattress": ("FDFBF5", 0.9),
     "M_Pillow": ("FFFAF0", 0.9),
-    "M_QuiltBase": ("F28FB8", 0.9),
-    "M_QuiltPink": ("F9B5D0", 0.9),
-    "M_QuiltLilac": ("CDB9F2", 0.9),
-    "M_QuiltMint": ("B4E8D0", 0.9),
-    "M_QuiltYellow": ("FCE397", 0.9),
+    "M_QuiltBase": ("98627C", 0.9),
+    "M_QuiltPink": ("BE8590", 0.9),
+    "M_QuiltLilac": ("75546D", 0.9),
+    "M_QuiltMint": ("789D9D", 0.9),
+    "M_QuiltYellow": ("E9BE80", 0.9),
     "M_MirrorGlass": ("CFE6F0", 0.1),
     "M_BeadPink": ("F9B4CF", 0.5),
     "M_BeadYellow": ("FCE38A", 0.5),
@@ -71,28 +71,13 @@ def build_bed():
     g.add_geo(H.plate_xz(H.heart_outline(0.13), (0, -hy - 0.035, 0.47), 0.02, "M_FringePink", r=0.006))
     # mattress (top at 0.45 = seat height)
     g.add_geo(H.bbox((0.86, 1.83, 0.17), (0, 0.0, 0.365), "M_Mattress", r=0.05, segs=3))
-    # duvet: puffy draped block over the foot 2/3, hem piping, patchwork pillows on top, cream turn-down
-    y0, y1 = -hy + 0.04, 0.36
-    g.add_geo(H.bbox((1.03, y1 - y0, 0.25), (0, (y0 + y1) / 2, 0.36), "M_QuiltBase", r=0.07, segs=4))
-    cols = ["M_QuiltPink", "M_QuiltMint", "M_QuiltYellow", "M_QuiltLilac"]
-    nx, ny = 3, 4
-    cw, cl = 0.92 / nx, (y1 - y0 - 0.12) / ny
-    for i in range(nx):
-        for j in range(ny):
-            cx = -0.46 + cw * (i + 0.5)
-            cy = y0 + 0.03 + cl * (j + 0.5)
-            bm = C.bm_lumpy_box((cw - 0.02, cl - 0.02, 0.05), (cx, cy, 0.485), cuts=2, round_amt=0.6,
-                                jitter=0.002, rng=rng)
-            g.add_geo(C.bm_to_geo(bm, cols[(i + j * 2) % 4]))
-            # button tuft at the cell corners
-            if i > 0 and j > 0:
-                g.add_geo(C.bm_to_geo(C.prim_sphere(0.014, 8, 5), "M_Cream").transformed(
-                    Matrix.Translation((-0.46 + cw * i, y0 + 0.03 + cl * j, 0.49))))
-    g.add_geo(H.bbox((1.06, 0.2, 0.27), (0, y1 - 0.05, 0.37), "M_Cream", r=0.07, segs=4))
-    for sx in (-1, 1):
-        g.add_geo(C.tube_geo([Vector((sx * 0.515, y0 + 0.06, 0.245)), Vector((sx * 0.515, y1 - 0.15, 0.245))],
-                             0.018, "M_Cream", segs=8))
-    g.add_geo(C.tube_geo([Vector((-0.46, y0 - 0.005, 0.245)), Vector((0.46, y0 - 0.005, 0.245))], 0.018, "M_Cream", segs=8))
+    # Single draped quilt with moon applique. Keep the old serialized material
+    # order: scene-authored MeshRenderers explicitly reference those submeshes.
+    import bed_quilt as Q
+    g.add_geo(Q.quilt())
+    # Preserve the deterministic pillow shape from the original bedding.
+    for _ in range(12 * 56 * 3):
+        rng.random()
     # plump pillow (slightly tilted against the headboard)
     bm = C.bm_lumpy_box((0.66, 0.36, 0.2), (0, 0, 0), cuts=5, round_amt=0.75, jitter=0.002, rng=rng)
     # flatten toward the edges and pinch the corners softly (pillow ears)
@@ -103,9 +88,14 @@ def build_bed():
     C.bm_xform(bm, (0, 0.68, 0.535), (-0.22, 0, 0))
     g.add_geo(C.bm_to_geo(bm, "M_Pillow"))
     bm.free()
+    order = ["M_BedFrame", "M_FringeYellow", "M_FringePink", "M_Mattress",
+             Q.BASE, Q.ROSE, Q.BUTTER, Q.TEAL, Q.PLUM, Q.CREAM, "M_Pillow"]
+    assert set(order) == set(g.mats)
+    ordered = sorted(zip(g.faces, g.mats), key=lambda item: order.index(item[1]))
+    g.faces, g.mats = [f for f, _ in ordered], [m for _, m in ordered]
     root = g.to_object("Bed")
     H.finalize(root)
-    C.finish_asset(root, views=[(0.6, -1.0, 0.55), (-1.0, 0.35, 0.35)])
+    C.finish_asset(root, views=[(0.73, -1.0, 0.90), (-1.0, 0.35, 0.49)])
     return root
 
 
