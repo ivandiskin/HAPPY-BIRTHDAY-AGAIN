@@ -174,31 +174,124 @@ namespace HBA
             }
             return batView.Load();
         }
-        void HideBat(){if(batView)batView.Hide();}
+        Vector3 batElbowLocal, batFingersLocal;
+        bool trackingBatPose;
+        // The FBX bone +Y points down the length of the palm; +Z crosses the knuckles
+        // toward index/thumb; +X faces into the curled fingers of the right hand.
+        // Centers the shaft in that pocket, not just a point in front of the wrist.
+        static readonly Vector3 BatGripPocket = new Vector3(.00025f,.00085f,0);
+        const float MaxBatWristFlex = 26f;
+
+        void HideBat()
+        {
+            if (batView) batView.Hide();
+            trackingBatPose = false;
+        }
 
         void ApplyBatPose(float phase,float outTime,float backTime)
         {
             var p=batView.Sample(phase,outTime,backTime);
             Vector3 axis=transform.TransformDirection(p.axis).normalized;
             Vector3 side=transform.TransformDirection(p.side).normalized;
-            // The fingers are bent in the original guard animation. Aim the real hand +Y toward
-            // the grip, perpendicular to the wooden shaft, then roll so its thumb-side crosses it.
-            Vector3 fingers=Vector3.ProjectOnPlane(transform.forward,axis).normalized;
-            if(fingers.sqrMagnitude<.001f)fingers=Vector3.ProjectOnPlane(transform.up,axis).normalized;
-            Quaternion guard=rightHand.rotation;
-            Quaternion handPose=Quaternion.FromToRotation(guard*Vector3.up,fingers)*guard;
-            Vector3 currentThumb=handPose*Vector3.right;
-            Vector3 across=Vector3.Dot(currentThumb,axis)>=0?axis:-axis;
-            float twist=Vector3.SignedAngle(currentThumb,across,fingers);
-            handPose=Quaternion.AngleAxis(twist,fingers)*handPose;
-            // Position joint behind the grip; keep the bat attached to the actual solved wrist.
-            float palmToGrip = childSkin ? .040f : .045f;
-            Vector3 target=transform.TransformPoint(p.grip)-fingers*palmToGrip;
-            SolveArm(rightUpper,rightFore,rightHand,target,1f);
+            Vector3 center=transform.TransformPoint(p.grip);
+            Vector3 shoulder=rightUpper.position, originalElbow=rightFore.position;
+            float upperLength=Vector3.Distance(shoulder,originalElbow);
+            float foreLength=Vector3.Distance(originalElbow,rightHand.position);
+            if(upperLength<.001f || foreLength<.001f) return;
+
+            // Keep the elbow on a continuous bending plane during the entire swing.
+            // The previous *local* pole survives camera motion; a preferred outward pose
+            // on equip prevents the elbow from flipping inward across the chest.
+            Vector3 naturalPole=transform.TransformDirection(new Vector3(.82f,-1.02f,-.16f)).normalized;
+            Vector3 preferred=trackingBatPose ? transform.TransformDirection(batElbowLocal) : naturalPole;
+            float swingGuide=phase<1f ? Mathf.Sin(Mathf.Clamp01(phase)*Mathf.PI) : 0f;
+            float shaftGuide=Mathf.Lerp(.50f,.84f,swingGuide);
+            Vector3 previousFingers=transform.TransformDirection(trackingBatPose
+                ? batFingersLocal : new Vector3(-.32f,.13f,1f)).normalized;
+            float turn=trackingBatPose ? Mathf.Max(.5f, 980f * Mathf.Min(Time.unscaledDeltaTime,.05f)) : 180f;
+
+            // Unity's imported skeleton is in centimetre local units under a scaled root.
+            // Preserve the child scale and find the true center of the curled hand.
+            Vector3 pocket=Vector3.Scale(BatGripPocket,rightHand.lossyScale);
+            Quaternion estimate=GripRotation(previousFingers,axis,out _);
+            Vector3 target=center-estimate*pocket;
+            Vector3 elbow=originalElbow,wrist=rightHand.position,pole=preferred;
+            Quaternion handPose=estimate;
+            Vector3 shaft=axis;
+            // A second position refinement keeps the authored swing path close to the
+            // solved moving hand without forcing wrist hyperextension.
+            for(int pass=0;pass<2;pass++)
+            {
+                BatElbow(shoulder,upperLength,foreLength,target,axis,preferred,naturalPole,shaftGuide,turn,out elbow,out wrist,out pole);
+                handPose=GripRotation((wrist-elbow).normalized,axis,out shaft);
+                if(pass==0) target=Vector3.Lerp(target,center-handPose*pocket,.62f);
+            }
+
+            Vector3 upperBefore=rightFore.position-shoulder;
+            if(upperBefore.sqrMagnitude>1e-6f)
+                rightUpper.rotation=Quaternion.FromToRotation(upperBefore,elbow-shoulder)*rightUpper.rotation;
+            Vector3 foreDirection=(wrist-elbow).normalized;
+            // Rotate the forearm's roll with its hand as well: without this the sleeve
+            // and wrist twist in opposite directions even if their long axes agree.
+            Vector3 foreThumb=Vector3.ProjectOnPlane(shaft,foreDirection).normalized;
+            if(foreThumb.sqrMagnitude>.0001f)
+                rightFore.rotation=Quaternion.LookRotation(foreThumb,foreDirection);
+            else
+                rightFore.rotation=Quaternion.FromToRotation(rightHand.position-rightFore.position,foreDirection)*rightFore.rotation;
             rightHand.rotation=handPose;
-            Vector3 grip=rightHand.position+fingers*palmToGrip;
-            // Keep the authored left guard pose: lowering it with IK can stretch the PSX shoulder mesh.
-            batView.Show(grip,axis,side,p.flex,phase>.23f&&phase<.67f);
+
+            batElbowLocal=transform.InverseTransformDirection(pole);
+            batFingersLocal=transform.InverseTransformDirection(handPose*Vector3.up);
+            trackingBatPose=true;
+            // The handle runs through the palm at all times, including strike and recovery.
+            batView.Show(rightHand.TransformPoint(BatGripPocket),shaft,side,p.flex,phase>.23f&&phase<.67f);
+        }
+
+        static Quaternion GripRotation(Vector3 foreDirection,Vector3 axis,out Vector3 shaft)
+        {
+            Vector3 neutral=foreDirection.normalized;
+            Vector3 want=Vector3.ProjectOnPlane(neutral,axis);
+            if(want.sqrMagnitude<.00001f) want=Vector3.ProjectOnPlane(Vector3.right,axis);
+            if(want.sqrMagnitude<.00001f) want=Vector3.ProjectOnPlane(Vector3.up,axis);
+            Vector3 fingers=Vector3.RotateTowards(neutral,want.normalized,MaxBatWristFlex*Mathf.Deg2Rad,0).normalized;
+            // Preserve the authored shaft except where it would exceed the natural wrist
+            // limit. Any slight remaining angle is absorbed by the weapon, not by skin.
+            shaft=Vector3.ProjectOnPlane(axis,fingers).normalized;
+            if(shaft.sqrMagnitude<.00001f) shaft=Vector3.ProjectOnPlane(Vector3.up,fingers).normalized;
+            return Quaternion.LookRotation(shaft,fingers);
+        }
+
+        static void BatElbow(Vector3 shoulder,float a,float b,Vector3 desired,Vector3 axis,
+            Vector3 preferred,Vector3 naturalPole,float shaftGuide,float turn,out Vector3 elbow,out Vector3 wrist,out Vector3 pole)
+        {
+            Vector3 d=desired-shoulder;
+            if(d.sqrMagnitude<.000001f) d=Vector3.forward*.01f;
+            float distance=Mathf.Clamp(d.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
+            d.Normalize();
+            wrist=shoulder+d*distance;
+            float projection=(a*a+distance*distance-b*b)/(2f*distance);
+            float height=Mathf.Sqrt(Mathf.Max(0,a*a-projection*projection));
+            pole=Vector3.ProjectOnPlane(preferred,d).normalized;
+            if(pole.sqrMagnitude<.0001f) pole=Vector3.ProjectOnPlane(Vector3.down,d).normalized;
+            Vector3 planeAxis=Vector3.ProjectOnPlane(axis,d);
+            float magnitude=planeAxis.magnitude;
+            if(magnitude>.0001f && height>.0001f)
+            {
+                planeAxis/=magnitude;
+                // On the elbow circle, choose the tangent nearest the previous pose
+                // that makes wrist-elbow perpendicular to the intended handle.
+                float k=Mathf.Clamp((distance-projection)*Vector3.Dot(d,axis)/(height*magnitude),-.999f,.999f);
+                Vector3 cross=Vector3.Cross(d,planeAxis).normalized;
+                Vector3 u=planeAxis*k;
+                Vector3 v=cross*Mathf.Sqrt(1f-k*k);
+                Vector3 best=Vector3.Dot(u+v,pole) > Vector3.Dot(u-v,pole) ? u+v : u-v;
+                float blend=Mathf.InverseLerp(.03f,.20f,magnitude)*shaftGuide;
+                Vector3 neutralPole=Vector3.ProjectOnPlane(naturalPole,d).normalized;
+                if(neutralPole.sqrMagnitude<.0001f) neutralPole=pole;
+                Vector3 goal=Vector3.Slerp(neutralPole,best,blend).normalized;
+                pole=Vector3.RotateTowards(pole,goal,turn*Mathf.Deg2Rad,0).normalized;
+            }
+            elbow=shoulder+d*projection+pole*height;
         }
 
         bool FindArmBones()

@@ -529,13 +529,43 @@ namespace HBA.EditorTools
                 if (batModel)
                 {
                     BotPlaytest.Shot("prototype_a_child_bat");
+                    var joints = childView.rig.GetComponentsInChildren<Transform>(true);
+                    var fore = joints.FirstOrDefault(x => x.name == "forearm.R");
+                    var hand = joints.FirstOrDefault(x => x.name == "hand.R");
+                    Check(fore && hand, "Bat wrist uses the actual right arm joints");
+                    float maxFlex=0f, maxGripMiss=0f, minAxisDot=1f;
+                    void SampleWrist()
+                    {
+                        if(!fore || !hand) return;
+                        maxFlex=Mathf.Max(maxFlex,Vector3.Angle(hand.position-fore.position,hand.up));
+                        maxGripMiss=Mathf.Max(maxGripMiss,Vector3.Distance(batView.transform.position,
+                            hand.TransformPoint(new Vector3(.00025f,.00085f,0))));
+                        minAxisDot=Mathf.Min(minAxisDot,Vector3.Dot(hand.forward,batView.transform.up));
+                    }
+                    SampleWrist();
                     yield return Until(() => g.fists.Ready, 2f);
                     g.fists.RequestPunch();
                     var trail = batView.GetComponentInChildren<TrailRenderer>(true);
-                    yield return Until(() => trail && trail.emitting, 1f);
-                    Check(trail && trail.emitting && batModel.gameObject.activeInHierarchy,
+                    bool swung=false;int samples=0;
+                    // Observe the actual weapon and skin through its complete swing, not
+                    // a static grip: check neutral wrist and attachment on every frame.
+                    for (int frame=0;frame<90;frame++)
+                    {
+                        yield return null;
+                        SampleWrist();samples++;
+                        if(frame==2) BotPlaytest.Shot("prototype_a_bat_windup");
+                        if(!swung && trail && trail.emitting)
+                        {
+                            swung=true;
+                            BotPlaytest.Shot("prototype_a_bat_contact");
+                        }
+                        if(g.fists.Ready) break;
+                    }
+                    Check(swung && batModel.gameObject.activeInHierarchy,
                         "Child hand weapon performs actual bat swing");
-                    yield return Until(() => g.fists.Ready, 2f);
+                    Check(samples>3 && maxFlex<=26.6f, $"Bat grip wrist flex remains natural across all {samples} frames (max {maxFlex:F1}°)");
+                    Check(minAxisDot>.999f && maxGripMiss<.002f,
+                        $"Handle remains inside the palm throughout swing (offset {maxGripMiss*1000f:F2} mm)");
                 }
             }
             finally
