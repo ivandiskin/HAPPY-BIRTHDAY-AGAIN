@@ -24,6 +24,74 @@ namespace HBA
         WoodenBatView batView;
         GameObject cachedRig, rope, leftWrap, rightWrap, bridge;
         Animator poseAnimator;
+        Transform[] authoredBones;
+        Vector3[] authoredPositions, authoredScales;
+        Quaternion[] authoredRotations;
+        AnimationClip sampledClip;
+
+        // SampleAnimation is not a full pose reset: compressed clips may omit
+        // constant channels. Restore the authored skeleton on clip changes,
+        // and undo our own IK overrides before sampling the next frame.
+        Transform[] overrideBones;
+        Quaternion[] overrideRotations;
+        bool hasOverrides;
+
+        void RestoreOverrides()
+        {
+            if (!hasOverrides) return;
+            for (int i = 0; i < overrideBones.Length; i++)
+                if (overrideBones[i]) overrideBones[i].localRotation = overrideRotations[i];
+            hasOverrides = false;
+        }
+
+        void SampleAuthored(AnimationClip clip, float time)
+        {
+            RestoreOverrides();
+            if (authoredBones == null)
+            {
+                var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                authoredBones = skin ? skin.bones : System.Array.Empty<Transform>();
+                authoredPositions = new Vector3[authoredBones.Length];
+                authoredScales = new Vector3[authoredBones.Length];
+                authoredRotations = new Quaternion[authoredBones.Length];
+                for (int i = 0; i < authoredBones.Length; i++)
+                {
+                    var bone = authoredBones[i];
+                    if (!bone) continue;
+                    authoredPositions[i] = bone.localPosition;
+                    authoredScales[i] = bone.localScale;
+                    authoredRotations[i] = bone.localRotation;
+                }
+            }
+            if (sampledClip != clip)
+            {
+                for (int i = 0; i < authoredBones.Length; i++)
+                {
+                    var bone = authoredBones[i];
+                    if (!bone) continue;
+                    bone.localPosition = authoredPositions[i];
+                    bone.localRotation = authoredRotations[i];
+                    bone.localScale = authoredScales[i];
+                }
+                sampledClip = clip;
+            }
+            clip.SampleAnimation(rig, time);
+        }
+
+        void SaveOverrides()
+        {
+            if (overrideBones == null || overrideBones.Length != 6 + (batGripBones?.Length ?? 0))
+            {
+                overrideBones = new Transform[6 + (batGripBones?.Length ?? 0)];
+                overrideRotations = new Quaternion[overrideBones.Length];
+                overrideBones[0] = leftUpper; overrideBones[1] = leftFore; overrideBones[2] = leftHand;
+                overrideBones[3] = rightUpper; overrideBones[4] = rightFore; overrideBones[5] = rightHand;
+                if (batGripBones != null) System.Array.Copy(batGripBones, 0, overrideBones, 6, batGripBones.Length);
+            }
+            for (int i = 0; i < overrideBones.Length; i++)
+                if (overrideBones[i]) overrideRotations[i] = overrideBones[i].localRotation;
+            hasOverrides = true;
+        }
         Mesh cuffMesh, bridgeMesh;
         Material fallbackRopeMaterial;
         Transform leftUpper, leftFore, leftHand, rightUpper, rightFore, rightHand;
@@ -95,6 +163,9 @@ namespace HBA
             bool night = Game.I && Game.I.Phase == Phase.Night;
             if (visibility <= 0.01f)
             {
+                RestoreOverrides();
+                sampledClip = null;
+                kickPos = kickPosVel = kickRot = kickRotVel = Vector3.zero;
                 rig.SetActive(false);
                 boundWeight = 0f;
                 HideRope();HideBat();
@@ -115,12 +186,12 @@ namespace HBA
                 float normalized = elapsed < outTime
                     ? Mathf.Lerp(0f, contactSample, Mathf.Pow(Mathf.Clamp01(elapsed / Mathf.Max(outTime, 0.001f)), 1.5f))
                     : Mathf.Lerp(contactSample, 1f, Mathf.Pow(Mathf.Clamp01((elapsed - outTime) / Mathf.Max(backTime, 0.001f)), 1.25f));
-                clip.SampleAnimation(rig, normalized * clip.length);
+                SampleAuthored(clip, normalized * clip.length);
                 // The guard clips begin and end in the same stance, so recovery returns to a stable idle.
                 idleClock = 0f;
             }
             else
-                guardIdle.SampleAnimation(rig, Mathf.Repeat(idleClock, guardIdle.length));
+                SampleAuthored(guardIdle, Mathf.Repeat(idleClock, Mathf.Max(.001f, guardIdle.length)));
 
             // Importer's Blender armature is authored in metres at camera height 1.743.
             // Centre it relative to the actual player's camera, independent of the clip's camera bone.
@@ -142,12 +213,18 @@ namespace HBA
             // Sampling the guard/jabs every frame restores the unmodified authored rig in daylight.
             if (boundWeight > .001f && !punching && FindArmBones())
             {
-                ApplyBindingPose();
+                SaveOverrides(); ApplyBindingPose();
                 if (night && boundWeight > .74f) FollowWrists();
                 else HideRope();
             }
             else HideRope();
-            if(useBat && boundWeight < .05f && FindArmBones()) ApplyBatPose(attackPhase,outTime,backTime);
+            if(useBat && boundWeight < .001f && FindArmBones())
+            {
+                LoadBatGripPose();
+                SaveOverrides();
+                ApplyFreeHandPose(attackPhase);
+                ApplyBatPose(attackPhase,outTime,backTime);
+            }
             else HideBat();
         }
 
@@ -224,6 +301,20 @@ namespace HBA
         {
             if (batView) batView.Hide();
             trackingBatPose = false;
+        }
+
+        // With the bat equipped the empty hand is relaxed rather than frozen in
+        // its fighting guard. It counterbalances the swing and settles at rest.
+        void ApplyFreeHandPose(float phase)
+        {
+            float swing = phase < 1f ? Mathf.Sin(Mathf.Clamp01(phase) * Mathf.PI) : 0f;
+            Vector3 original = leftHand.position - leftFore.position;
+            Quaternion rotation = leftHand.rotation;
+            Vector3 offset = new Vector3(-.025f - .022f * swing, -.065f + .02f * swing, -.035f + .05f * swing);
+            SolveArm(leftUpper, leftFore, leftHand, leftHand.position + transform.TransformVector(offset), -1f);
+            Vector3 resolved = leftHand.position - leftFore.position;
+            if (original.sqrMagnitude > .000001f && resolved.sqrMagnitude > .000001f)
+                leftHand.rotation = Quaternion.FromToRotation(original, resolved) * rotation;
         }
 
         void ApplyBatPose(float phase,float outTime,float backTime)

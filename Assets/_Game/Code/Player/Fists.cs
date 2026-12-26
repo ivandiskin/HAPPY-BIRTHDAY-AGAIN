@@ -37,7 +37,7 @@ namespace HBA
             {
                 var g = Game.I;
                 var b = g ? g.balance : null;
-                return b ? Mathf.Lerp(1f, b.comboInterval, Combo / (float)Mathf.Max(1, b.comboFull)) * g.PunchTempo : 1f;
+                return b ? Mathf.Max(.05f, Mathf.Lerp(1f, b.comboInterval, Combo / (float)Mathf.Max(1, b.comboFull)) * g.PunchTempo) : 1f;
             }
         }
         public float EffectiveCooldown => Mathf.Max(Game.I && Game.I.balance ? Game.I.balance.punchInterval : 0.48f,
@@ -74,7 +74,7 @@ namespace HBA
         public void RequestPunch()
         {
             var g = Game.I;
-            if (!Visible || g == null || (g.Phase != Phase.Day && g.Phase != Phase.Morning)) return;
+            if (!Visible || g == null || g.UiBlocksInput || !CanPunch) return;
             if (!Ready) { _buffered = Time.time; return; }
             _buffered = -10f;
             _last = Time.time;
@@ -102,17 +102,18 @@ namespace HBA
             _show = Mathf.MoveTowards(_show, Visible ? 1f : 0f, dt * 4f);
             var g = Game.I;
             if (Combo > 0 && Time.time - _lastHit > (g && g.balance ? g.balance.comboWindow : 1.7f)) Combo = 0;
-            if (Time.time - _buffered <= BufferTime && Ready) RequestPunch();
+            if (Visible && CanPunch && !(g && g.UiBlocksInput) && Time.time - _buffered <= BufferTime && Ready) RequestPunch();
             bool moving = g && g.player && g.player.Moving;
             _bob += dt * (moving ? 9f : 1.6f);
-            if (!CanPunch)
+            if (!CanPunch || !Visible || (g && g.UiBlocksInput))
             {
                 _activePunchSide = -1;
                 _t[0] = _t[1] = 1f;
                 _struck[0] = _struck[1] = true;
+                _buffered = -10f;
             }
-            float activeOut=(_attackWithBat?batOutTime:outTime)*_rate;
-            float activeBack=(_attackWithBat?batBackTime:backTime)*_rate;
+            float activeOut=Mathf.Max(.001f, (_attackWithBat?batOutTime:outTime)*_rate);
+            float activeBack=Mathf.Max(.001f, (_attackWithBat?batBackTime:backTime)*_rate);
             float total = activeOut + activeBack;
             for (int i = 0; i < 2; i++)
             {
@@ -123,6 +124,8 @@ namespace HBA
                 }
                 if (!psxView) Pose(i);
             }
+            if (_activePunchSide >= 0 && _t[_activePunchSide] >= 1f)
+                _activePunchSide = -1;
             if (psxView) psxView.RenderPose(_activePunchSide, _activePunchSide < 0 ? 1f : _t[_activePunchSide],
                 activeOut, activeBack, _show, moving, dt, CanPunch && (_activePunchSide>=0&&_t[_activePunchSide]<1f?_attackWithBat:BatEquipped));
         }

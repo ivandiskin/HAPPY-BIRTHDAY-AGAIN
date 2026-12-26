@@ -646,6 +646,9 @@ namespace HBA.EditorTools
                         RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);
                         Object.Destroy(tex);Object.Destroy(temp);
                     }
+                    var freeHand = joints.FirstOrDefault(x => x.name == "hand.L");
+                    float maxFreeHandMovement=0f;
+                    Vector3 leftRest = childView.transform.InverseTransformPoint(freeHand.position);
                     SampleWrist();
                     MacroGrip("prototype_a_bat_grip_closeup",new Vector3(.0034f,.0022f,.0012f));
                     yield return Until(() => g.fists.Ready, 2f);
@@ -658,6 +661,7 @@ namespace HBA.EditorTools
                     {
                         yield return null;
                         SampleWrist();samples++;
+                        maxFreeHandMovement=Mathf.Max(maxFreeHandMovement,Vector3.Distance(leftRest,childView.transform.InverseTransformPoint(freeHand.position)));
                         if(frame==2)
                         {
                             yield return new WaitForEndOfFrame();
@@ -672,6 +676,17 @@ namespace HBA.EditorTools
                             BotPlaytest.Shot("prototype_a_bat_contact");
                         }
                         if(g.fists.Ready) break;
+                    }
+                    Check(swung && g.fists.Ready && trail && !trail.emitting, "Swing reaches idle and releases trail");
+                    Check(maxFreeHandMovement > .01f, $"Empty hand counterbalances the swing ({maxFreeHandMovement*100f:F1} cm)");
+                    yield return Wait(.3f);
+                    Check(Vector3.Distance(leftRest,childView.transform.InverseTransformPoint(freeHand.position)) < .03f, "Empty hand settles back into idle");
+                    for(int repeat=0;repeat<4;repeat++)
+                    {
+                        yield return Until(()=>g.fists.Ready,2f);
+                        g.fists.RequestPunch();
+                        yield return Until(()=>g.fists.Ready,2f);
+                        Check(g.fists.Ready && !trail.emitting, $"Repeated swing {repeat+1} returns to idle");
                     }
                     Check(swung && batModel.gameObject.activeInHierarchy,
                         "Child hand weapon performs actual bat swing");
