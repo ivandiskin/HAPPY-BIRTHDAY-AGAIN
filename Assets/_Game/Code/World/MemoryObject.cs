@@ -100,7 +100,7 @@ namespace HBA
         {
             var g = Game.I;
             if (!g) return;
-            Progress.FindMemory(kind);
+            if (kind != MemoryKind.MusicBox) return;
             if (g.sfx) Sfx.Play(g.sfx.nudge, transform.position, 0.6f);
             switch (kind)
             {

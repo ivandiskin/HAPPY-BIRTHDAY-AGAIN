@@ -215,6 +215,7 @@ namespace HBA.EditorTools
         public static WishData[] LoadWishes() =>
             AssetDatabase.FindAssets("t:WishData", new[] { Data + "/Wishes" })
                 .Select(g => AssetDatabase.LoadAssetAtPath<WishData>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(w => w && w.kind != WishKind.LastWish)
                 .OrderBy(w => w.treePos.x).ThenBy(w => w.treePos.y).ToArray();
 
         public static void EnsureWishes()
@@ -288,8 +289,6 @@ namespace HBA.EditorTools
             W("07_Arch", WishKind.Arch, Y, 3.5f, 1, 220, 1f, 1, "Радужная арка",
                 "В дальней стене откроется арка. За ней поляна с одной большой пиньятой. Хватит ли свечей?", wide);
             // Не навык: бесплатная точка в конце дерева. Когда она видна и доступна, решает Dread.
-            W("16_LastWish", WishKind.LastWish, C, 0.1f, 2.95f, 0, 1f, 1, "Последнее желание",
-                "Чтобы этот день рождения наконец закончился.");
         }
     }
 }

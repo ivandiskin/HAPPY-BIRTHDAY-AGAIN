@@ -18,7 +18,7 @@ namespace HBA.EditorTools
         // люк в потолке над двором (между игроком и деревом)
         const float HoleX0 = -0.7f, HoleX1 = 0.7f, HoleZ0 = 1.3f, HoleZ1 = 2.7f;
 
-        [MenuItem("HBA/Добавить недостающее для сюжета")]
+        [MenuItem("HBA/Добавить глаз и шкатулку")]
         public static void InstallHorrorMenu()
         {
             if (EditorApplication.isPlaying || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -48,7 +48,7 @@ namespace HBA.EditorTools
                 AssetsBuilder.EnsureWishes();
                 game.wishes = AssetsBuilder.LoadWishes();
                 AddHorror(game);
-                foreach (var o in new Object[] { game, game.unraveling, game.finale, game.candy }) EditorUtility.SetDirty(o);
+                foreach (var o in new Object[] { game, game.unraveling, game.candy }) EditorUtility.SetDirty(o);
                 AssetDatabase.SaveAssets();
                 EditorSceneManager.MarkSceneDirty(scene);
                 if (!EditorSceneManager.SaveScene(scene)) throw new System.InvalidOperationException("Сцена Main не сохранилась");
@@ -59,121 +59,29 @@ namespace HBA.EditorTools
 
         static void AddHorror(Game game)
         {
-            var sys = game.transform;
             var env = game.pavilion.transform;
-            var atmo = game.atmosphere;
-            if (!game.unraveling) game.unraveling = Empty("Unraveling", sys).AddComponent<Unraveling>();
-            if (!game.finale) game.finale = Empty("Finale", sys).AddComponent<Finale>();
-            var un = game.unraveling;
-            var fin = game.finale;
-
-            // Стены двора берём из самой сцены: их двигали руками.
             var ceiling = env.Find("Ceiling");
-            if (!ceiling) throw new System.InvalidOperationException("Не найден Pavilion/Ceiling");
-            Bounds yard = ceiling.GetComponent<Renderer>().bounds;
-            float xl = yard.min.x, xr = yard.max.x, zb = yard.min.z, zf = yard.max.z, h = yard.center.y;
-            Vector3 cake = game.cake.transform.position;
-
+            if (!ceiling) throw new System.InvalidOperationException("Missing Pavilion/Ceiling");
+            if (!game.unraveling) game.unraveling = Empty("Unraveling", game.transform).AddComponent<Unraveling>();
+            var un = game.unraveling;
             var root = GameObject.Find("Horror");
             var props = (root ? root : Empty("Horror", null)).transform;
-
-            // ---------- высокий ----------
-            if (!un.figure) un.figure = BuildFigure(props);
-            if (!fin.figure) fin.figure = un.figure;
-
-            // ---------- вещи ----------
-            if (un.memories == null || un.memories.Length == 0 || un.memories.Any(m => !m)) un.memories = BuildMemories(props, yard, cake).ToArray();
-
-            // ---------- гости, которые не пришли ----------
-            if (!un.guestTable) un.guestTable = BuildGuestTable(props);
-
-            // ---------- двор склеен ----------
-            if (un.tape == null || un.tape.Length == 0)
-            {
-                var group = Empty("Tape", props).transform;
-                var tapeMat = Mat("MaskingTape", new Color(0.93f, 0.87f, 0.7f), 0.05f);
-                var tape = new List<GameObject>();
-                void Tape(Vector3 p, float turn, Vector3 size, bool side)
-                    => tape.Add(Prim(PrimitiveType.Cube, group, p, size, tapeMat, side ? new Vector3(turn, 0, 0) : new Vector3(0, 0, turn), false, "Tape"));
-                // вертикальные полоски по углам и крест-накрест на шве стены и потолка
-                Tape(new Vector3(xl + 0.012f, h * 0.5f, zf - 0.05f), 0, new Vector3(0.01f, h, 0.09f), true);
-                Tape(new Vector3(xr - 0.05f, h * 0.5f, zf - 0.012f), 0, new Vector3(0.09f, h, 0.01f), false);
-                Tape(new Vector3(xl + 0.012f, h * 0.5f, zb + 0.05f), 0, new Vector3(0.01f, h, 0.09f), true);
-                Tape(new Vector3(xl + 0.012f, h - 0.25f, 1.2f), 35, new Vector3(0.01f, 0.07f, 0.8f), true);
-                Tape(new Vector3(xl + 0.012f, h - 0.25f, 1.2f), -35, new Vector3(0.01f, 0.07f, 0.8f), true);
-                Tape(new Vector3(-2.2f, h - 0.2f, zf - 0.012f), 30, new Vector3(0.9f, 0.07f, 0.01f), false);
-                Tape(new Vector3(2.8f, 0.25f, zf - 0.012f), -20, new Vector3(0.7f, 0.07f, 0.01f), false);
-                Tape(new Vector3(xl + 0.012f, 0.3f, -2.5f), 15, new Vector3(0.01f, 0.07f, 0.9f), true);
-                foreach (var t in tape) t.SetActive(false);
-                un.tape = tape.ToArray();
-            }
-
-            // ---------- роспись отклеивается, под ней картон ----------
-            if (un.peel == null || un.peel.Length == 0)
-            {
-                var group = Empty("Peel", props).transform;
-                var card = Mat("Cardboard", new Color(0.72f, 0.56f, 0.39f), 0.03f);
-                var cardDark = Mat("CardboardDark", new Color(0.45f, 0.34f, 0.24f), 0.03f);
-                un.peel = new[]
-                {
-                    Prim(PrimitiveType.Cube, group, new Vector3(xl + 0.015f, 2.7f, -0.8f), new Vector3(0.01f, 1.1f, 1.5f), card, default, false, "Peel_Card"),
-                    Prim(PrimitiveType.Cube, group, new Vector3(xl + 0.2f, 3.35f, -0.8f), new Vector3(0.01f, 0.5f, 1.5f), Mat("MuralBack", new Color(0.92f, 0.9f, 0.86f)), new Vector3(0, 0, -55), false, "Peel_Flap"),
-                    Prim(PrimitiveType.Cube, group, new Vector3(3.0f, 3.4f, zf - 0.015f), new Vector3(1.3f, 0.9f, 0.01f), card, default, false, "Peel_Card2"),
-                    Prim(PrimitiveType.Cube, group, new Vector3(3.0f, 3.4f, zf - 0.02f), new Vector3(0.9f, 0.04f, 0.01f), cardDark, new Vector3(0, 0, 4), false, "Peel_Corrugation"),
-                    Prim(PrimitiveType.Cube, group, new Vector3(3.0f, 3.25f, zf - 0.02f), new Vector3(0.9f, 0.04f, 0.01f), cardDark, new Vector3(0, 0, 3), false, "Peel_Corrugation"),
-                };
-                foreach (var p in un.peel) p.SetActive(false);
-            }
-
-            // ---------- сдувшийся шар: у торта, со стороны игрока ----------
-            if (!un.balloonDeflated && Has("BalloonDeflated"))
-            {
-                un.balloonDeflated = Model("BalloonDeflated", props, new Vector3(cake.x + 0.75f, 0f, cake.z - 0.55f), 40f, 1.4f);
-                un.balloonDeflated.name = "BalloonDeflated";
-                un.balloonDeflated.SetActive(false);
-            }
-
-            // ---------- где он стоит ----------
-            if (un.glimpseSpots == null || un.glimpseSpots.Length == 0)
-            {
-                var spots = Empty("GlimpseSpots", props).transform;
-                Vector3[] gs = { new(xl + 0.9f, 0, zf - 0.8f), new(xr - 0.8f, 0, zf - 0.8f), new(xl + 0.8f, 0, -0.4f), new(xr - 0.8f, 0, 0.6f), new(0.2f, 0, zf - 0.6f), new(xl + 0.9f, 0, 3.9f) };
-                un.glimpseSpots = gs.Select((p, i) => Empty("Glimpse_" + i, spots, p).transform).ToArray();
-                if (!un.watchSpot) un.watchSpot = Empty("WatchSpot", spots, new Vector3(3.3f, 0, zf - 1.2f)).transform;
-            }
-
-            // ---------- люк и глаз ----------
             if (!un.ceilingWhole) un.ceilingWhole = ceiling.gameObject;
             if (!un.ceilingHoled) un.ceilingHoled = BuildHoledCeiling(props, ceiling);
-            if (!un.eye) BuildEye(un, props, h);
-
-            // ---------- конфеты, которые не конфеты ----------
-            var pool = game.candy;
-            if (pool.remnants == null || pool.remnants.Length == 0 || pool.remnants.Any(r => !r))
+            if (!un.eye) BuildEye(un, props, ceiling.GetComponent<Renderer>().bounds.center.y);
+            var box = props.GetComponentsInChildren<MemoryObject>(true).FirstOrDefault(m => m.kind == MemoryKind.MusicBox);
+            if (!box)
             {
-                var rem = Empty("Remnants", sys);
-                pool.remnants = new[] { "Tooth", "Plaster", "Moth" }.Where(Has).Select(n =>
-                {
-                    var r = Model(n, rem.transform, Vector3.zero);
-                    r.SetActive(false);
-                    return r;
-                }).ToArray();
+                var group = Empty("Memories", props).transform;
+                var go = Fit("MusicBox", group, new Vector3(2.7f, 0, 2.1f), 210, 0.42f, "Memory_MusicBox");
+                box = go.AddComponent<MemoryObject>();
+                box.kind = MemoryKind.MusicBox;
+                box.minStage = 0;
+                box.spinner = FindDeep(go.transform, "Spinner");
+                box.crank = FindDeep(go.transform, "Crank");
+                InteractCollider(go);
             }
-
-            // ---------- финал ----------
-            fin.ceiling = new[] { ceiling, env.Find("CeilingExt") }.Where(t => t).Select(t => t.gameObject).Append(un.ceilingHoled).ToArray();
-            if (!fin.fringeVeil) fin.fringeVeil = BuildFringeVeil(game.player.cam.transform, game.kit);
-            if (!fin.room) BuildRoom(fin, props, yard);
-
-            // Газон рассчитан на широкий двор и торчал бы из коробки: в комнате вместо него кусок точно по стенам.
-            var turf = env.Find("Turf");
-            fin.hideInRoom = (atmo.panels ?? new Renderer[0]).Where(r => r).Append(turf ? turf.GetComponent<Renderer>() : null).Where(r => r).ToArray();
-            if (turf && !fin.room.transform.Find("BoxTurf"))
-            {
-                var group = CopyPlace("BoxTurf", fin.room.transform, turf);
-                Vector3 a = turf.InverseTransformPoint(new Vector3(xl, 0, zb)), c = turf.InverseTransformPoint(new Vector3(xr, 0, zf));
-                Flat("BoxTurf", group, a.x, c.x, a.z, c.z, turf.GetComponent<MeshFilter>().sharedMesh.bounds.center.y, true, turf.GetComponent<Renderer>().sharedMaterial, 1.8f);
-            }
+            un.memories = new[] { box };
         }
 
         /// <summary>Такой же потолок, как в сцене, но с люком: четыре куска вокруг дыры. Рисунок неба совпадает с целым.</summary>

@@ -35,6 +35,7 @@ namespace HBA.EditorTools
             }
             foreach (var k in (WishKind[])System.Enum.GetValues(typeof(WishKind)))
             {
+                if (k == WishKind.LastWish) continue;
                 int n = game.wishes == null ? 0 : game.wishes.Count(w => w && w.kind == k);
                 if (n != 1) list.Add($"желание {k}: в сцене {n} шт., нужно одно");
             }
@@ -44,13 +45,14 @@ namespace HBA.EditorTools
         /// <summary>Сломанные ссылки у любого поля, пустые — только у обязательных ссылок Game, Unraveling и Finale.</summary>
         static void Fields(MonoBehaviour c, string path, List<string> list)
         {
-            bool strict = c is Game or Unraveling or Finale or TallFigure;
+            bool strict = c is Game or Unraveling;
+            // Legacy story fields are deliberately empty in this variant.
             var it = new SerializedObject(c).GetIterator();
             while (it.NextVisible(true))
             {
                 if (it.propertyType != SerializedPropertyType.ObjectReference || it.objectReferenceValue) continue;
                 string key = c.GetType().Name + "." + it.propertyPath;
-                if (Optional.Contains(key)) continue;
+                if (Optional.Contains(key) || key == "Game.finale" || (c is Unraveling && (key == "Unraveling.figure" || key == "Unraveling.guestTable" || key == "Unraveling.balloonDeflated" || key == "Unraveling.watchSpot"))) continue;
                 if (it.objectReferenceInstanceIDValue != 0) list.Add($"{path}: битая ссылка {key}");
                 else if (strict) list.Add($"{path}: пусто {key}");
             }

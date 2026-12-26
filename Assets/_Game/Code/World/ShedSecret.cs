@@ -63,7 +63,7 @@ namespace HBA
             _closed = Quaternion.Inverse(shed.rotation) * transform.rotation;
             var root = new GameObject("ShedContent").transform;
             root.SetParent(shed, false);
-            BuildDrawing(root);
+            // Story drawing removed; the shed and its physical interaction are retained.
             BuildLlama(g, root);
             _lamp = NewLight("Lamp", root, new Vector3(0f, 1.5f, 0.1f), new Color(1f, 0.68f, 0.36f), 1.8f, 0f);
             _lamp.enabled = false;
