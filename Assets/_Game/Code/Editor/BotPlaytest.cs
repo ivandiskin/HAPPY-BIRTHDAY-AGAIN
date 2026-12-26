@@ -116,6 +116,11 @@ namespace HBA.EditorTools
         /// <summary>Шаг игрового времени в кадре. Бот не ждёт реальных секунд: игра идёт так быстро, как считает компьютер.</summary>
         const float Step = 1f / 40f;
         const int MaxDays = 16;
+        [System.Serializable] sealed class BatGripGeometry
+        {
+            public float pocketX,pocketY,pocketZ;
+            public float[] profileZ,profileRadius;
+        }
 
         readonly StringBuilder _log = new();
         readonly List<string> _failed = new();
@@ -178,6 +183,7 @@ namespace HBA.EditorTools
                 switch (part)
                 {
                     case "prototype-a": yield return PrototypeA(); break;
+                    case "bat-grip": yield return FreshDay(); yield return BatGripCheck(); break;
                     case "perf": yield return Performance(); break;
                     case "logic": Logic(); yield return Upgrades(); break;
                     case "days": yield return PlayDays(); break;
@@ -506,6 +512,23 @@ namespace HBA.EditorTools
             Check(saved.day == 2 && saved.candy == Progress.D.candy &&
                 saved.wish[(int)WishKind.Strength] == 1 && saved.wish[(int)WishKind.Candle] == 1 &&
                 saved.stage == 0 && !saved.finaleQueued, "Day, candy and purchases persist in test save");
+            yield return BatGripCheck();
+              yield return Upgrades();
+              AdminMenu.GoTo(7, 0);
+              yield return Until(() => g.Phase == Phase.Day, 20);
+              Check(g.unraveling.EyeAvailable && Dread.Stage == 0, "Ceiling eye on day seven, independent of story stage");
+              Check(g.unraveling.memories.Length == 1 && g.unraveling.memories[0].kind == MemoryKind.MusicBox, "Only music box retained");
+              int memories = Progress.D.fragments;
+              g.unraveling.memories[0].Interact();
+              yield return Wait(.2f);
+              Check(Soundscape.I.BoxPlaying && Progress.D.fragments == memories, "Music box plays without story reward");
+              yield return Until(() => g.unraveling.EyeOpen, 30);
+              Check(g.unraveling.EyeOpen, "Ceiling eye animation opens");
+          }
+        IEnumerator BatGripCheck()
+        {
+            var childView=g.fists.psxView;
+            var childSkin=childView ? childView.rig.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
             // Exercise all three visual modes on test data: fists, bound wrists, and bat.
             // Use the real punch entry point; look away from targets and restore the pose/levels.
             int oldStrength = Progress.Level(WishKind.Strength), oldBat = Progress.Level(WishKind.Bat);
@@ -528,21 +551,103 @@ namespace HBA.EditorTools
                     "Child hand bat stance displays loaded Blender weapon");
                 if (batModel)
                 {
+                    yield return new WaitForEndOfFrame();
                     BotPlaytest.Shot("prototype_a_child_bat");
                     var joints = childView.rig.GetComponentsInChildren<Transform>(true);
                     var fore = joints.FirstOrDefault(x => x.name == "forearm.R");
                     var hand = joints.FirstOrDefault(x => x.name == "hand.R");
                     Check(fore && hand, "Bat wrist uses the actual right arm joints");
                     float maxFlex=0f, maxGripMiss=0f, minAxisDot=1f;
+                    float minSkinClearance=float.PositiveInfinity, minWristClearance=float.PositiveInfinity;
+                    var gripJoints=joints.Where(x=>x.name.EndsWith(".R")&&(x.name.StartsWith("f_")||
+                        x.name.StartsWith("palm.")||x.name.StartsWith("thumb."))&&!x.name.EndsWith("_end")).ToArray();
+                    var idleFingerRotations=gripJoints.Select(t=>t.localRotation).ToArray();
+                    float maxFingerChange=0f;
+                    int skinContact=0;
+                    var gripAsset=Resources.Load<TextAsset>("ChildArms/BatGripPose");
+                    var geometry=gripAsset ? JsonUtility.FromJson<BatGripGeometry>(gripAsset.text) : null;
+                    var sourceMesh=childSkin ? childSkin.sharedMesh : null;
+                    var rest=sourceMesh ? sourceMesh.vertices : System.Array.Empty<Vector3>();
+                    var weights=sourceMesh ? sourceMesh.boneWeights : System.Array.Empty<BoneWeight>();
+                    var binds=sourceMesh ? sourceMesh.bindposes : System.Array.Empty<Matrix4x4>();
+                    var triangles=sourceMesh ? sourceMesh.triangles : System.Array.Empty<int>();
+                    var worldSkin=new Vector3[rest.Length];
+                    var bones=childSkin ? childSkin.bones : System.Array.Empty<Transform>();
+                    var boneWorld=new Matrix4x4[bones.Length];
+                    const float contactTolerance=.003f;
+                    void Surface(Vector3 world)
+                    {
+                        Vector3 local=hand.InverseTransformPoint(world);
+                        // Ignore the other hand and sleeve far away. Coordinates are
+                        // in the PSX skeleton's centimetre-scaled bone space.
+                        if(Mathf.Abs(local.x)>.0018f || Mathf.Abs(local.z)>.0015f ||
+                            local.y<-.0012f || local.y>.0023f) return;
+                        Vector3 batPoint=batView.transform.InverseTransformPoint(world);
+                        var zs=geometry.profileZ;var rs=geometry.profileRadius;
+                        if(batPoint.y<zs[0] || batPoint.y>zs[zs.Length-1])return;
+                        float radius=0f;
+                        for(int k=0;k<zs.Length-1;k++)
+                        {
+                            if(batPoint.y>zs[k+1])continue;
+                            radius=Mathf.Lerp(rs[k],rs[k+1],Mathf.InverseLerp(zs[k],zs[k+1],batPoint.y));break;
+                        }
+                        float clear=Mathf.Sqrt(batPoint.x*batPoint.x+batPoint.z*batPoint.z)-radius;
+                        minSkinClearance=Mathf.Min(minSkinClearance,clear);
+                        if(local.y<.00035f)minWristClearance=Mathf.Min(minWristClearance,clear);
+                        if(Mathf.Abs(clear)<contactTolerance)skinContact++;
+                    }
                     void SampleWrist()
                     {
-                        if(!fore || !hand) return;
+                        if(!fore || !hand || geometry==null || !childSkin) return;
                         maxFlex=Mathf.Max(maxFlex,Vector3.Angle(hand.position-fore.position,hand.up));
+                        for(int i=0;i<gripJoints.Length;i++)
+                            maxFingerChange=Mathf.Max(maxFingerChange,Quaternion.Angle(idleFingerRotations[i],gripJoints[i].localRotation));
                         maxGripMiss=Mathf.Max(maxGripMiss,Vector3.Distance(batView.transform.position,
-                            hand.TransformPoint(new Vector3(.00025f,.00085f,0))));
+                            hand.TransformPoint(new Vector3(geometry.pocketX,geometry.pocketY,geometry.pocketZ))));
                         minAxisDot=Mathf.Min(minAxisDot,Vector3.Dot(hand.forward,batView.transform.up));
+                        // Evaluate actual skin in world coordinates using the same
+                        // bind matrices and four vertex weights as the live renderer.
+                        // This avoids BakeMesh's scale-dependent local units on the FBX.
+                        for(int i=0;i<bones.Length;i++)boneWorld[i]=bones[i].localToWorldMatrix*binds[i];
+                        for(int i=0;i<rest.Length;i++)
+                        {
+                            var w=weights[i];
+                            worldSkin[i]=boneWorld[w.boneIndex0].MultiplyPoint3x4(rest[i])*w.weight0+
+                                boneWorld[w.boneIndex1].MultiplyPoint3x4(rest[i])*w.weight1+
+                                boneWorld[w.boneIndex2].MultiplyPoint3x4(rest[i])*w.weight2+
+                                boneWorld[w.boneIndex3].MultiplyPoint3x4(rest[i])*w.weight3;
+                            Surface(worldSkin[i]);
+                        }
+                        for(int ti=0;ti<triangles.Length;ti+=3)
+                        {
+                            Vector3 x=worldSkin[triangles[ti]], y=worldSkin[triangles[ti+1]], z=worldSkin[triangles[ti+2]];
+                            Surface((x+y)*.5f);Surface((y+z)*.5f);Surface((z+x)*.5f);Surface((x+y+z)/3f);
+                        }
+                    }
+                    void MacroGrip(string file, Vector3 position)
+                    {
+                        if(!hand)return;
+                        var temp=new GameObject("QA Grip Closeup",typeof(Camera));
+                        var cam=temp.GetComponent<Camera>();
+                        cam.CopyFrom(p.cam);
+                        cam.enabled=false;
+                        cam.transform.position=hand.TransformPoint(position);
+                        Vector3 focus=hand.TransformPoint(new Vector3(.00033f,.0007f,-.00002f));
+                        cam.transform.rotation=Quaternion.LookRotation(focus-cam.transform.position,hand.up);
+                        cam.orthographic=true;cam.orthographicSize=.11f;cam.nearClipPlane=.01f;cam.farClipPlane=2f;
+                        cam.cullingMask=1<<hand.gameObject.layer;
+                        cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color(.12f,.16f,.20f);
+                        var rt=RenderTexture.GetTemporary(680,680,24,RenderTextureFormat.ARGB32);
+                        var prev=RenderTexture.active;
+                        cam.targetTexture=rt;cam.Render();cam.targetTexture=null;RenderTexture.active=rt;
+                        var tex=new Texture2D(680,680,TextureFormat.RGB24,false);
+                        tex.ReadPixels(new Rect(0,0,680,680),0,0);tex.Apply();
+                        File.WriteAllBytes($"Screenshots/{file}.jpg",tex.EncodeToJPG(92));
+                        RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);
+                        Object.Destroy(tex);Object.Destroy(temp);
                     }
                     SampleWrist();
+                    MacroGrip("prototype_a_bat_grip_closeup",new Vector3(.0034f,.0022f,.0012f));
                     yield return Until(() => g.fists.Ready, 2f);
                     g.fists.RequestPunch();
                     var trail = batView.GetComponentInChildren<TrailRenderer>(true);
@@ -553,10 +658,17 @@ namespace HBA.EditorTools
                     {
                         yield return null;
                         SampleWrist();samples++;
-                        if(frame==2) BotPlaytest.Shot("prototype_a_bat_windup");
+                        if(frame==2)
+                        {
+                            yield return new WaitForEndOfFrame();
+                            BotPlaytest.Shot("prototype_a_bat_windup");
+                            MacroGrip("prototype_a_bat_windup_closeup",new Vector3(.0034f,.0022f,.0012f));
+                            MacroGrip("prototype_a_bat_windup_endview",new Vector3(.0025f,.0022f,-.0021f));
+                        }
                         if(!swung && trail && trail.emitting)
                         {
                             swung=true;
+                            yield return new WaitForEndOfFrame();
                             BotPlaytest.Shot("prototype_a_bat_contact");
                         }
                         if(g.fists.Ready) break;
@@ -566,6 +678,11 @@ namespace HBA.EditorTools
                     Check(samples>3 && maxFlex<=26.6f, $"Bat grip wrist flex remains natural across all {samples} frames (max {maxFlex:F1}°)");
                     Check(minAxisDot>.999f && maxGripMiss<.002f,
                         $"Handle remains inside the palm throughout swing (offset {maxGripMiss*1000f:F2} mm)");
+                    Check(geometry!=null && skinContact>0 && minSkinClearance>=-.002f && minWristClearance>.004f,
+                        $"Actual deformed skin fits wooden grip (penetration {Mathf.Max(0,-minSkinClearance)*1000f:F2} mm, wrist gap {minWristClearance*1000f:F1} mm, contacts {skinContact})");
+                    Check(gripJoints.Length==19 && maxFingerChange<.2f,
+                        $"Authored 19-joint grip never opens or resets during swing (rotation change {maxFingerChange:F3}°)");
+
                 }
             }
             finally
@@ -575,18 +692,7 @@ namespace HBA.EditorTools
                 p.SetPose(oldFeet, oldYaw, oldPitch);
             }
             yield return Wait(.16f);
-              yield return Upgrades();
-              AdminMenu.GoTo(7, 0);
-              yield return Until(() => g.Phase == Phase.Day, 20);
-              Check(g.unraveling.EyeAvailable && Dread.Stage == 0, "Ceiling eye on day seven, independent of story stage");
-              Check(g.unraveling.memories.Length == 1 && g.unraveling.memories[0].kind == MemoryKind.MusicBox, "Only music box retained");
-              int memories = Progress.D.fragments;
-              g.unraveling.memories[0].Interact();
-              yield return Wait(.2f);
-              Check(Soundscape.I.BoxPlaying && Progress.D.fragments == memories, "Music box plays without story reward");
-              yield return Until(() => g.unraveling.EyeOpen, 30);
-              Check(g.unraveling.EyeOpen, "Ceiling eye animation opens");
-          }
+        }
         void Logic()
         {
             var old = Progress.Parse("{\"day\":5,\"candy\":42,\"wish\":[3,1,2,1,0,0,1,2,1,0,0,0,0,0,0,0],\"wishNights\":4,\"broken\":9,\"balloonGiven\":true}");

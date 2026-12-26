@@ -136,7 +136,7 @@ namespace HBA
                 side=Vector3.Slerp(a.S,b.S,k).normalized,flex=Mathf.Lerp(a.flex,b.flex,k)};
         }
 
-        public void Show(Vector3 worldGrip,Vector3 worldAxis,Vector3 worldSide,float flex,bool swinging)
+        public void Show(Transform wrist,Vector3 localGrip,Vector3 worldAxis,Vector3 worldSide,float flex,bool swinging)
         {
             if(!Ready)return;
             Vector3 up=worldAxis.normalized;
@@ -144,7 +144,15 @@ namespace HBA
             if(side.sqrMagnitude<.001f)side=Vector3.ProjectOnPlane(Vector3.right,up).normalized;
             Vector3 forward=Vector3.Cross(side,up).normalized;
             // Root +Y is the bat length and +X is the bend direction authored in Blender.
-            transform.SetPositionAndRotation(worldGrip,Quaternion.LookRotation(forward,up));
+            // The mesh must follow the actual animated bone, including any late
+            // animator/skin update after the visual pose is sampled. Cancel the
+            // imported centimetre rig's uniform scale so weapon length is unchanged.
+            if(transform.parent!=wrist)transform.SetParent(wrist,false);
+            Vector3 boneScale=wrist.lossyScale;
+            transform.localScale=new Vector3(1f/Mathf.Max(.0001f,Mathf.Abs(boneScale.x)),
+                1f/Mathf.Max(.0001f,Mathf.Abs(boneScale.y)),1f/Mathf.Max(.0001f,Mathf.Abs(boneScale.z)));
+            transform.SetLocalPositionAndRotation(localGrip,
+                Quaternion.Inverse(wrist.rotation)*Quaternion.LookRotation(forward,up));
             if(!model.gameObject.activeSelf)model.gameObject.SetActive(true);
             for(int i=0;i<flexRenderers.Length;i++)
             {

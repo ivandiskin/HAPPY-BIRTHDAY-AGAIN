@@ -6,8 +6,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.render.fps=60;scene.frame_start=0;scene.frame_end=32
 # Original lathed PSX bat; short and blunt, not a blade. Grip centered at model origin.
-profile=[(-.075,.013),(-.070,.031),(-.061,.036),(-.046,.035),(-.038,.023),(-.02,.021),
-         (.025,.021),(.075,.023),(.13,.026),(.20,.032),(.29,.039),(.40,.045),(.49,.048),(.535,.047),(.553,.038),(.563,.015)]
+# Narrower child-sized handle and knob; the barrel/length/flex are unchanged.
+profile=[(-.075,.011),(-.070,.026),(-.061,.030),(-.046,.028),(-.038,.020),(-.02,.018),
+         (.025,.018),(.075,.019),(.13,.026),(.20,.032),(.29,.039),(.40,.045),(.49,.048),(.535,.047),(.553,.038),(.563,.015)]
 N=12;verts=[];faces=[];uvs=[]
 for k,(z,r) in enumerate(profile):
  for i in range(N):

@@ -179,7 +179,45 @@ namespace HBA
         // The FBX bone +Y points down the length of the palm; +Z crosses the knuckles
         // toward index/thumb; +X faces into the curled fingers of the right hand.
         // Centers the shaft in that pocket, not just a point in front of the wrist.
-        static readonly Vector3 BatGripPocket = new Vector3(.00025f,.00085f,0);
+        [System.Serializable] sealed class BatGripJoint
+        {
+            public string bone;
+            public float x,y,z,w;
+        }
+        [System.Serializable] sealed class BatGripData
+        {
+            public float pocketX,pocketY,pocketZ,handleRadius;
+            public BatGripJoint[] joints;
+        }
+        // Authored on the actual child skeleton in Blender, with the real handle.
+        // No additional rig, Animator, or per-frame resource lookups.
+        Vector3 batGripPocket = new Vector3(.00055f,.00095f,0);
+        Transform[] batGripBones;
+        Quaternion[] batGripRotations;
+        bool gripPoseLoaded;
+        void LoadBatGripPose()
+        {
+            if(gripPoseLoaded) return;
+            gripPoseLoaded=true;
+            var asset=Resources.Load<TextAsset>("ChildArms/BatGripPose");
+            if(!asset || !rig) return;
+            var data=JsonUtility.FromJson<BatGripData>(asset.text);
+            if(data==null || data.joints==null || data.joints.Length!=19) return;
+            var byName=new Dictionary<string,Transform>();
+            foreach(var t in rig.GetComponentsInChildren<Transform>(true)) byName[t.name]=t;
+            batGripBones=new Transform[data.joints.Length];
+            batGripRotations=new Quaternion[data.joints.Length];
+            for(int i=0;i<data.joints.Length;i++)
+            {
+                var joint=data.joints[i];
+                if(!byName.TryGetValue(joint.bone,out batGripBones[i]))
+                {
+                    batGripBones=null;batGripRotations=null;return;
+                }
+                batGripRotations[i]=new Quaternion(joint.x,joint.y,joint.z,joint.w).normalized;
+            }
+            batGripPocket=new Vector3(data.pocketX,data.pocketY,data.pocketZ);
+        }
         const float MaxBatWristFlex = 26f;
 
         void HideBat()
@@ -190,6 +228,7 @@ namespace HBA
 
         void ApplyBatPose(float phase,float outTime,float backTime)
         {
+            LoadBatGripPose();
             var p=batView.Sample(phase,outTime,backTime);
             Vector3 axis=transform.TransformDirection(p.axis).normalized;
             Vector3 side=transform.TransformDirection(p.side).normalized;
@@ -212,7 +251,7 @@ namespace HBA
 
             // Unity's imported skeleton is in centimetre local units under a scaled root.
             // Preserve the child scale and find the true center of the curled hand.
-            Vector3 pocket=Vector3.Scale(BatGripPocket,rightHand.lossyScale);
+            Vector3 pocket=Vector3.Scale(batGripPocket,rightHand.lossyScale);
             Quaternion estimate=GripRotation(previousFingers,axis,out _);
             Vector3 target=center-estimate*pocket;
             Vector3 elbow=originalElbow,wrist=rightHand.position,pole=preferred;
@@ -239,12 +278,15 @@ namespace HBA
             else
                 rightFore.rotation=Quaternion.FromToRotation(rightHand.position-rightFore.position,foreDirection)*rightFore.rotation;
             rightHand.rotation=handPose;
+            if(batGripBones!=null)
+                for(int i=0;i<batGripBones.Length;i++)
+                    batGripBones[i].localRotation=batGripRotations[i];
 
             batElbowLocal=transform.InverseTransformDirection(pole);
             batFingersLocal=transform.InverseTransformDirection(handPose*Vector3.up);
             trackingBatPose=true;
             // The handle runs through the palm at all times, including strike and recovery.
-            batView.Show(rightHand.TransformPoint(BatGripPocket),shaft,side,p.flex,phase>.23f&&phase<.67f);
+            batView.Show(rightHand,batGripPocket,shaft,side,p.flex,phase>.23f&&phase<.67f);
         }
 
         static Quaternion GripRotation(Vector3 foreDirection,Vector3 axis,out Vector3 shaft)
