@@ -1,0 +1,2 @@
+ASSET PicnicTable tris=5972 size=(1.800, 1.500, 0.750) lo=(-0.900, -0.750, 0.000) hi=(0.900, 0.750, 0.750)
+   PicnicTable    mesh  tris=5972

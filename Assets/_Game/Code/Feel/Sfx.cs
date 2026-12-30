@@ -13,6 +13,15 @@ namespace HBA
         static readonly int[] PickupSteps = { 0, 2, 4, 4, 7, 7, 9, 9 };
 
         static Sfx _i;
+#if UNITY_EDITOR
+        /// <summary>Съёмка трейлера: журнал звуков (клип, место, задержка, громкость, высота, доля объёмности). В игре всегда null.</summary>
+        public static System.Action<AudioClip, Vector3, float, float, float, float> Journal;
+        static bool Filming => Journal != null;
+#else
+        const bool Filming = false;
+#endif
+        /// <summary>При покадровой съёмке звуковая карта идёт быстрее или медленнее игры, поэтому паузы считаем по игровому времени.</summary>
+        static double Clock => Filming ? Time.unscaledTimeAsDouble : AudioSettings.dspTime;
         readonly List<AudioSource> _pool = new();
         readonly double[] _startAt = new double[Voices]; // когда голос звучит/зазвучит (dsp)
         AudioSource _nightBed, _dayBed;
@@ -86,14 +95,14 @@ namespace HBA
 
         bool PlayPickup(AudioBank bank, bool gold, int combo)
         {
-            double now = AudioSettings.dspTime;
+            double now = Clock;
             AudioSource voice = null;
             AudioClip clip;
             if (combo <= 0) _pickupStep = 0;
             if (gold)
             {
                 // Distinct reward, but don't pile several long chimes on top of each other.
-                if (!_goldVoice || now - _lastGoldAt < 0.35 || _goldVoice.isPlaying) return false;
+                if (!_goldVoice || now - _lastGoldAt < 0.35 || (!Filming && _goldVoice.isPlaying)) return false;
                 voice = _goldVoice;
                 clip = Choose(bank.pickup);
                 if (!clip) return false;
@@ -108,7 +117,7 @@ namespace HBA
                 float k = step / (PickupSteps.Length - 1f);
                 if (now - _lastCandyAt < Mathf.Lerp(0.075f, 0.095f, k)) return false;
                 foreach (var a in _candyVoices)
-                    if (a && !a.isPlaying) { voice = a; break; }
+                    if (a && (Filming || !a.isPlaying)) { voice = a; break; }
                 if (!voice) return false;
                 clip = Choose(bank.candy);
                 if (!clip) clip = Choose(bank.pickup);
@@ -119,6 +128,9 @@ namespace HBA
                 voice.volume = Mathf.Lerp(0.72f, 0.54f, k); // выше — тише, чтобы залп не резал ухо
             }
 
+#if UNITY_EDITOR
+            Journal?.Invoke(clip, Vector3.zero, 0f, voice.volume, voice.pitch, 0f);
+#endif
             voice.clip = clip;
             voice.Play();
             return true;
@@ -232,6 +244,9 @@ namespace HBA
             a.spatialBlend = spatial;
             a.pitch = pitch * (1f + Random.Range(-jitter, jitter)) * (Time.timeScale > 0.5f ? 1f : 0.85f);
             a.volume = volume;
+#if UNITY_EDITOR
+            Journal?.Invoke(clip, pos, delay, volume, a.pitch, spatial);
+#endif
             a.clip = clip;
             if (delay > 0f)
             {

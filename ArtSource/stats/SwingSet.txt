@@ -1,0 +1,4 @@
+ASSET SwingSet tris=10560 size=(2.600, 1.482, 2.300) lo=(-1.300, -0.741, 0.000) hi=(1.300, 0.741, 2.300)
+   SwingSet       mesh  tris=2792
+   Seat_L         mesh  tris=3884
+   Seat_R         mesh  tris=3884

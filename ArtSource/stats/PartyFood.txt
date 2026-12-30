@@ -1,0 +1,2 @@
+ASSET PartyFood tris=10856 size=(0.700, 0.450, 0.199) lo=(-0.350, -0.225, 0.000) hi=(0.350, 0.225, 0.199)
+   PartyFood      mesh  tris=10856

@@ -257,8 +257,8 @@ namespace HBA.EditorTools
             const WishBranch H = WishBranch.Hands, C = WishBranch.Candy, T = WishBranch.Time, Y = WishBranch.Yard;
             var strength = W("02_Strength", WishKind.Strength, H, -3f, 0, 10, 2.2f, 3, "Кулаки покрепче",
                 "Кулаки становятся сильнее. Каждый уровень — на один удар меньше.");
-            W("16_Bat", WishKind.Bat, H, -3f, 3, 55, 1.8f, 3, "Новый подарок",
-                "Деревянная бита. Разбивай пиньяты за несколько мощных ударов.", strength, 3);
+            W("16_Bat", WishKind.Bat, H, -3f, 3, 55, 1.8f, 3, "Бита потяжелее",
+                "Каждый уровень — удар битой сильнее. Самая тяжёлая ломает даже дальнюю стену.", strength, 3);
             var speed = W("08_Speed", WishKind.Speed, H, -3.5f, 1, 28, 1.6f, 3, "Быстрые руки",
                 "Бьёшь чаще. Серия без промахов разгоняет ещё сильнее.", strength);
             W("09_Heavy", WishKind.Heavy, H, -3.5f, 2, 80, 1.8f, 2, "Тяжёлая рука",
@@ -269,7 +269,7 @@ namespace HBA.EditorTools
             var reward = W("04_Reward", WishKind.Reward, C, -1f, 0, 14, 1.75f, 6, "Конфет побольше",
                 "Из каждой пиньяты сыплется на пятую часть больше конфет.");
             W("03_Reach", WishKind.Reach, C, -1.5f, 1, 18, 1.6f, 4, "Длинные руки",
-                "Можно брать конфеты клавишей E издалека. На последнем уровне — со всего двора.", reward);
+                "Конфеты сами собираются с большего расстояния.", reward);
             var gold = W("11_GoldWrap", WishKind.GoldWrap, C, -0.5f, 1, 40, 1.7f, 3, "Золотая обёртка",
                 "Иногда из ламы выпадает лишняя золотая конфета. Она стоит пяти обычных.", reward);
             W("06_SleepMask", WishKind.SleepMask, C, -0.5f, 2, 180, 1f, 1, "Маска сна",

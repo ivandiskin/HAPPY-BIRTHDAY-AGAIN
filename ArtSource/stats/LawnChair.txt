@@ -1,0 +1,2 @@
+ASSET LawnChair tris=4472 size=(0.640, 0.713, 0.899) lo=(-0.320, -0.315, 0.000) hi=(0.320, 0.398, 0.899)
+   LawnChair      mesh  tris=4472

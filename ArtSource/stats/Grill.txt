@@ -1,0 +1,4 @@
+ASSET Grill tris=8504 size=(0.738, 0.682, 1.050) lo=(-0.369, -0.357, 0.000) hi=(0.369, 0.325, 1.050)
+   Grill          mesh  tris=6416
+   Lid            mesh  tris=2088
+   SmokePoint     empty at (0.000, 0.000, 0.790)

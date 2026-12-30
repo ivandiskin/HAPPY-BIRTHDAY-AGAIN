@@ -73,6 +73,8 @@ namespace HBA
         public float CandyPickupDistance => Progress.Level(WishKind.Reach) >= balance.autoPickupLevel
             ? 40f
             : Mathf.Max(balance.pickupRadius, player ? player.interactDistance : 2.8f) * (1f + balance.reachPerLevel * Progress.Level(WishKind.Reach));
+        /// <summary>Круг вокруг игрока, в котором конфеты собираются сами.</summary>
+        public float CandyAutoRadius => balance.pickupRadius * (1f + balance.reachPerLevel * Progress.Level(WishKind.Reach));
         public float CandyMultiplier => (1f + balance.rewardPerLevel * Progress.Level(WishKind.Reward)) * (echo && echo.On ? balance.maskMultiplier : 1f);
         public int ScaleCandy(int n) => n <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(n * CandyMultiplier));
 
@@ -110,6 +112,7 @@ namespace HBA
             Wishes = WishScreen.Create(this);
             MemoryView.Create(transform);
             HorrorMode.Create(this);
+            PartyHorn.Create(this);
             ShedSecret.Create(this);
             if (!Soundscape.I) new GameObject("Soundscape").AddComponent<Soundscape>().transform.SetParent(transform, false);
         }
@@ -239,7 +242,7 @@ namespace HBA
             mom.BedMode(house.momSpot, house.momLookAt);
             house.SetNight(true);
             yield return house.OpenDoor();
-            stalker.Show(player, spots.NightStart);
+            stalker.Show(player, spots);
             while (!_sleepRequested) yield return null;
         }
 
@@ -308,6 +311,8 @@ namespace HBA
         }
 
         public void OnPinataHit(Pinata p) { _firstHit = true; }
+        /// <summary>Любой удар по декорациям тоже начинает день: свечи загораются.</summary>
+        public void OnSceneryHit() { _firstHit = true; }
         public void OnCandyCollected(int value, bool gold) { if (Hud) Hud.CandyGained(value, gold); }
         public void OnPinataBroken(Pinata p, Vector3 at)
         {

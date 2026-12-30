@@ -65,6 +65,17 @@ namespace HBA
             }
         }
 
+        /// <summary>Стена сломана посреди дня: новая точка сразу спускает свою пиньяту.</summary>
+        public void OpenUnlocked()
+        {
+            foreach (var s in spots)
+            {
+                if (s.active || s.always || Progress.Level(s.unlock) <= 0) continue;
+                s.active = true;
+                if (_day) Hang(s);
+            }
+        }
+
         public void HangAll()
         {
             _day = true;

@@ -10,7 +10,9 @@ namespace HBA
     {
         public static WorldStyle Instance { get; private set; }
         public static readonly string[] Names = { "Original", "Flat", "Soft", "Toon", "Painted" };
-        public int Mode { get; private set; } = 4;
+        /// <summary>Вид по умолчанию: Toon без обводки.</summary>
+        public const int DefaultMode = 3;
+        public int Mode { get; private set; } = DefaultMode;
         public bool Outline { get; private set; } = false;
         public float OutlineWidth { get; private set; } = 1.25f;
         public float OutlineStrength { get; private set; } = 0.88f;
@@ -88,7 +90,7 @@ namespace HBA
 
         public void ResetLook()
         {
-            SetMode(4);
+            SetMode(DefaultMode);
             SetOutline(false, 1.25f, 0.88f);
         }
 

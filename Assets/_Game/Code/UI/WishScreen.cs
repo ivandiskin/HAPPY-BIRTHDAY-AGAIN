@@ -8,7 +8,7 @@ namespace HBA
 {
     /// <summary>Дерево навыков на ночном небе: снизу торт-корень, от него четыре ветки звёзд.
     /// Наведение показывает навык справа, щелчок по звезде покупает уровень. Места и связи — в WishData, цены — там же.</summary>
-    public class WishScreen : MonoBehaviour
+    public partial class WishScreen : MonoBehaviour
     {
         static Color C(uint rgb) => new Color32((byte)(rgb >> 16),(byte)(rgb >> 8),(byte)rgb,255);
         static readonly Color Ink=C(0x392642), Cream=C(0xFFF5DF), Gold=C(0xFFC65D), Muted=C(0xB9B2EA), Sky=C(0x211D57);
@@ -120,9 +120,10 @@ namespace HBA
             var raw=host.GetComponent<RawImage>();Ui.Stretch(raw.rectTransform,0);raw.raycastTarget=true;
             _preview=WishPinataPreview.Create(_g,raw,SelectWish,StateOf,WishGlyph);
             if(!_preview){Destroy(host);return false;}
+            BuildFestiveTree();
             var titleArea=Ui.Rect("Header",_root.transform,new Vector2(0,1),new Vector2(44,-44),new Vector2(1180,82),new Vector2(0,1));
             _header=Label(titleArea,"Загадай желание",55,TextAnchor.UpperLeft,Cream,-590,0,1120,82,true,new Vector2(0,.5f));
-            Ui.Shadowed(_header,2);
+            Outlined(_header,3);
             // Keep the same round candy inventory motif as the first-person HUD.
             var balance=Ui.Rect("Candy balance",_root.transform,Vector2.one,new Vector2(-100,-100),new Vector2(112,112));
             var disk=MaskIcon("Wish balance disk",(x,y)=>Circle(x,y,0,0,.97f),96);
@@ -137,12 +138,14 @@ namespace HBA
             _candy.resizeTextMinSize=16;Ui.Shadowed(_candy,1.5f);
 
             // Wish text floats in the dream, without an opaque panel.
-            var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,149),new Vector2(744,238));
+            var details=Ui.Rect("Selected wish",_root.transform,new Vector2(.5f,0),new Vector2(0,149),new Vector2(640,238));
             _title=Label(details,"Выбери желание",42,TextAnchor.MiddleCenter,Cream,0,91,720,54,true);
             _infoBody=Label(details,"",25,TextAnchor.MiddleCenter,C(0xE5DDF8),0,42,720,40);
             _next=Label(details,"",29,TextAnchor.MiddleCenter,C(0xFFD38C),0,-4,720,37,true);
             _hint=Label(details,"",19,TextAnchor.MiddleCenter,C(0xDCCFEA),0,-38,720,26);
-            Ui.Shadowed(_title,2);Ui.Shadowed(_infoBody,1.5f);Ui.Shadowed(_next,1.5f);Ui.Shadowed(_hint,1.25f);
+            foreach(var t in new[]{_title,_infoBody,_next,_hint})t.rectTransform.sizeDelta=new Vector2(620,t.rectTransform.sizeDelta.y);
+            _infoBody.color=_hint.color=Color.white;_next.color=C(0xFFE36B);
+            Outlined(_title,3);Outlined(_infoBody,2);Outlined(_next,2.5f);Outlined(_hint,2);
             _buyFace=Rounded(details,"Buy selected wish",C(0xFFF0D0),0,-83,178,52);
             _buy=MakeButton(_buyFace);
             _buy.navigation=new Navigation{mode=Navigation.Mode.None};
@@ -157,15 +160,15 @@ namespace HBA
             _morning=MakeButton(nextImg);
             _morning.navigation=new Navigation{mode=Navigation.Mode.None};
             _morningText=Label(nextImg.transform,"Следующий день  →",52,TextAnchor.LowerRight,C(0xFFE0A4),0,0,480,90,true);
-            Ui.Shadowed(_morningText,1.5f);
+            Outlined(_morningText,3);
             // The text itself gets the existing button hover/press fade.
             _morning.targetGraphic=_morningText;
             _morning.onClick.AddListener(BeginMorning);
             BindMorningHover();
 
             var controls=Ui.Rect("Orbit help",_root.transform,new Vector2(0,0),new Vector2(44,44),new Vector2(440,107),new Vector2(0,0));
-            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.LowerLeft,new Color(.86f,.81f,.94f,.70f),-220,0,440,107,false,new Vector2(0,.5f));
-            Ui.Shadowed(help,1.25f);
+            var help=Label(controls,"ПКМ / WASD — вращать\nКолесо — масштаб\nЛКМ — выбрать / потянуть",21,TextAnchor.LowerLeft,Color.white,-220,0,440,107,false,new Vector2(0,.5f));
+            Outlined(help,1.75f);
             return true;
         }
 
@@ -174,7 +177,8 @@ namespace HBA
             if(!IsOpen||_closing||!VisibleWish(wish)||wish==_hover)return;
             _hover=wish;HoverSound();Refresh();
         }
-        bool VisibleWish(WishData wish)=>wish&&wish.kind!=WishKind.LastWish;
+        // Дворы открываются стенами, а не покупкой; бита появляется здесь, когда её нашли в сарае.
+        bool VisibleWish(WishData wish)=>wish&&wish.kind!=WishKind.LastWish&&(!_preview||wish.kind!=WishKind.YardRight&&wish.kind!=WishKind.Arch&&(wish.kind!=WishKind.Bat||Progress.Level(WishKind.Bat)>0));
         WishData InitialWish()
         {
             if(_g.wishes==null)return null;
@@ -191,11 +195,9 @@ namespace HBA
             return w.kind switch {
                 WishKind.Candle=>"Праздник длится дольше",
                 WishKind.Strength=>"Удары кулаками становятся сильнее",
-                WishKind.Bat=>Progress.Level(WishKind.Bat)==0?"Получи деревянную биту":"Усиль удары битой",
+                WishKind.Bat=>"Бита бьёт сильнее и ломает стены потолще",
                 WishKind.Reward=>"Больше конфет из каждой пиньяты",
-                WishKind.Reach=>"Собирай конфеты с большего расстояния",
-                WishKind.YardRight=>"Открой второе место для пиньяты",
-                WishKind.Arch=>"Открой радужную арку",
+                WishKind.Reach=>"Конфеты сами собираются с большего расстояния",
                 WishKind.SleepMask=>"Надевай маску [Q] и получай больше конфет",
                 WishKind.Speed=>"Быстрее бей пиньяту",
                 WishKind.Heavy=>"Усиль тяжёлый удар",
@@ -212,6 +214,7 @@ namespace HBA
         {
             _candy.text=Progress.D.candy.ToString();
             _preview.Refresh(_hover,Dread.Stage);
+            RefreshFestiveTree();
             if(!_hover){_title.text="Выбери желание";_infoBody.text=_next.text=_hint.text="";_buy.interactable=false;return;}
             var w=_hover;int lvl=Progress.Level(w.kind);var state=StateOf(w);
             bool locked=state==NodeState.Locked,maxed=state==NodeState.Maxed,can=state==NodeState.Affordable&&!_closing;
@@ -222,7 +225,7 @@ namespace HBA
             string current=WishText.Value(w.kind,lvl,_g.balance).Replace(" [E]","");
             string next=maxed?"":WishText.Value(w.kind,lvl+1,_g.balance).Replace(" [E]","");
             _next.text=maxed?current:w.kind==WishKind.Candle?(_g.balance.startCandles+lvl)+"  →  "+next:current+"  →  "+next;
-            _hint.text=locked?(last?Dread.LastWishHint:w.kind==WishKind.Bat?"Сначала полностью укрепи кулаки":"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
+            _hint.text=locked?(last?Dread.LastWishHint:w.requires&&w.requires.kind==WishKind.YardRight?"Сначала проломи стену в соседний двор":"Сначала: "+(w.requires?w.requires.title:"Предыдущее желание")):maxed?"Исполнено":state==NodeState.TooExpensive?"Не хватает конфет":"";
             _buy.interactable=can;_buyFace.color=can?C(0xFFF0D0):maxed?C(0x568568):C(0x70657F);
             _buyIcon.sprite=locked?_lockIcon:maxed?_checkIcon:_inventoryCandy;
             _buyIcon.color=locked||maxed?Cream:Color.white;
@@ -408,7 +411,7 @@ namespace HBA
             rt.anchoredPosition=new Vector2(x,y);rt.sizeDelta=new Vector2(w,h);
         }
         public enum NodeState {Locked,Maxed,Affordable,TooExpensive}
-        static bool Unlocked(WishData w)=>w.kind!=WishKind.LastWish&&(!w.requires||Progress.Level(w.requires.kind)>=w.requiresLevel);
+        static bool Unlocked(WishData w)=>w.kind!=WishKind.LastWish&&(w.kind==WishKind.Bat?Progress.Level(WishKind.Bat)>0:!w.requires||Progress.Level(w.requires.kind)>=w.requiresLevel);
         public NodeState StateOf(WishData w)
         {
             int lvl=Progress.Level(w.kind);
@@ -549,7 +552,7 @@ namespace HBA
         {
             if(!IsOpen)return;
             UpdateMorningHover();
-            if(_preview){_preview.Tick(!_closing&&!DevConsole.IsOpen&&!AdminMenu.BlocksInput&&!MemoryView.IsOpen);return;}
+            if(_preview){_preview.Tick(!_closing&&!DevConsole.IsOpen&&!AdminMenu.BlocksInput&&!MemoryView.IsOpen);TickFestiveTree();return;}
             float dt=Time.unscaledDeltaTime,breath=.86f+.14f*Mathf.Sin(Time.unscaledTime*2.4f);
             foreach(var kv in _nodes)
             {
@@ -647,7 +650,7 @@ namespace HBA
             },192);
         }
 
-        static float WishGlyph(WishKind kind,float x,float y)
+        internal static float WishGlyph(WishKind kind,float x,float y)
         {
             float M(params float[] a){float result=0;foreach(float f in a)result=Mathf.Max(result,f);return result;}
             switch(kind)

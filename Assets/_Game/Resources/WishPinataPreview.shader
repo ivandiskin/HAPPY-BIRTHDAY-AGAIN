@@ -57,29 +57,33 @@ Shader "HBA/WishPinataPreview"
      half3 c=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
      if(_Mode>1.5)
      {
-       // Quiet painted night, illuminated by a soft symmetrical cone from the rope anchor.
-       // Evaluate in height-relative coordinates so ultrawide screens do not stretch the light.
+       // Праздничный полдень: нарисованный двор, медленные солнечные лучи из-за ламы и летящее конфетти.
+       // Координаты от высоты экрана, чтобы на широких мониторах лучи не растягивались.
        float dy=1-i.uv.y;
        float dx=(i.uv.x-.5)*(_ScreenParams.x/max(1,_ScreenParams.y));
-       float radius=.07+dy*.65;
-       float radial=dx/max(.01,radius);
-       float cone=exp(-radial*radial*1.85);
-       float fade=lerp(1,.13,smoothstep(.10,1,dy));
-       float2 haloUV=float2(dx,(i.uv.y-.65)*1.45);
-       float glow=exp(-dot(haloUV,haloUV)*4.0);
-       half3 stage=c*half3(.010,.015,.032)+half3(.005,.005,.014);
-       stage+=half3(.026,.022,.015)*cone*fade+half3(.008,.009,.026)*glow;
-       // Sparse drifting motes painted into the same mural pass. One cell lookup,
-       // no particle objects, meshes, extra draws or transparent overdraw.
-       float2 moteUV=float2(dx*5.0,dy*8.0)+float2(.10,-.22)*_Time.y;
-       float2 cell=floor(moteUV);
-       float seed=frac(sin(dot(cell,float2(127.1,311.7)))*43758.5453);
-       float2 moteCenter=.20+.60*frac(float2(seed*17.13,seed*53.81));
-       float dist=length(frac(moteUV)-moteCenter);
-       float mote=(1-smoothstep(.014,.06,dist))*step(.64,seed);
-       float flicker=.65+.35*sin(_Time.y*.7+seed*6.283);
-       stage+=half3(.08,.065,.035)*mote*cone*fade*flicker;
-       c=stage*lerp(1,.75,_Dread);
+       float2 p=float2(dx,i.uv.y-.55);
+       float r=length(p);
+       half3 stage=lerp(dot(c,half3(.3,.59,.11)).xxx,c,1.12)*1.10;
+       float rays=smoothstep(-.12,.12,sin(atan2(p.y,p.x)*11+_Time.y*.16));
+       float sky=smoothstep(.24,.62,i.uv.y);
+       stage=lerp(stage,half3(1,.97,.78),rays*(.10+.14*sky)*smoothstep(1.35,.12,r));
+       stage=lerp(stage,half3(1,.96,.80),.38*exp(-r*r*7.5));
+       [unroll] for(int layer=0;layer<2;layer++)
+       {
+         float2 uv=float2(dx+layer*3.7,dy)*(layer?7.5:5.0);
+         float2 id0=floor(uv);
+         uv.y-=_Time.y*(.34+.22*frac(sin(id0.x*91.7+layer*13.1)*4373.5));
+         float2 cell=floor(uv);
+         float seed=frac(sin(dot(cell,float2(127.1,311.7))+layer*5.3)*43758.5453);
+         float2 q=frac(uv)-(.25+.5*frac(float2(seed*17.13,seed*53.81)));
+         float a=seed*40+_Time.y*(1+seed*2);
+         q=float2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
+         q.y/=max(.25,abs(cos(_Time.y*(2+seed*3)+seed*20)));
+         float bit=step(max(abs(q.x)*1.5,abs(q.y)),.062)*step(.62,seed);
+         half3 tint=saturate(.62+.5*cos(6.283*(frac(seed*7.7)+float3(0,.33,.67))));
+         stage=lerp(stage,tint,bit*.9);
+       }
+       c=stage*lerp(1,.62,_Dread);
        return half4(c,1);
      }
      half3 n=normalize(i.normalWS)*IS_FRONT_VFACE(facing,1,-1);
@@ -87,12 +91,12 @@ Shader "HBA/WishPinataPreview"
      // wishes readable when the player turns or pulls the hanging model.
      half light=saturate(dot(n,normalize(half3(0,.82,-.57))));
      half key=smoothstep(.04,.92,light);
-     half fill=.34+.48*key;
-     half3 lampTint=lerp(half3(.73,.80,1),half3(1,.94,.84),key);
+     half fill=_Mode>.5?.66+.42*key:.55+.42*key;
+     half3 lampTint=lerp(half3(.88,.90,1),half3(1,.94,.84),key);
      if(_Mode>.5)
      {
-       half lum=dot(c,half3(.3,.59,.11));
-       half3 paper=lerp(half3(.26,.22,.25),half3(.92,.86,.77),saturate(lum*1.45+.17));
+       // Ещё не раскрашенная бумага: те же цвета, но выцветшие. Желания возвращают им яркость.
+       half3 paper=lerp(c,half3(1,.97,.93),.20);
        float nearest=10;float amount=0;
        float markDist=10;float2 markUV=0;float4 style=0;float4 info=0;int markIndex=-1;
        [loop] for(int z=0;z<min(_ZoneCount,16);z++)

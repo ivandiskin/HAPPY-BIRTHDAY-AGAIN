@@ -45,6 +45,27 @@ namespace HBA
         public static void Scraps(Vector3 pos, Vector3 dir, int count) => Emit(_i ? _i.scraps : null, pos, dir, count, 3.2f);
         public static void Confetti(Vector3 pos, int count) => Emit(_i ? _i.confetti : null, pos, Vector3.up, count, 4.5f);
         public static void Smoke(Vector3 pos, int count, float speed = 0.5f) => Emit(_i ? _i.smoke : null, pos, Vector3.up, count, speed);
+        /// <summary>Мягкие клубы картонной пыли: расходятся по сторонам и быстро тают.</summary>
+        public static void Dust(Vector3 pos, int count, float speed)
+        {
+            if (!_i) return;
+            if (!_i._art.Ok) { Smoke(pos, count, speed); return; }
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 v = Random.insideUnitSphere;
+                v.y = Mathf.Abs(v.y) * 0.5f;
+                Put(_i._puff, pos + Random.insideUnitSphere * 0.15f, v * speed, Random.Range(0.16f, 0.34f), Random.Range(0.45f, 0.9f), new Color(1f, 0.93f, 0.82f, 0.5f));
+            }
+        }
+
+        /// <summary>Один клуб тёплого дымка над грилем.</summary>
+        public static void Steam(Vector3 pos)
+        {
+            if (!_i || !_i._art.Ok) return;
+            Put(_i._puff, pos, new Vector3(Random.Range(-0.06f, 0.10f), Random.Range(0.42f, 0.6f), Random.Range(-0.06f, 0.06f)),
+                Random.Range(0.14f, 0.24f), Random.Range(1.2f, 1.9f), new Color(0.97f, 0.97f, 1f, 0.38f));
+        }
+
         // One strand of fine smoke over a freshly extinguished wick; reuse the shared emitter.
         public static void WickSmoke(Vector3 wick, Vector3 breath, int index)
         {

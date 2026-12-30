@@ -45,6 +45,9 @@ Shader "HBA/StylizedWorld"
               float _HBACottageGlow;
             CBUFFER_END
             float _HBAStyleMode, _HBAStyleNight, _HBABackdropSoft, _HBABackdropBlur;
+            // Тёмное помещение посреди светлого дня (сарай): мировая матрица в его координаты, метры.
+            float4x4 _HBADarkRoom;
+            float _HBADarkRoomOn;
             struct Attributes
             {
               float4 positionOS : POSITION;
@@ -75,14 +78,25 @@ Shader "HBA/StylizedWorld"
             }
             // Use native URP light colors, direction and attenuation only. Do NOT sample shadow maps.
             // Spot and doorway light stay localized at night instead of tinting the entire yard.
-            half3 NightLight(Varyings i, half3 normal)
+            half DarkRoom(Varyings i, half3 normal)
+            {
+                if (_HBADarkRoomOn < 0.5) return 0;
+                // Сдвиг по нормали: внутренние стены попадают в объём, наружные нет.
+                float3 p = mul(_HBADarkRoom, float4(i.positionWS + normal * 0.06, 1)).xyz;
+                float inside = step(abs(p.x), 0.71) * step(-0.67, p.z) * step(-0.05, p.y) * step(p.y, 2.15);
+                // У порога дневной свет ещё достаёт до пола.
+                return inside * smoothstep(0.74, 0.05, p.z);
+            }
+
+            half3 NightLight(Varyings i, half3 normal, half room)
             {
                 half3 lightSum = half3(0.004, 0.007, 0.018);
                 // A little blue fill near the camera keeps the first-person silhouette readable.
                 half nearFill = 1 - smoothstep(0.6, 1.3, distance(i.positionWS, GetCameraPositionWS()));
                 lightSum += nearFill * half3(0.008, 0.012, 0.024);
                 Light main = GetMainLight();
-                lightSum += main.color * main.distanceAttenuation * saturate(dot(normal, main.direction)) * 0.38;
+                lightSum += main.color * main.distanceAttenuation * saturate(dot(normal, main.direction)) * 0.38 * (1 - room);
+                lightSum += half3(0.055, 0.06, 0.085) * room;
                 #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)
                     InputData inputData = (InputData)0;
                     inputData.positionWS = i.positionWS;
@@ -193,7 +207,9 @@ Shader "HBA/StylizedWorld"
               float topSky = smoothstep(4.05,4.95,i.positionWS.y) * smoothstep(.04,.23,base.b-base.r);
               if (_HBAStyleMode < 3.5) rgb = lerp(rgb, half3(.040,.245,.48), soften * topSky * .85);
               half night = smoothstep(0.15, 1.0, _HBAStyleNight);
-              if (night > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n), night);
+              half room = DarkRoom(i, n) * (1 - night);
+              half dark = max(night, room * 0.94);
+              if (dark > 0.001) rgb = lerp(rgb, base.rgb * NightLight(i,n,room), dark);
               // Keep the painted windows and lantern readable after dusk, even if
               // the runtime-created material lacks an _EMISSION shader variant.
               // The atlas is black everywhere else: no dynamic light or yard wash.

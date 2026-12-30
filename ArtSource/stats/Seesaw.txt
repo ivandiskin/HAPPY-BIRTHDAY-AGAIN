@@ -1,0 +1,3 @@
+ASSET Seesaw tris=2912 size=(2.400, 0.560, 0.824) lo=(-1.200, -0.280, 0.000) hi=(1.200, 0.280, 0.824)
+   Seesaw         mesh  tris=788
+   Plank          mesh  tris=2124

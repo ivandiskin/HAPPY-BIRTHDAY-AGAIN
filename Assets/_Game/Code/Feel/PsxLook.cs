@@ -14,7 +14,7 @@ namespace HBA
         /// <summary>По сюжету / выключено / полная сила сразу (F1).</summary>
         public static readonly string[] Names = { "По сюжету", "Выкл", "Всегда" };
         public const int DefaultMode = 2;
-        public const float DefaultStrength = .30f;
+        public const float DefaultStrength = .20f;
         public int Mode { get; private set; } = DefaultMode;
         /// <summary>Общая сила эффекта, 0..1 (F1).</summary>
         public float Strength { get; private set; } = DefaultStrength;

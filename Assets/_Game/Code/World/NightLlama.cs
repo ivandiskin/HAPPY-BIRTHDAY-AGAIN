@@ -18,6 +18,10 @@ namespace HBA
         [Tooltip("Лама не заходит за эту линию по Z (порог дома).")]
         public float doorZ = -0.9f;
         public Vector2 xLimits = new(-5.4f, 5.4f), zLimits = new(-0.9f, 4.9f);
+        [Tooltip("Дворы за стенами: x, z, ширина, глубина.")]
+        public Rect[] yards = { new(6.3f, -5.7f, 9.7f, 11f), new(4.6f, 7.2f, 11.4f, 10.2f) };
+        [Tooltip("Через сколько секунд лама перебирается в другой двор вслед за игроком.")]
+        public float moveDelay = 1.5f;
 
         [Header("Появление")]
         [Tooltip("Сколько секунд лама спускается с потолка.")]
@@ -31,6 +35,9 @@ namespace HBA
         const float StartRope = 0.05f, BlackoutDistance = 1.7f;
 
         PlayerMotor _player;
+        PinataSpots _spots;
+        int _yard;              // 0 — двор у дома, дальше yards
+        float _awayFor;
         Vector3 _anchor, _bodyPos, _bodyPrev;
         float _yaw, _creakIn, _dropT, _rope, _lightIn;
         float _previousStep = 1f / 60f;
@@ -42,19 +49,48 @@ namespace HBA
         public bool Lit => _lit && gameObject.activeSelf;
         public Vector3 BodyCenter => _bodyPos + Vector3.down * 0.45f;
 
-        public void Show(PlayerMotor player, Vector3 start)
+        /// <summary>Спускается там, где днём висела ближайшая к игроку пиньята.</summary>
+        public void Show(PlayerMotor player, PinataSpots spots)
         {
             _player = player;
-            // не падать прямо на игрока: если он рядом с веткой — лама спускается у него за спиной
-            Vector3 pp = player.transform.position;
-            start = InYard(start);
-            if (FlatDistance(start, pp) < 2.4f)
+            _spots = spots;
+            Vector3 start = NearestSpot(player.transform.position);
+            _yard = Mathf.Max(0, YardOf(start));
+            Drop(start);
+            BuildEyes();
+            gameObject.SetActive(true);
+        }
+
+        Vector3 NearestSpot(Vector3 p)
+        {
+            int yard = YardOf(p);
+            float best = float.MaxValue;
+            Vector3 at = _spots.NightStart;
+            foreach (var s in _spots.spots)
             {
-                start = InYard(pp - player.transform.forward * 3f);
-                if (FlatDistance(start, pp) < 1.5f) start = InYard(pp + player.transform.forward * 3f); // сзади стена
+                if (!s.active || !s.hook) continue;
+                // Пиньята за стеной может быть ближе по прямой, но рядом с игроком та, что в его дворе.
+                float d = FlatDistance(s.hook.position, p) + (yard >= 0 && YardOf(s.hook.position) != yard ? 100f : 0f);
+                if (d < best) { best = d; at = s.hook.position; }
+            }
+            return at;
+        }
+
+        void Drop(Vector3 start)
+        {
+            Vector3 pp = _player.transform.position;
+            start = InYard(start);
+            // Не падать на голову: игрок ровно под веткой — лама спускается вплотную рядом.
+            if (FlatDistance(start, pp) < 1.3f)
+            {
+                Vector3 side = new(start.x - pp.x, 0, start.z - pp.z);
+                if (side.sqrMagnitude < 0.01f) side = _player.transform.forward;
+                start = InYard(pp + side.normalized * 1.3f);
+                if (FlatDistance(start, pp) < 1f) start = InYard(pp - side.normalized * 1.3f); // там стена
             }
             _anchor = new Vector3(start.x, anchorHeight, start.z);
             _dropT = 0f;
+            _awayFor = 0f;
             _rope = StartRope;
             _lightIn = lightDelay;
             _bodyPos = _bodyPrev = _anchor + Vector3.down * _rope;
@@ -63,11 +99,30 @@ namespace HBA
             Vector3 look = new(pp.x - start.x, 0, pp.z - start.z);
             if (look.sqrMagnitude > 0.01f) _yaw = Quaternion.LookRotation(look).eulerAngles.y + FaceYaw;
             SetLight(false);
-            BuildEyes();
             if (rope) rope.enabled = false;
-            gameObject.SetActive(true);
             var g = Game.I;
             if (g && g.sfx) Sfx.Play(g.sfx.squeak, new Vector3(start.x, ceiling, start.z), 0.4f, 0.75f);
+        }
+
+        /// <summary>Игрок ушёл в другой двор: свет гаснет, и лама спускается уже там.</summary>
+        void ChangeYard(Game g, Vector3 p, float dt)
+        {
+            int yard = YardOf(p);
+            if (yard < 0 || yard == _yard || _rope < ropeLength) { _awayFor = 0f; return; }
+            _awayFor += dt;
+            if (_awayFor < moveDelay) return;
+            if (g && g.sfx) Sfx.Play(g.sfx.thud, new Vector3(_anchor.x, ceiling, _anchor.z), 0.5f, 1.9f);
+            _yard = yard;
+            Drop(NearestSpot(p));
+        }
+
+        /// <summary>0 — двор у дома, 1.. — дворы за стенами, −1 — проём, дом или небо.</summary>
+        int YardOf(Vector3 p)
+        {
+            const float edge = 0.7f; // границы отступают от стен
+            for (int i = 0; i < yards.Length; i++)
+                if (p.x > yards[i].xMin - edge && p.x < yards[i].xMax + edge && p.z > yards[i].yMin - edge && p.z < yards[i].yMax + edge) return i + 1;
+            return p.x > xLimits.x - edge && p.x < xLimits.y + edge && p.z > doorZ && p.z < zLimits.y + edge ? 0 : -1;
         }
 
         public void Hide() => gameObject.SetActive(false);
@@ -91,6 +146,13 @@ namespace HBA
 
         Vector3 InYard(Vector3 p)
         {
+            if (_yard > 0)
+            {
+                var y = yards[_yard - 1];
+                p.x = Mathf.Clamp(p.x, y.xMin, y.xMax);
+                p.z = Mathf.Clamp(p.z, y.yMin, y.yMax);
+                return p;
+            }
             p.x = Mathf.Clamp(p.x, xLimits.x, xLimits.y);
             p.z = Mathf.Clamp(p.z, Mathf.Max(zLimits.x, doorZ), zLimits.y);
             return p;
@@ -201,6 +263,7 @@ namespace HBA
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
             Vector3 p = _player.transform.position;
+            ChangeYard(g, p, dt);
             Appear(g, dt);
             if (_lit) Follow(g, p, dt); // пока свет не зажёгся, висит на месте
 

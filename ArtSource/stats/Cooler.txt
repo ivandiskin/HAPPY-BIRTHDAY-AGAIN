@@ -1,0 +1,3 @@
+ASSET Cooler tris=5088 size=(0.600, 0.399, 0.398) lo=(-0.300, -0.199, 0.000) hi=(0.300, 0.200, 0.398)
+   Cooler         mesh  tris=4268
+   Lid            mesh  tris=820

@@ -56,6 +56,12 @@ namespace HBA
         public int seen;
         /// <summary>Куплено последнее желание: этой ночью начнётся финал.</summary>
         public bool finaleQueued;
+        /// <summary>Сломанные стены (битовая маска BreakableWall.id), удары по каждой и место первого удара (x, y).</summary>
+        public int walls;
+        public int[] wallHits = new int[4];
+        public float[] wallAt = new float[8];
+        /// <summary>Подобрана дуделка; замок на сарае открыт.</summary>
+        public bool horn, shedOpen;
         /// <summary>Сколько раз всё начиналось заново после финала («снова»).</summary>
         public int loops;
     }
@@ -175,6 +181,8 @@ namespace HBA
             JsonUtility.FromJsonOverwrite(json, d);
             d.wish ??= new int[WishSlots];
             if (d.wish.Length < WishSlots) Array.Resize(ref d.wish, WishSlots);
+            if (d.wallHits == null || d.wallHits.Length < 4) d.wallHits = new int[4];
+            if (d.wallAt == null || d.wallAt.Length < 8) d.wallAt = new float[8];
             d.day = Mathf.Max(1, d.day);
             if (d.version < Version)
             {

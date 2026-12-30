@@ -1,0 +1,2 @@
+ASSET PlayHouse tris=11596 size=(1.700, 1.400, 2.095) lo=(-0.850, -0.700, 0.000) hi=(0.850, 0.700, 2.095)
+   PlayHouse      mesh  tris=11596

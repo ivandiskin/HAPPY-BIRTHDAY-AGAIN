@@ -366,10 +366,10 @@ namespace HBA.EditorTools
             yield return Until(() => g.TimerRunning, 5);
             Check(g.TimerRunning, "Day timer runs");
             int candyBefore = Progress.D.candy;
-            g.candy.Burst(p.transform.position + p.transform.forward * .8f + Vector3.up * .5f, 2, 2, 0f, Vector3.zero);
+            g.candy.Burst(p.transform.position + p.transform.forward * 3.2f + Vector3.up * .5f, 2, 2, 0f, Vector3.zero);
             yield return Wait(.5f);
             var drop = g.candy.Live.FirstOrDefault(c => c && c.CanInteract);
-            Check(drop && Progress.D.candy == candyBefore, "Nearby candy is not auto-collected");
+            Check(drop && Progress.D.candy == candyBefore, "Candy outside the pickup circle waits for the player");
             if (drop)
             {
                 int value = drop.Value;
@@ -377,13 +377,17 @@ namespace HBA.EditorTools
                 yield return Until(() => Progress.D.candy > candyBefore, 5);
                 Check(Progress.D.candy == candyBefore + value, "Candy Interact awards exactly its value");
             }
+            int autoBefore = Progress.D.candy;
+            g.candy.Burst(p.transform.position + p.transform.forward * .5f + Vector3.up * .5f, 2, 2, 0f, Vector3.zero);
+            yield return Until(() => Progress.D.candy > autoBefore, 4);
+            Check(Progress.D.candy > autoBefore, "Candy inside the pickup circle collects itself");
 
             var shed = Object.FindFirstObjectByType<ShedSecret>();
             var shut = shed ? shed.transform.localRotation : Quaternion.identity;
             int beforeShed = g.candy.LiveCount;
             if (shed) shed.Interact();
             yield return Wait(.3f);
-            Check(shed && !shed.CanInteract && Quaternion.Angle(shut, shed.transform.localRotation) < .01f &&
+            Check(shed && shed.CanInteract && !Progress.D.shedOpen && Quaternion.Angle(shut, shed.transform.localRotation) < 3f &&
                 g.candy.LiveCount == beforeShed, "Shed stays locked and drops no candy");
 
             HorrorMode.Horror = true;
@@ -771,13 +775,27 @@ namespace HBA.EditorTools
                 WishKind.ExtraTime => g.SecondsPerBreak.ToString("0.0"),
                 WishKind.Respawn => g.RespawnFactor.ToString("0.00"),
                 WishKind.Festive => g.FestiveChance.ToString("0.00"),
-                WishKind.YardRight => g.pavilion.wideYardOnly.Count(x => x && x.activeSelf) + "/" + g.spots.spots.Count(s => s.active),
-                WishKind.Arch => g.pavilion.archOnly.Count(x => x && x.activeSelf) + "/" + g.spots.spots.Count(s => s.active),
                 _ => "",
             };
             void Rebuild() { g.pavilion.Apply(); g.spots.Prepare(); }
-            var todo = g.wishes.Where(w => w.kind != WishKind.LastWish).ToList();
-            Check(todo.Count == 16, "в дереве 16 навыков");
+            // Дворы открывают стены, биту дают в сарае: в дереве их не купить.
+            var yard = g.wishes.First(w => w.kind == WishKind.YardRight);
+            Check(!g.Wishes.TryBuy(yard) && Progress.Level(WishKind.YardRight) == 0, "двор нельзя купить в дереве");
+            Rebuild();
+            var walls = g.pavilion.walls;
+            void Hit(BreakableWall w) => w.OnBatHit(new BatHit { point = w.transform.position + Vector3.up * 1.4f, direction = -w.transform.forward, damage = 1, side = 1 });
+            for (int i = 0; i < 3; i++) { Hit(walls[0]); yield return Wait(.25f); }
+            Check(!walls[0].Broken && Progress.D.wallHits[0] == 0, "слабые кулаки не портят стену");
+            Progress.D.wish[(int)WishKind.Strength] = 2;
+            for (int i = 0; i < 30 && !walls[0].Broken; i++) { Hit(walls[0]); yield return Wait(.12f); }
+            Check(walls[0].Broken && Progress.Level(WishKind.YardRight) == 1, "окрепшие кулаки ломают стену и открывают двор");
+            for (int i = 0; i < 2; i++) { Hit(walls[1]); yield return Wait(.25f); }
+            Check(!walls[1].Broken && Progress.D.wallHits[1] == 0, "вторую стену кулаками не взять");
+            Progress.D.wish[(int)WishKind.Bat] = 1;
+            for (int i = 0; i < 30 && !walls[1].Broken; i++) { Hit(walls[1]); yield return Wait(.12f); }
+            Check(walls[1].Broken && Progress.Level(WishKind.Arch) == 1, "бита ломает вторую стену и открывает площадку");
+            var todo = g.wishes.Where(w => w.kind is not (WishKind.LastWish or WishKind.YardRight or WishKind.Arch)).ToList();
+            Check(todo.Count == 14, "в дереве 14 навыков");
             for (int guard = 0; todo.Count > 0 && guard < 40; guard++)
             {
                 var w = todo.FirstOrDefault(x => g.Wishes.StateOf(x) == WishScreen.NodeState.Affordable);
@@ -786,7 +804,7 @@ namespace HBA.EditorTools
                 Rebuild();
                 string before = Effect(w.kind), values = before;
                 bool grows = true;
-                for (int l = 0; l < w.maxLevel; l++)
+                for (int l = Progress.Level(w.kind); l < w.maxLevel; l++)
                 {
                     g.Wishes.TryBuy(w);
                     Rebuild();
@@ -1203,7 +1221,7 @@ namespace HBA.EditorTools
             var style = WorldStyle.Instance;
             var cam = CameraLook.Instance;
             var psx = PsxLook.Instance;
-            Check(style.Mode == 4 && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "по умолчанию: рисованный стиль без обводки, Retro, PSX всегда 0.30");
+            Check(style.Mode == WorldStyle.DefaultMode && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "по умолчанию: Toon без обводки, Festive, PSX всегда 0.20");
             var ids = new HashSet<string>();
             string Pic(string name) { var t = BotPlaytest.Grab(320, 180); string h = Hash128.Compute(t.GetRawTextureData()).ToString(); DestroyImmediate(t); BotPlaytest.Shot("look_" + name); return h; }
             for (int i = 0; i < WorldStyle.Names.Length; i++) { style.SetMode(i); yield return null; ids.Add(Pic("style_" + WorldStyle.Names[i])); }
@@ -1231,7 +1249,7 @@ namespace HBA.EditorTools
             cam.SetMode(1);
             AdminMenu.ResetLook();
             yield return null;
-            Check(style.Mode == 4 && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "«Вернуть вид по умолчанию» возвращает всё");
+            Check(style.Mode == WorldStyle.DefaultMode && !style.Outline && cam.Mode == CameraLook.DefaultMode && psx.Mode == PsxLook.DefaultMode && Mathf.Approximately(psx.Strength, PsxLook.DefaultStrength), "«Вернуть вид по умолчанию» возвращает всё");
         }
 
         // ================= движение =================

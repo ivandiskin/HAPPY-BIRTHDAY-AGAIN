@@ -4,44 +4,57 @@ using UnityEngine.Rendering;
 
 namespace HBA
 {
-    /// <summary>The exact Blender-authored motion samples and FBX model, loaded only when unlocked.
-    /// The pose is camera-relative. Fists continues to own damage, cooldown and hit detection.</summary>
+    /// <summary>Бита в руке: модель и ключевые позы удара в координатах камеры, загружаются только после находки.
+    /// Урон, перезарядка и попадания остаются за Fists.</summary>
     public sealed class WoodenBatView : MonoBehaviour
     {
-        [Serializable] public sealed class Motion
-        {
-            public float duration, contact;
-            public Frame[] frames;
-        }
-        [Serializable] public struct Frame
-        {
-            public float px,py,pz,dx,dy,dz,sx,sy,sz,flex;
-            public Vector3 P=>new Vector3(px,py,pz);
-            public Vector3 D=>new Vector3(dx,dy,dz);
-            public Vector3 S=>new Vector3(sx,sy,sz);
-        }
+        /// <summary>Поза руки с битой: точка хвата, куда идёт предплечье (локоть → кисть), куда смотрят пальцы и бита.</summary>
         public struct Pose
         {
-            public Vector3 grip,axis,side;
+            public Vector3 grip,forearm,shaft,fingers;
             public float flex;
         }
-        Motion motion;
+        sealed class Key
+        {
+            public readonly float t,flex;
+            public readonly Vector3 grip,forearm;
+            public Quaternion hand;
+            /// <param name="palm">куда смотрит ладонь</param>
+            public Key(float t,Vector3 grip,Vector3 forearm,Vector3 shaft,Vector3 palm,float flex)
+            {
+                this.t=t;this.grip=grip;this.forearm=forearm.normalized;this.flex=flex;
+                hand=Quaternion.LookRotation(shaft,Vector3.Cross(shaft,palm));
+            }
+        }
+        static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
+        /// <summary>Доля удара, на которой бита касается цели.</summary>
+        const float Contact=.36f;
+        // Замах за плечо → хлёсткий мах справа налево вниз → рука уходит под кадр → снизу поднимается в покой.
+        static Key[] keys=
+        {
+            new Key(0f,  V(.27f,-.24f,.45f), V(-.25f,.30f,.92f), V(-.15f,.93f,.33f), V(-.76f,-.05f,-.19f),0f),
+            new Key(.17f,V(.36f,-.14f,.40f), V(.02f,.62f,.78f),  V(.52f,.74f,-.40f), V(-.82f,.45f,-.30f), -.10f),
+            new Key(.27f,V(.28f,-.19f,.47f), V(-.45f,.38f,.80f), V(.28f,.70f,.65f),  V(-.36f,.50f,-.41f), -.35f),
+            new Key(Contact,V(.10f,-.225f,.51f),V(-.72f,.42f,.55f),V(-.24f,.43f,.87f), V(-.05f,.92f,-.34f), -.25f),
+            new Key(.45f,V(-.10f,-.36f,.45f),V(-.72f,.40f,.56f), V(-.84f,-.08f,.53f),V(.05f,.98f,.18f),   .30f),
+            new Key(.58f,V(-.02f,-.54f,.38f),V(-.45f,.55f,.70f), V(-.66f,.25f,.70f), V(-.25f,.85f,-.40f), .08f),
+            new Key(.74f,V(.21f,-.42f,.41f), V(-.28f,.48f,.83f), V(-.32f,.80f,.50f), V(-.72f,.25f,-.60f), -.06f),
+            new Key(.90f,V(.278f,-.232f,.448f),V(-.24f,.31f,.92f),V(-.12f,.94f,.31f),V(-.76f,-.03f,-.21f),0f),
+            new Key(1f,  V(.27f,-.24f,.45f), V(-.25f,.30f,.92f), V(-.15f,.93f,.33f), V(-.76f,-.05f,-.19f),0f),
+        };
         Transform model;
         Material wood, trailMaterial;
         SkinnedMeshRenderer[] flexRenderers;
         int[] leftShape,rightShape;
         TrailRenderer trail;
         bool attempted;
-        public bool Ready=>motion!=null&&motion.frames!=null&&motion.frames.Length>1&&model;
+        public bool Ready=>model;
 
         public bool Load()
         {
             if(attempted)return Ready;attempted=true;
             var prefab=Resources.Load<GameObject>("HBA/WoodenBat");
-            var data=Resources.Load<TextAsset>("HBA/WoodenBatMotion");
-            if(!prefab||!data)return false;
-            motion=JsonUtility.FromJson<Motion>(data.text);
-            if(motion==null||motion.frames==null||motion.frames.Length<2)return false;
+            if(!prefab)return false;
             model=Instantiate(prefab,transform,false).transform;
             model.name="Blender Wooden Bat";
             foreach(var a in model.GetComponentsInChildren<Animator>(true))a.enabled=false;
@@ -84,7 +97,7 @@ namespace HBA
                 var texture=Resources.Load<Texture2D>("HBA/WoodenBatWood");
                 if(wood.HasProperty("_BaseColor"))wood.SetColor("_BaseColor",texture?Color.white:new Color(.68f,.39f,.16f));
                 else wood.color=texture?Color.white:new Color(.68f,.39f,.16f);
-                if(texture){texture.filterMode=FilterMode.Point;if(wood.HasProperty("_BaseMap"))wood.SetTexture("_BaseMap",texture);else wood.mainTexture=texture;}
+                if(texture){if(wood.HasProperty("_BaseMap"))wood.SetTexture("_BaseMap",texture);else wood.mainTexture=texture;}
                 if(wood.HasProperty("_Smoothness"))wood.SetFloat("_Smoothness",.07f);
                 if(wood.HasProperty("_Metallic"))wood.SetFloat("_Metallic",0);
             }
@@ -120,21 +133,37 @@ namespace HBA
 
         public Pose Sample(float attackPhase,float outTime,float backTime)
         {
-            float normalized=0f;
+            float t=0f;
             if(attackPhase<1f)
             {
                 float elapsed=attackPhase*(outTime+backTime);
-                normalized=elapsed<outTime
-                    ? Mathf.Lerp(0,motion.contact,Mathf.Clamp01(elapsed/Mathf.Max(.001f,outTime)))
-                    : Mathf.Lerp(motion.contact,1,Mathf.Clamp01((elapsed-outTime)/Mathf.Max(.001f,backTime)));
+                t=elapsed<outTime
+                    ? Mathf.Lerp(0,Contact,Mathf.Clamp01(elapsed/Mathf.Max(.001f,outTime)))
+                    : Mathf.Lerp(Contact,1,Mathf.Clamp01((elapsed-outTime)/Mathf.Max(.001f,backTime)));
             }
-            float index=normalized*(motion.frames.Length-1);
-            int i=Mathf.Clamp(Mathf.FloorToInt(index),0,motion.frames.Length-1);
-            int j=Mathf.Min(i+1,motion.frames.Length-1);float k=index-i;
-            var a=motion.frames[i];var b=motion.frames[j];
-            return new Pose{grip=Vector3.Lerp(a.P,b.P,k),axis=Vector3.Slerp(a.D,b.D,k).normalized,
-                side=Vector3.Slerp(a.S,b.S,k).normalized,flex=Mathf.Lerp(a.flex,b.flex,k)};
+            int n=keys.Length,i=0;
+            while(i<n-2&&t>=keys[i+1].t)i++;
+            Key a=keys[i],b=keys[i+1],before=keys[Mathf.Max(0,i-1)],after=keys[Mathf.Min(n-1,i+2)];
+            float k=(t-a.t)/(b.t-a.t),span=b.t-a.t;
+            // Наклоны по соседним ключам; в покое и на концах скорость нулевая.
+            float ma=i==0?0f:span/(b.t-before.t),mb=i==n-2?0f:span/(after.t-a.t);
+            float k2=k*k,k3=k2*k;
+            float h0=2*k3-3*k2+1,h1=k3-2*k2+k,h2=3*k2-2*k3,h3=k3-k2;
+            // Вес каждого из четырёх ключей.
+            float wBefore=-h1*ma,wa=h0-h3*mb,wb=h2+h1*ma,wAfter=h3*mb;
+            Vector4 qa=Q(a.hand),q=qa*wa+Near(b.hand,qa)*wb+Near(before.hand,qa)*wBefore+Near(after.hand,qa)*wAfter;
+            q.Normalize();
+            var hand=new Quaternion(q.x,q.y,q.z,q.w);
+            return new Pose
+            {
+                grip=a.grip*wa+b.grip*wb+before.grip*wBefore+after.grip*wAfter,
+                forearm=(a.forearm*wa+b.forearm*wb+before.forearm*wBefore+after.forearm*wAfter).normalized,
+                shaft=hand*Vector3.forward,fingers=hand*Vector3.up,
+                flex=Mathf.Lerp(a.flex,b.flex,k)
+            };
         }
+        static Vector4 Q(Quaternion q)=>new Vector4(q.x,q.y,q.z,q.w);
+        static Vector4 Near(Quaternion q,Vector4 to){var v=Q(q);return Vector4.Dot(v,to)<0f?-v:v;}
 
         public void Show(Transform wrist,Vector3 localGrip,Vector3 worldAxis,Vector3 worldSide,float flex,bool swinging)
         {

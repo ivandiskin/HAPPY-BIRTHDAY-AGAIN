@@ -9,8 +9,8 @@ namespace HBA
     public sealed class CameraLook : MonoBehaviour
     {
         public static CameraLook Instance { get; private set; }
-        public static readonly string[] Names = { "Original", "Soft", "Dream", "Retro" };
-        public const int DefaultMode = 3;
+        public static readonly string[] Names = { "Original", "Soft", "Dream", "Retro", "Festive" };
+        public const int DefaultMode = 4;
         public int Mode { get; private set; } = DefaultMode;
         public float Blur { get; private set; }
         public bool DepthBlur { get; private set; }
@@ -83,7 +83,7 @@ namespace HBA
             _lens.intensity.overrideState = _lens.scale.overrideState = true;
 
             _color = _profile.Add<ColorAdjustments>(false);
-            _color.saturation.overrideState = _color.contrast.overrideState = true;
+            _color.saturation.overrideState = _color.contrast.overrideState = _color.postExposure.overrideState = true;
             SetMode(DefaultMode);
         }
 
@@ -96,6 +96,8 @@ namespace HBA
                 case 0: SetValues(0,5f,.55f,.2f,0,0,0,0); break;
                 case 1: SetValues(.25f,4.4f,.65f,.20f,.055f,0,0,.85f); break;
                 case 2: SetValues(1.5f,3.7f,1.1f,.29f,.12f,.035f,-.10f,1f); break;
+                // Яркий праздник: почти без виньетки и зерна, рисунок стен чёткий.
+                case 4: SetValues(.25f,4.8f,.62f,.13f,.05f,.03f,.05f,1f); break;
                 default: SetValues(.85f,4.8f,.58f,.38f,.22f,.14f,.09f,1f); break;
             }
         }
@@ -121,8 +123,9 @@ namespace HBA
             _chroma.intensity.value = Chromatic;
             _lens.intensity.value = Lens;
             _lens.scale.value = 1f + Mathf.Abs(Lens)*.15f;
-            _color.saturation.value = Mode == 2 ? 10f : Mode == 3 ? 8f : 15f;
+            _color.saturation.value = Mode == 2 ? 10f : Mode == 3 ? 8f : Mode == 4 ? 20f : 15f;
             _color.contrast.value = Mode == 2 ? 2f : Mode == 3 ? 10f : 5f;
+            _color.postExposure.value = Mode == 4 ? .38f : .15f;
             ApplyWeight();
         }
 

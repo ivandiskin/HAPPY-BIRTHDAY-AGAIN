@@ -126,10 +126,33 @@ namespace HBA
             if (Bank) Sfx.Play(Bank.blow, at, vol * 0.7f, 0.62f, 0.08f);
         }
 
-        /// <summary>Жалобный скрип верёвки: почти голос, но не голос.</summary>
+        /// <summary>Тихий всхлип: почти голос, но не голос. Единственный синтезированный звук, взят из хоррор-версии.</summary>
         public void Whimper(Vector3 at, float vol = 0.5f)
         {
-            if (Bank) Sfx.Play(Bank.squeak, at, vol, 1.35f, 0.08f);
+            if (!_whimper) _whimper = MakeWhimper();
+            Sfx.Play(_whimper, at, vol, Random.Range(0.86f, 1.06f), 0.03f);
+        }
+
+        static AudioClip _whimper;
+        static AudioClip MakeWhimper()
+        {
+            const int rate = 22050;
+            const float len = 0.8f;
+            var data = new float[(int)(rate * len)];
+            float phase = 0f, low = 0f;
+            var rnd = new System.Random(5);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)rate;
+                float f = Mathf.Lerp(640f, 430f, t / len) * (1f + 0.03f * Mathf.Sin(t * 38f));
+                phase += 2f * Mathf.PI * f / rate;
+                float env = Mathf.Min(1f, t * 20f) * Mathf.Exp(-t * 2.4f) * (0.75f + 0.25f * Mathf.Sin(t * 22f)) * Mathf.Clamp01((len - t) * 12f);
+                low += ((float)rnd.NextDouble() * 2f - 1f - low) * 0.3f;
+                data[i] = (Mathf.Sin(phase) * 0.5f + Mathf.Sin(phase * 2f) * 0.18f + low * 0.2f) * env * 0.55f;
+            }
+            var clip = AudioClip.Create("whimper", data.Length, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         /// <summary>Два глухих толчка: сердце.</summary>

@@ -173,6 +173,7 @@ namespace HBA
                     _nextGrab = Time.time + GrabRepeat;
                     Focused.Interact();
                 }
+                else if (kb.eKey.wasPressedThisFrame && (Focused == null || !Focused.CanInteract)) PartyHorn.TryToot();
                 if (kb.qKey.wasPressedThisFrame && game) game.ToggleMask();
             }
             if (!BotDriven && mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.isPressed && game && game.fists)

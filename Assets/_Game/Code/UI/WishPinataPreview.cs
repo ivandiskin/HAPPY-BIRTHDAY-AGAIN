@@ -169,7 +169,7 @@ namespace HBA
             _camera=Part("Wish camera",transform).AddComponent<Camera>();
             _camera.enabled=false;_camera.transform.localPosition=new Vector3(0,0,-7);_camera.transform.localRotation=Quaternion.identity;
             _camera.orthographic=true;_camera.orthographicSize=2.25f;_camera.nearClipPlane=.1f;_camera.farClipPlane=20;
-            _camera.clearFlags=CameraClearFlags.SolidColor;_camera.backgroundColor=new Color(.19f,.25f,.41f);
+            _camera.clearFlags=CameraClearFlags.SolidColor;_camera.backgroundColor=new Color(.45f,.80f,.98f);
             _camera.cullingMask=1<<Layer;_camera.useOcclusionCulling=false;_camera.allowHDR=false;_camera.allowMSAA=true;
             _camera.depth=-20;
             var data=_camera.GetUniversalAdditionalCameraData();data.renderPostProcessing=false;data.renderShadows=false;
@@ -231,8 +231,8 @@ namespace HBA
         void BuildCharms()
         {
             // First four root wishes on the starting flank; deeper wishes arranged on both flanks.
-            WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.YardRight,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
-              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.Arch,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive,WishKind.Bat};
+            WishKind[] order={WishKind.Candle,WishKind.Strength,WishKind.Reward,WishKind.Reach,WishKind.Bat,WishKind.Speed,WishKind.GoldWrap,WishKind.Wax,
+              WishKind.Heavy,WishKind.Counter,WishKind.SleepMask,WishKind.ExtraTime,WishKind.Respawn,WishKind.Festive};
             Vector2[] layout={new(0,.015f),new(-.17f,.015f),new(.25f,.025f),new(-.10f,-.20f),new(-.21f,-.32f),new(.29f,-.30f),new(-.30f,.24f),new(.16f,-.105f)};
             // Camera is on -Z. With +90 yaw, local +X points toward it.
             int front=_longX?-1:1;
@@ -526,7 +526,8 @@ namespace HBA
                 Vector3 pos=c.anchor-_bounds.center;
                 _zones[i]=new Vector4(pos.x/Mathf.Max(.001f,_bounds.size.x),pos.y/Mathf.Max(.001f,_bounds.size.y),pos.z/Mathf.Max(.001f,_bounds.size.z),c.visible?c.actual:0);
                 float previousBounce=c.bounce;c.bounce=Mathf.MoveTowards(c.bounce,0,dt*2.25f);dirty|=Mathf.Abs(previousBounce-c.bounce)>.0001f;
-                _marks[i]=new Vector4(c.anchor.x,c.anchor.y,c.anchor.z,c.size*.5f);
+                // Значки желаний висят вокруг ламы (WishScreen.Tree), на самой бумаге печати нет.
+                _marks[i]=new Vector4(99,99,99,.01f);
                 Color tint=QualitySettings.activeColorSpace==ColorSpace.Linear?c.color.linear:c.color;
                 _markStyle[i]=new Vector4(tint.r,tint.g,tint.b,c.state);
                 _markInfo[i]=new Vector4(c.side,(c.wish.kind==WishKind.Bat?15:(int)c.wish.kind),c.wish==_selected?1:0,c.bounce);
@@ -593,7 +594,7 @@ namespace HBA
                 // A gesture never changes selection. A click selects the original
                 // paper motif pressed, even if the model was still moving.
                 if(!_grabActive && delta.sqrMagnitude<threshold*threshold && mouse.leftButton.wasReleasedThisFrame)
-                    SelectPoint(_grabPoint);
+                    Nudge();
                 _grabCandidate=_grabActive=false;
                 _pullTarget=Vector2.zero;
             }
@@ -717,27 +718,10 @@ namespace HBA
             if(!_surface.Raycast(ray,out RaycastHit bodyHit,20))return false;
             point=_mesh.InverseTransformPoint(bodyHit.point);return true;
         }
-        void SelectAt(Vector2 screen)
+        void Nudge()
         {
-            if(TryBodyPoint(screen,out var point))SelectPoint(point);
-        }
-        void SelectPoint(Vector3 point)
-        {
-            Charm best=null;float nearest=float.MaxValue;
-            foreach(var c in _charms)
-            {
-                if(!c.visible)continue;
-                float side=( _longX?point.z-_bounds.center.z:point.x-_bounds.center.x)*c.side;
-                if(side<0)continue;
-                Vector3 d=(point-c.anchor)*_paperScale;
-                float perpendicular=Mathf.Abs(_longX?d.z:d.x);
-                float distance=new Vector2(_longX?d.x:d.z,d.y).magnitude;
-                float radius=c.size*.56f;
-                if(distance>radius||perpendicular>.23f)continue;
-                float rank=distance/radius+perpendicular*.25f;
-                if(rank<nearest){nearest=rank;best=c;}
-            }
-            if(best!=null)_select(best.wish);
+            // Щелчок по ламе — просто тычок: она качнётся.
+            _tetherVelocity+=new Vector2(UnityEngine.Random.value<.5f?-1.1f:1.1f,.5f);
         }
         void OnDestroy()
         {

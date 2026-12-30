@@ -2,8 +2,9 @@ using UnityEngine;
 
 namespace HBA
 {
-    /// <summary>Одна конфета: вылетает, падает и остаётся на земле до ручного взаимодействия.
-    /// Днём её можно взять клавишей E; ночью она остаётся в мире, но недоступна.</summary>
+    /// <summary>Одна конфета: вылетает, падает и ждёт на земле.
+    /// Днём собирается сама, когда игрок рядом (<see cref="Game.CandyAutoRadius"/>), или клавишей E издалека.
+    /// Подбор один и тот же: подскок, оборот и сжатие на месте. Ночью конфета остаётся в мире, но недоступна.</summary>
     [RequireComponent(typeof(Rigidbody))]
     public class Candy : Interactable
     {
@@ -12,16 +13,14 @@ namespace HBA
         public override string Prompt => IsRemnant ? "взять… это" : IsGold ? "взять золотую конфету" : "взять конфету";
         /// <summary>Только что вылетевшую не хватаем: пусть россыпь сначала будет видно.</summary>
         public override bool CanInteract => Game.I && Game.I.Phase == Phase.Day && !_flying && !_nightLocked && _age > 0.25f;
-        const float GrabSpeed = 7f;
-        float _focus;
+        /// <summary>Подбор: за сколько секунд конфета сжимается и на сколько метров подскакивает.</summary>
+        const float PopTime = 0.26f, PopHeight = 0.3f, AutoDelay = 0.55f;
+        float _focus, _popTime;
+        Vector3 _popFrom, _popAxis;
 
-        /// <summary>[E] — конфета прыгает к игроку, дальше обычный сбор.</summary>
         public override void Interact()
         {
-            if (!CanInteract) return;
-            BeginPickup();
-            _flySpeed = GrabSpeed;
-            Fx.Sparks(transform.position, IsGold ? 6 : 3);
+            if (CanInteract) BeginPickup();
         }
 
         MeshFilter _visualMesh;
@@ -39,7 +38,6 @@ namespace HBA
         public bool IsOrgan => _organSwapped;
         const float MorphDuration = .48f;
         static float _lastLandAt;
-        float _flySpeed;
         public const float BaseSizeMultiplier = 1.25f;
         Vector3 _scale, _launchScale;
 
@@ -97,7 +95,7 @@ namespace HBA
             _flying = _nightLocked = _landed = _organSwapped = false;
             _organKind = -1;
             _focus = 0f;
-            _flySpeed = 2f;
+            _popTime = 0f;
             _launchScale = _scale * BaseSizeMultiplier * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01((value - 1) / 6f)) * (IsGold ? 1.17f : 1f);
             transform.localScale = _launchScale;
             transform.SetPositionAndRotation(pos, Random.rotation);
@@ -153,12 +151,31 @@ namespace HBA
             foreach (var col in _colliders) if (col) col.enabled = false;
         }
 
-        /// <summary>Анимация начинается только после ручного взаимодействия [E].</summary>
+        /// <summary>Начало подбора: лёгкий «чпок», конфета отрывается от земли.</summary>
         void BeginPickup()
         {
             if (_nightLocked || _flying) return;
             _flying = true;
+            _popTime = 0f;
+            _popFrom = transform.position;
+            _popAxis = Vector3.Slerp(Vector3.up, Random.onUnitSphere, 0.35f);
             DisablePhysicsForAnimation();
+            var g = Game.I;
+            if (g && g.sfx) Sfx.Play(g.sfx.nudge, _popFrom, 0.16f, 1.5f, 0.12f);
+            Fx.Sparks(_popFrom, IsGold ? 6 : 2);
+        }
+
+        /// <summary>Подскок с оборотом и сжатие в точку. Конфеты начисляются, когда она исчезла.</summary>
+        void StepPickup(Game g, float dt)
+        {
+            _popTime += dt;
+            float t = Mathf.Clamp01(_popTime / PopTime);
+            transform.position = _popFrom + Vector3.up * (PopHeight * Ease.OutCubic(t));
+            transform.Rotate(_popAxis, 900f * dt, Space.World);
+            // Сначала чуть раздувается, потом быстро сжимается.
+            float size = t < 0.3f ? Mathf.Lerp(1f, 1.28f, t / 0.3f) : Mathf.Lerp(1.28f, 0f, Ease.InCubic((t - 0.3f) / 0.7f));
+            transform.localScale = _launchScale * size;
+            if (t >= 1f) Collect(g);
         }
 
         /// <summary>Ночью конфета остаётся на месте. В полёте сначала нормально падает и
@@ -253,15 +270,16 @@ namespace HBA
                 _rb.angularVelocity = Vector3.zero;
                 return;
             }
-            if (_flying)
-            {
-                Vector3 d = g.player.transform.position + Vector3.up * 0.9f - transform.position;
-                float dist = d.magnitude;
-                _flySpeed += dt * 22f;
-                transform.position += d.normalized * Mathf.Min(dist, _flySpeed * dt);
-                transform.Rotate(400f * dt, 300f * dt, 0);
-                if (dist < 0.4f) Collect(g);
-            }
+            if (_flying) StepPickup(g, dt);
+            else if (_age >= AutoDelay && InAutoRange(g)) BeginPickup();
+        }
+
+        /// <summary>Рядом с ногами игрока. Высоту почти не учитываем: важен круг на земле.</summary>
+        bool InAutoRange(Game g)
+        {
+            Vector3 d = transform.position - g.player.transform.position;
+            float r = g.CandyAutoRadius;
+            return Mathf.Abs(d.y) < 1.6f && d.x * d.x + d.z * d.z < r * r;
         }
 
         void Collect(Game g)
